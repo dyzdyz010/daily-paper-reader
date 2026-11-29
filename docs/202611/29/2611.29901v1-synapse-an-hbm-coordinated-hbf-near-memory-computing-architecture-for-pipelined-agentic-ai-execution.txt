@@ -1,0 +1,1043 @@
+Synapse: An HBM-Coordinated HBF Near-Memory Computing
+Architecture for Pipelined Agentic AI Execution
+Juhyeong Jin
+KAIST
+pearlbro@kaist.ac.kr
+Hyunjun Cho
+KAIST
+h.cho@kaist.ac.kr
+Joo-Young Kim
+KAIST
+jooyoung1203@kaist.ac.kr
+Abstract
+During multi-agent video reasoning, model weights and per-agent key–value
+caches can exceed high-bandwidth memory (HBM) capacity. High-bandwidth
+flash (HBF) adds capacity, but agents still wait for GPU execution. Synapse, an
+HBM-coordinated near-memory computing architecture, overlaps HBF atten-
+tion and expert execution with GPU computation across agents. It also reduces
+dispatch delays and unnecessary refreshes. Across three models, Synapse
+achieves 48.92–66.60% lower end-to-end latency, up to 2.98× throughput, and
+up to 64.48% lower modeled energy per output token than GPU execution with
+passive HBF. Wear simulations project 46% longer HBF lifetime than block-wide
+refresh at equal workload rates.
+1
+Introduction
+Video reasoning is emerging as a key capability of AI assistants, en-
+abling them to answer questions about events and changes over time.
+Google’s agentic video understanding [1] interleaves model reasoning
+with video-tool calls. These calls retrieve relevant segments, allow-
+ing the model to connect evidence across time. Qwen2.5-VL [2] and
+Qwen3-VL [3] report higher video-understanding and reasoning ac-
+curacy for their larger variants. These results motivate using large
+models for video reasoning. Mixture-of-experts (MoE) architectures
+make this scale practical by activating only a few experts per token.
+Video reasoning is also increasingly agentic: systems such as
+A4VL [4] divide a question across multiple agents that share a
+common model. However, serving such a model to multiple agents
+exceeds high-bandwidth memory (HBM) capacity. A Qwen3-VL 235B
+model’s BF16 weights alone require about 470 GB, about 5.9× the
+80 GB HBM capacity, before accounting for key–value (KV) caches
+that each agent retains through tool pauses. Although sharding the
+model across multiple GPUs can aggregate their HBM capacity, six
+80 GB GPUs provide only 480 GB of raw capacity, leaving little room
+for per-agent KV caches, activations, and communication buffers.
+Using additional GPUs alleviates this capacity pressure but introduces
+communication and synchronization overhead from tensor or expert
+parallel execution. This trade-off motivates a high-capacity memory
+tier to complement HBM. High-Bandwidth Flash (HBF), specified by
+OCP [5], provides additional capacity with high read bandwidth.
+HBF can alleviate this capacity pressure, but using it only as a high-
+bandwidth backing store does not ensure timely agent progress. Fig. 1
+illustrates our target workflow for “Where is the book now?”, an object-
+location question found in Ego4D’s episodic-memory benchmark [6].
+Agent A locates the book and Agent B tracks its movement through
+separate calls to the same model. They share model weights and a
+context prefix but retain separate conversation KV through tool pauses
+(Fig. 1(a)). Answer combines their reports, and Verifier checks the
+evidence (Fig. 1(b)). When B’s tool result arrives, B prefills it while A
+decodes its report. With passive HBF, both agents rely on the GPU
+for attention and expert computation. This execution pattern exposes
+a central challenge: HBF expands capacity, but agents still contend
+for the GPU. The goal is to enable low-latency, reliable execution of
+multi-agent video reasoning.
+Achieving this goal requires addressing four system-level concerns.
+First, GPU contention stalls A’s attention when B’s prefill occupies
+-
+A
+-
+(
+)
+B
+(
+)
+P D
+P
+D
+A :"
+"
+P D
+P D
+1
+:
+:
+Q
+KT
+.
+S
+H
+.
+S
+H
+.
+Q
+k
+H
+.
+Q
+KT
+S
+H
+.
+S
+H
+.
+(b)
+:
+H :
+-
+2
+3
+1
+2
+2
+3
+Q
+×
+×
+Figure 1: Shared-context multi-agent video reasoning: (a) shared weights
+and prefix KV, agent-specific KV, and decoder-layer operations; (b) tool
+calls and agent dependencies, with overlapping prefill/decode and KV
+reuse.
+the GPU, even though A’s active KV is already resident in HBM. Sec-
+ond, A’s expert computation encounters two consecutive bottlenecks:
+weight-read requests from B and other agents delay the delivery of
+A’s weights from HBF, while B’s prefill and other GPU work delay A’s
+expert execution even after the weights reach HBM. Third, when HBF
+execution relies on GPU commands and software readiness updates,
+GPU work can delay HBF issue, and software updates can delay de-
+pendent operations even after results reach HBM. Fourth, as agents
+resume after tool calls and reread shared weights, NAND read distur-
+bance accumulates. Refreshing the affected weights adds NAND reads
+and writes. These additional refresh writes gradually wear out NAND
+flash cells, shortening HBF lifespan.
+We present Synapse, an HBM-coordinated HBF near-memory com-
+puting architecture that advances A’s decode on HBF while the GPU
+runs B’s prefill. Synapse consists of three components. A coordina-
+tor on the HBM base die comprises an Operand Issue Engine (OIE),
+which launches ready HBF work without waiting for the GPU, and a
+Result Writeback Engine (RWE), which updates successor readiness
+1
+arXiv:2611.29901v1  [cs.AR]  23 Nov 2026
+
+
+once results become visible in HBM, without software intervention. A
+compute engine on the HBF base die comprises a Shared MAC Engine
+(SME) and a Vector Function Engine (VFE), which serve both attention
+and expert computation within the base-die budget. An HBF-side pro-
+tection engine uses counters, comparators, and a sequencer to enforce
+wordline stress limits and refresh shared weights locally. Together,
+these components enable concurrent agent progress in four ways:
+• Flow executes decode attention on HBF using HBM-resident
+operands, allowing one agent’s decode to progress while the
+GPU prefills another agent.
+• Fuse executes MoE experts beside NAND-resident weights
+and shares one weight stream across calls to the same expert,
+avoiding expert-weight transfers to the GPU and overlapping
+expert computation with GPU work.
+• Forward reduces issue and completion delays: OIE launches
+ready work without waiting for a GPU command, while RWE
+marks the next dependent task ready as soon as result write-
+back completes.
+• Fortify protects HBF lifetime by tracking actual physical reads
+per wordline and triggering refresh only when safety limits
+require it. Shared reads are counted once, and required refresh
+overlaps Flow to hide maintenance latency.
+Compared with GPU execution with passive HBF across three mod-
+els, Synapse reduces end-to-end latency by 48.92–66.60% and delivers
+up to 2.98× the throughput. Modeled energy per output token falls by
+up to 64.48%. At the same workload rate, wear analysis projects about
+46% longer lifespan over a baseline that triggers a block-wide refresh
+when any wordline reaches its stress limit.
+2
+Motivation and Related Work
+2.1
+Memory Capacity Alone Does Not Ensure Concurrent
+Execution
+Fig. 2(a) shows agents sharing a model and context, overlapping prefill
+and decode, and retaining KV through tool pauses. Qwen3-VL-235B-
+A22B-Instruct weights exceed 80 GB HBM capacity; agent-specific KV
+grows with concurrency. Duplex [7] combines an xPU with HBM-
+based processing-in-memory (PIM) for MoE experts and attention.
+With CPU/SSD or passive HBF backing, nonresident expert weights
+still require loading into HBM; expert partial sums return to the xPU to
+be summed. ReKV [8] retrieves query-relevant KV blocks; LiveVLM [9]
+compresses streaming KV before retrieval. Hot–Cold [10] keeps active
+KV in HBM and paused KV in HBF. These KV-management methods
+reduce HBM demand but still rely on the GPU for attention.
+The left plot in Fig. 2(b) compares H100 expert execution with HBM-
+resident weights or modeled HBF loading. More tokens per expert
+increase weight reuse and arithmetic intensity. Decode adds one token
+per agent per step; longer histories enlarge KV, and routing can split
+tokens across experts. Thus, experts often process batches of eight or
+fewer tokens (shaded region), limiting weight reuse and H100 com-
+pute utilization [11]. The red curve includes the time to load 36 MiB of
+weights from HBF to HBM for each expert execution [5]. Even at 32
+tokens per expert, throughput is 33% lower than with weights already
+in HBM. Pre-gated MoE [12] overlaps next-layer weight transfer with
+computation but still delivers weights to the GPU. This motivates com-
+puting experts near HBF-resident weights and reducing intermediate
+data sent to the GPU.
+Beyond weight delivery, attention can wait for GPU execution even
+when its KV is already in HBM. The right plot in Fig. 2(b) shows how
+long single-token decode attention waits to start on the GPU, even
+when its 64K-token KV cache is already in HBM. With six concurrent
+2
+4
+8
+0
+0
+0
+0
+1
+2
+3
+4
+5
+6
+0
+0
+1
+3
+6
+0
+1
+3
+6
+Figure 2: Prior-work limits from capacity to scheduling: (a) model/KV
+capacity; (b) modeled weight loading and attention waits with HBM-
+ready KV; (c) layer/agent transition gaps (P50, P95) with one CUDA
+Graph launch.
+prefills, decode attention waits an average of 28, 176, and 288 µs to start
+on the GPU for prefill lengths 𝐿= 512, 2K, and 8K tokens, respectively.
+GPU markers show that attention waits behind prefill even when its
+KV is already in HBM. This motivates running attention on HBF using
+KV in HBM while the GPU runs another agent’s prefill.
+2.2
+Data Readiness Does Not Guarantee Timely Progress
+Fig. 2(c) shows delays between dependent operations on H100 with
+𝐶= 1, 3, 6 concurrent workflows, measured over 15 runs per setting.
+Across concurrency levels, inputs remain in HBM, and a single launch
+of a pre-captured CUDA Graph runs all workflows while preserving
+layer and agent dependencies. GPU timestamps measure how long the
+next layer or agent waits after all required work finishes. Intervals are
+pooled across workflows and runs for P50/P95. At 𝐶= 6, layer/agent
+gaps reach 6/11 µs at P50 and approximately 59/77 µs at P95. These gaps
+include the overhead of CUDA kernels recording boundary timestamps.
+Their growth with concurrency shows that HBM-resident inputs and
+a single graph launch still leave dependency gaps that can extend the
+critical path.
+These gaps motivate coordinating successor readiness and HBF
+issue alongside GPU batching. Sarathi-Serve [13], a software sched-
+uler, batches chunked prefills with decodes, but does not coordinate
+HBM writeback with independent HBF issue. Under GPU-mediated
+control, ready HBF work can wait behind another agent’s prefill. This
+motivates HBM-side control that marks successors ready when all
+required results are visible and issues HBF work without another GPU
+command.
+2.3
+Repeated Weight Reads Increase Flash Wear
+Expert execution in HBF repeatedly reads NAND, causing read distur-
+bance and eventual refresh writes. Concurrent agents can share weight
+reads; independently progressing agents may reread the same weights.
+STRAW [14] reduces unnecessary reclaim through wordline-stress
+2
+
+
+·
+·
+b
+-
+·
+·
+-
+K
+V
+-
+c
+×
++
+·
+·
+Q × Kᵀ
+×
+X ×
+×
+×
+Σ
+×
+→
+→
+a
+b
+c
+a
+-
+Elem.×
+ 
+Figure 3: Synapse architecture (one HBM–HBF pair): (a) HBM coordinator, (b) NAND storage, and (c) shared HBF compute engines.
+tracking; FLINT [15] isolates refresh using an additional plane. Nei-
+ther coordinates maintenance with cross-agent expert-weight reuse
+or execution. This motivates expert-aware maintenance that counts
+shared physical reads once and schedules refresh during attention,
+keeping NAND available for experts while meeting safety deadlines.
+3
+Synapse Architecture
+Synapse advances one agent on HBF while another uses the GPU. Flow
+and Fuse share HBF engines for attention and MoE expert computation;
+Forward coordinates operand issue, writeback, and successor readiness;
+Fortify protects shared weights against read disturb.
+3.1
+Organization and Shared Engines
+Organization and data placement. Fig. 3 separates the HBM coordi-
+nator (a), NAND storage (b), and HBF datapath (c). The GPU executes
+prefill, QKV projection, routing, and residual addition. HBM holds ac-
+tive weights, KV, operands, and results; HBF provides backing storage
+for weights and retained KV [5]. Weights, shared-prefix KV, and agent-
+specific KV occupy separate erase-block groups. The HBM base die
+hosts the Operand Issue Engine (OIE), Result Writeback Engine (RWE),
+and task state. The HBF base die provides the Shared MAC Engine
+(SME), Vector Function Engine (VFE), and intermediate storage.
+End-to-end layer flow. In Fig. 4, the GPU first computes QKV, and
+Flow then performs attention on HBF. The GPU applies residual addi-
+tion and normalization, routes tokens to Fuse for expert computation
+on HBF, and adds the expert outputs to the residual. OIE supplies
+operands and RWE writes results to HBM, preserving each agent’s
+dependencies while different agents progress concurrently on the GPU
+and HBF.
+3.2
+Flow and Fuse—Shared HBF Execution
+Shared compute engines. The Shared MAC Engine (SME) and
+Vector Function Engine (VFE) support both Flow and Fuse, avoiding
+separate attention and expert compute arrays. SME reuses one
+multiply–accumulate array for attention products, expert projec-
+tions, and weighted sums. An operand multiplexer selects inputs,
+while accumulators retain partial results across tiles. VFE provides
+reductions, function lookup tables, and elementwise arithmetic for
+normalization, RoPE, softmax, and SiLU gating. Register files exchange
+intermediate values; local SRAM buffers attention scores, activated
+tiles, and partial sums. Stage control selects operands, vector functions,
+and accumulation destinations. Fig. 4 shows A’s HBF computation
+overlapping B’s GPU prefill. Forward handles operand issue and result
+writeback; dependent GPU work proceeds once its inputs are ready
+and the GPU is available.
+-
+-
+→
+×
++
+x
+Σ
+×
+y
+ᵀ
+Pᵣ
+Δ
+×
+× Up
+Z
+Z ×
+Σrₑ Oₑ
+-
+use
+Figure 4: Shared HBF engines for Flow and Fuse, allowing agent A to
+compute while agent B uses the GPU.
+Flow: attention through shared engines. OIE supplies QKV from
+HBM. VFE normalizes Q and K and applies RoPE; SME computes at-
+tention scores, which VFE converts to probabilities through masked
+softmax. SME then computes 𝑃r𝑉+Δ𝑃𝑉, where 𝑃r denotes the rounded
+attention probabilities and Δ𝑃= 𝑃−𝑃r is the rounding residual. Both
+products reuse the same buffered V tile, avoiding a second HBM fetch.
+Alternating V buffers overlap transfers with computation. SME per-
+forms the output projection using HBM-resident weights, and RWE
+writes the attention result to HBM.
+Fuse: expert computation through shared engines. After GPU
+routing, OIE supplies hidden states and expert assignments from HBM.
+Compatible ready inputs targeting the same model, layer, and expert
+share a NAND weight stream. SME computes gate and up projections;
+VFE produces 𝑍= SiLU(𝑔) ⊙𝑢. Relay SRAM distributes each activated
+tile to channel registers holding different down-projection columns.
+SME computes the down projections and accumulates expert outputs
+weighted by router scores. RWE writes tagged results to HBM for
+residual addition on the GPU. Expert weights and intermediate activa-
+tions remain in HBF. Both paths exchange inputs and results with the
+GPU through HBM, where Forward coordinates task issue and updates
+successor readiness as results become visible.
+3
+
+
+H
++
++
+CG
+H
+=
+Figure 5: Forward: HBM-side task issue and completion. (a) OIE selects
+GPU or HBF execution for ready tasks. (b) RWE validates result tags
+and updates successor readiness after HBM writeback.
+3.3
+Forward—HBM-Local Issue and Completion
+Publish and select (1–2). In Fig. 5, the GPU publishes A’s Fuse de-
+scriptor to Task SRAM before B’s prefill, after 𝑋(𝐴) and descriptor
+fields become visible (1). Its dependent Add waits in the GPU queue
+for inputs. Each descriptor stores operation metadata, data and depen-
+dency mappings, execution state, and 𝐶𝐺,𝐶𝐻. 𝑊𝐺and 𝑊𝐻estimate
+when the GPU and HBF will be available; 𝐶𝐺and 𝐶𝐻estimate the
+corresponding task execution times. OIE sends a ready task awaiting
+dispatch to HBF if 𝑊𝐻+ 𝐶𝐻< 𝑊𝐺+ 𝐶𝐺; otherwise, it sends it to the
+GPU (2).
+Issue and execute (2–3). Without Forward, agent A’s HBF request
+waits until agent B’s GPU prefill finishes. With Forward, OIE starts
+Read DMA for 𝑋(𝐴) while B’s prefill continues on the GPU (2). Once
+the command is accepted, OIE sets the entry’s issued bit to prevent
+reissue. HBF then runs Flow or Fuse on SME and VFE (3) and returns
+the task tag and 𝑌(𝐴) to the RWE return buffer. The comparison keeps
+placement, computation, and transfer times fixed, isolating the benefit
+of earlier issue.
+Write back and resume (4–6). RWE validates the buffered tag against
+the issued entry. On a match, Write DMA writes 𝑌(𝐴) to HBM and
+acknowledges completion only after 𝑌(𝐴) becomes visible to GPU
+loads (4). Execution-Status marks the Fuse task as done and the 𝑌
+dependency of Add as ready in Task SRAM (5). Once 𝑌(𝐴) is visible,
+Forward holds its producer ID/version until the GPU queue accepts
+it and marks the corresponding dependency of Add ready, without
+software polling or resubmission. Once all inputs are ready and the
+GPU is available, the queue dispatches Add if not already issued (6).
+Add computes residual + 𝑌(𝐴) without OIE reselection or software
+intervention. The same path supports Flow and Fuse across layers.
+3.4
+Fortify—Hardware Read-Disturb Protection
+Fuse-coupled physical-read accounting. Fortify monitors physical
+NAND reads at each HBF bank rather than counting logical requests
+from individual agents. In Fig. 6, Fuse serves both agents with a single
+-
+-
+a
+b
+c
+d
+≤
+≤
+≤
+Y
+N
+∙
+Figure 6: Fortify: per-wordline physical-read tracking and local refresh
+of shared weights, overlapped with Flow.
+physical page read, so the bank produces one read-completion event.
+The event identifies the selected wordline and increments its entry in
+the read-count SRAM. A later token or resumed agent that physically
+rereads the weights produces another increment. Hardware then esti-
+mates the read-disturb exposure imposed on the unselected wordlines
+by these physical reads.
+Comparator-gated NAND access. Before issuing the next NAND
+read, Fortify projects its effect on wordline stress and physical-read
+count. Parallel comparators check the projected values and retention
+age against hardware limits, and their combined result directly gates
+the NAND read-enable signal. A safe request enters the NAND array,
+whereas a failed check holds the tagged Fuse request and sets the bank’s
+refresh-pending latch. Thus, the protection decision is enforced in the
+NAND command path without software intervention or agent-level
+scheduling.
+Flow-overlapped local refresh. The pending latch activates the re-
+fresh sequencer when the NAND bank, ECC engine, and page SRAM
+are available. The sequencer reads each valid page from block S, cor-
+rects it through ECC, and programs the corrected page into block D.
+Meanwhile, B’s Flow performs attention and output projection on the
+SME/VFE using Q/K/V and 𝑊out from HBM, without accessing NAND.
+Once the copy completes and outstanding reads drain, the mapping
+for Expert 54 is updated to D, and S is erased. A’s held Fuse request
+then resumes using the refreshed weights in D. This allows NAND
+refresh to overlap with B’s computation while keeping read-disturb
+protection in hardware.
+4
+Evaluation
+4.1
+Methodology
+Experimental setup. GPU execution times are measured on an
+NVIDIA H100; HBF computation, NAND accesses, transfers, and con-
+tention are simulated using the parameters in Table 1. Prior-work
+comparisons use Qwen3-VL-235B-A22B-Instruct [16]; ablations also
+include InternVL3.5-241B-A28B [17] and GLM-5.3-Flash [18].
+Workloads and baselines. Fig. 7 shows the two evaluated workflows;
+each agent retains a separate KV cache. Each prior-work comparison
+run replays Qwen3-VL traces from three LongVideoBench [19] vali-
+dation videos, with four replays per video and 12 workflow instances
+in total. They use 256 frames per video; ablation studies use 64. The
+4
+
+
+Table 1: Experimental setup
+Component
+Configuration
+HBM
+5 × 16 GB HBM2e stacks (80 GB total)
+HBF
+5 × 512 GiB stacks (2.5 TiB total)
+CPU memory
+512 GB DRAM
+CPU–GPU
+PCIe Gen5 ×16; H2D/D2H: 55.7/46.1 GB/s
+D2D bandwidth
+Max 1.536 TB/s (UCIe, OCP Grade 2)
+HBF compute
+2,048 BF16 MACs total at 400 MHz
+On-chip storage
+32 MiB data path, incl. NAND page buffers
+NAND flash
+2,048 active banks; 4 KiB pages
+𝑡𝑅= 3 𝜇s; 𝑡PROG = 100 𝜇s
+Access energy
+NAND read/program: 6.8/100 pJ/bit; D2D: 6.8 pJ/bit
+Power (W)
+Host: 100; HBF total background/active logic: 5/16
+· Case A
+Motion
+Object
+Synthesis
+Draft answer
+Verify draft
+Forward draft
+Answer
+Verifier
+Reviser
+· Case B
+Figure 7: Agent workflows. In Case A, parallel motion and object analy-
+ses are combined into a report. In Case B, an answer is drafted, verified
+against the video, and revised using both the draft and verification re-
+sult.
+first two agents each output up to 64 tokens; the final agent, 32. Work-
+flows arrive every 10 ms. Each run processes all 12 instances, with at
+most 𝐶active concurrently; 𝐶= 1 executes workflows sequentially.
+The default is 𝐶= 6, and sweeps use 𝐶∈{1, 3, 6, 12} with the same
+total workload. The Passive HBF baseline runs on the GPU, fetching
+weights and state from HBF on HBM misses. QKV projection and
+routing remain on the GPU.
+Metrics and energy. Mean E2E latency averages workflow arrival-
+to-final-agent completion times, including queueing. Throughput is
+total output tokens across all agents divided by elapsed time from
+the first workflow’s arrival to the last completion. GPU energy uses
+execution times and NVML board power (including HBM); host, HBF,
+and transfer energy are modeled [20]. Host and HBF background
+power apply throughout execution; HBF logic power applies during
+HBF computation.
+4.2
+Comparison with Prior Work
+HBM-PIM. Fig. 8(a) compares Synapse with Duplex-based CPU and
+passive HBF configurations [7] for Case A at 𝐶= 1, 6. All use 80 GB
+HBM and 2,048 BF16 MACs at 400 MHz (1.64 TFLOPS). The CPU base-
+line holds all weights in 512 GB DRAM; both Duplex variants load
+expert weights into HBM as needed and send intermediate results to
+the GPU to be summed. Against Duplex with passive HBF, Synapse
+reduces E2E by 30.8–32.2%, delivers 1.43–1.48× throughput, and sends
+37.0–42.2% less intermediate data to the GPU. Flow/Fuse reduce GPU
+transfers, while Forward reduces command waits, accelerating work-
+flows beyond capacity expansion alone.
+KV management. At𝐶= 6, both workflows use 256 frames per video,
+with retrieval and transfers included. ReKV retrieves 64 blocks [8];
+LiveVLM retains 4,896 tokens after compression and retrieval [9];
+Hot–Cold uses LRU placement with write-on-eviction [10]. Synapse
+retains full video KV while reducing E2E by 35.7–61.8% (Fig. 8(b)).
+With ReKV/LiveVLM selections and expert routes fixed, Synapse still
+reduces E2E by 38.2–40.2%, separating execution gains from KV selec-
+tion.
+Weight loading and attention delay. With LiveVLM selections
+and expert routes fixed, Fuse executes experts in HBF to avoid GPU
+weight transfers, reducing cumulative loading time by 75.3–82.3% at
+𝐶= 1, 3, 6, 12 (Fig. 8(c)). Flow executes ready attention on HBF, while
+Case A · Qwen3-VL-235B-A22B-Instruct
+–
+C=1
+C=6
+0
+100
+200
+498
+670
+-32.2%
+-30.8%
+C=1
+C=6
+0
+5
+10
+1.48×
+1.43×
+C=1
+C=6
+0
+50
+100
+-37.0%
+-42.2%
+Case A
+Case B
+0
+100
+200
+300
+400
+Case A
+Case B
+0
+2
+4
+6
+8
+10
+Case A
+Case B
+0
+30
+60
+90
+120
+0
+40
+80
+C=1
+C=3
+C=6
+70.3
+12.5
+79.0
+17.0
+65.6
+16.2
+0.0
+0.2
+0.4
+C=3
+C=6
+0.275
+0.082
+0.250
+0.088
+(s)
+-82.3%
+-78.5%
+-75.3%
+(ms)
+-70.2%
+-64.6%
+0
+40
+80
+C=1
+C=3
+C=6
+C=12
+70.3
+12.5
+79.0
+17.0
+65.6
+16.2
+68.0
+12.9
+0.0
+0.2
+0.4
+C=3
+C=6
+C=12
+0.275
+0.082
+0.250
+0.088
+0.230
+0.127
+(s)
+-82.3%
+-78.5%
+-75.3%
+-81.0%
+(ms)
+-70.2%
+-64.6%
+-44.9%
+0
+100
+200 157.8139.9122.8
+0
+5
+10
+7.45 8.34 9.51
+(d) Comparison with software scheduling
+Case A · C=6 · 12 workflows
+Flow+Fuse
+Flow+ Fuse+Forward
+Flow+Fuse+Sarathi
+Mean E2E (s)
+Throughput (tokens/s)
+Ready
+Sarathi
+Batch wait
+HBF
+GPU
+Prefill / decode
+Forward
+RWE OIE
+HBF
+ready issue
+-12.2% vs. Sarathi
+1.14× vs. Sarathi
+Time
+Figure 8: Synapse versus prior work: (a) HBM-PIM; (b) KV management;
+(c) weight loading and attention delay; (d) software scheduling.
+Fuse reduces competing GPU work. Across 7,090 identical KV-ready
+tasks, Synapse reduces mean ready-to-start delay by 44.9–70.2% at
+𝐶= 3, 6, 12. At 𝐶= 12, GPU weight loading remains 81.0% lower,
+showing that expert execution in HBF retains its benefit despite the
+smaller reduction in attention wait.
+Software scheduling. Sarathi-Serve combines chunked prefills with
+stall-free batching [13]. With Flow/Fuse enabled, we replay its policy
+at 𝐶= 6 with modeled HBF, the same GPU/HBF assignment rules,
+and 4 𝜇s command service (Fig. 8(d)). Sarathi reduces mean E2E from
+157.8 to 139.9 s. Compared with Sarathi, Forward achieves 122.8 s E2E
+and 9.51 tokens/s throughput, improving both by 12.2% and 14.0%,
+respectively. RWE marks successors ready after HBM write acknowl-
+edgment once all required inputs are available; OIE issues ready HBF
+work independently of the GPU, addressing the dependency gaps in
+Fig. 2(c). With command service time held constant, Forward allows
+ready HBF work to start while the GPU processes another agent’s
+prefill, shortening the gap between data readiness and execution.
+4.3
+Ablation Studies and Resource Efficiency
+Latency and throughput. The five configurations in Fig. 9(a) test
+complementary benefits from attention offload, expert offload, and
+command handling with fixed 64-frame workloads, 2,048 MACs, and
+buffers. This ablation also supports HBF execution of HBM-cached
+experts; for GLM, Flow additionally executes Manifold-Constrained
+Hyper-Connections (mHC) and its associated normalization on the
+VFE. Flow+Fuse lowers E2E latency more than either alone in all six
+model–workflow cases, showing that the two features address com-
+plementary GPU bottlenecks (Fig. 4). The full configuration reduces
+E2E latency by 48.92–66.60% and increases throughput to 1.93–2.98×
+that of Passive HBF.
+5
+
+
+(a)
+Passive HBF
+Flow
+Fuse
+Flow+Fuse
+Flow+Fuse+Forward
+Qwen3-VL 235B
+BF16
+InternVL3.5-241B
+BF16
+GLM-5.3-Flash
+FP8 + FP32 state
+0.0
+0.5
+1.0
+-54.8%
+-48.9%
+-52.4%
+-53.9%
+-66.6%
+-65.3%
+0
+1
+2
+3
+2.17×
+1.93×
+2.10×
+2.17×
+2.98×
+2.87×
+Norm.
+E2E Latency
+Norm.
+Throughput
+Case
+A
+B
+A
+B
+A
+B
+(b)
+Power increase over Passive HBF
+Energy saved / token
+0
+40
+80
+6.1
+51.2
+A
+4.3
+46.1
+B
+4.6
+50.2
+A
+5.1
+51.6
+B
+5.9
+64.5
+A
+5.1
+63.4
+B
+(%)
+Case
+Figure 9: Ablation: (a) latency and throughput normalized to Passive
+HBF; (b) mean power increase and energy savings per token for the full
+configuration.
+Issue and completion. With Flow/Fuse enabled, the comparison fixes
+the GPU/HBF assignment rule and assumed 4 𝜇s command service
+time. Forward further reduces E2E latency by up to 28.36%: OIE issues
+ready HBF work without waiting for GPU command processing, while
+RWE marks successors ready as soon as their inputs are written to
+HBM (Fig. 5).
+Compute scaling. The MAC sweep tests whether gains require a
+larger HBF engine, keeping vector lanes, buffers, and link bandwidth
+fixed. With 2,048 MACs, at least 88.7% of the 8,192-MAC latency reduc-
+tion over Passive HBF is retained. For GLM, E2E latency changes by at
+most 0.32%. Thus, most of the benefit is achieved without quadrupling
+MAC resources.
+Energy per output token. On identical traces, full Synapse reduces
+modeled energy per output token by 46.13–64.48% versus Passive HBF
+(Fig. 9(b)). Although modeled mean power increases by 4.31–6.08%,
+Synapse finishes sooner and therefore consumes less total energy.
+4.4
+Flash Endurance with Fortify
+A
+B
+Case
+0
+25
+50
+×
+A
+B
+Case
+0
+1
+2
+×
+×
+1
+2
+4
+8
+α
+0
+25
+50
+×
+A
+B
+Figure 10: Fortify with a 100,000-P/E budget: (a) work completed, (b)
+projected relative lifespan at equal workload rates, and (c) sensitivity
+to stress factor 𝛼.
+Refresh mitigates read disturb by rewriting valid pages, consuming
+NAND P/E cycles. The HBF endurance model [20, Eq. (8)] projects
+write-limited lifespan from NAND-access traces as
+𝐿write(𝛼) =
+𝑃𝐶𝐹
+𝑊𝐹(𝛼)/𝑇,
+(1)
+Table 2: Synapse Component Area Estimation
+Structure (five HBM–HBF pairs in total)
+Area (mm2)
+HBM base-die additions
+0.120
+Operand Issue Engine (OIE; 5 units, 20 KiB)
+0.047
+Result Writeback Engine (RWE; 5 units, 20 KiB)
+0.033
+Physical implementation allowance
+0.040
+HBF base-die additions
+72.801
+Shared MAC Engine (SME; 2,048 MACs)
+0.821
+Vector Function Engine (VFE; 16 lanes)
+0.643
+Shared working SRAM (6.75 MiB)
+4.126
+Attention score SRAM (6 MiB)
+3.060
+Other SRAM and register files (3.25 MiB)
+1.944
+HBF control and metadata (128 MiB)
+56.036
+Physical implementation allowance
+6.170
+Total area budget (7 nm)
+72.92
+HBF budget / five HBF stack footprints
+≈8.29%
+where 𝑃is the P/E budget, 𝐶𝐹the wear-leveling capacity, and 𝑊𝐹(𝛼)
+the physical writes over 𝑇, including stress-dependent refresh writes.
+Comparing block-level control with Fortify’s wordline tracking tests
+whether finer accounting avoids premature refresh [14]. Both replay
+identical Qwen3-VL 235B traces with matched safety margins, banks,
+spares, and refresh accounting; unused capacity is excluded. The read-
+count and effective-stress limits are both 100,000. The stress factor
+𝛼denotes disturbance from an adjacent-wordline read relative to a
+nonadjacent read; both policies use 𝛼∈{1, 1.25, 1.5, 2, 4, 8}. Replay
+ends when the first weight block reaches 100,000 P/E cycles; each run
+comprises 12 workflows. At 𝛼= 1.5, Fortify completes 46.04–46.77%
+more runs before reaching the P/E limit, giving the same projected
+lifetime gain at equal workload rates (Fig. 10(a–b)). Higher 𝛼shortens
+both lifetimes, but Fortify limits this loss by tracking each wordline’s
+remaining stress margin and avoiding redundant refreshes of shared
+weights (Fig. 10(c)).
+4.5
+Area Estimation
+Table 2 estimates added area across five HBM–HBF pairs. Shared
+Flow/Fuse hardware reuses NAND page buffers; working SRAM in-
+cludes 2 MiB of FP32 partial sums. CACTI SRAM estimates at 22 nm are
+projected to 7 nm using FLINT’s ratio (3.9/14.3) [21, 15]. MAC/control
+references use ASAP7; VFE uses an FPnew-based allowance [22, 23].
+Forward reserves 64 task slots per pair; RWE tracks up to four is-
+sued HBF tasks until writeback completes. For the evaluated Qwen
+layout, Fortify histories and metadata round up to 64 KiB per bank,
+provisioned independently across 2,048 active banks (128 MiB). SRAM
+ECC, 2 𝜇m placement margins around SRAM macros, 10% cell-area
+buffering, and 70% standard-cell utilization are included. The estimate
+is 72.92 mm2: 0.120 mm2 on HBM and 72.801 mm2 on HBF. The latter
+is 8.29% of five nominal HBF footprints (878 mm2) [5].
+5
+Conclusion
+Synapse overlaps agent execution across the GPU and HBF. Its shared
+HBF engine runs attention using KV in HBM (Flow) and experts using
+weights in NAND (Fuse). Forward issues ready HBF work from the
+HBM controller and marks dependent tasks ready when results reach
+HBM. Fortify counts physical NAND reads across agents to avoid
+unnecessary refreshes of shared weights. H100-profiled simulations
+show 48.92–66.60% lower E2E latency, up to 2.98× throughput, and up
+to 64.48% lower modeled energy per output token than Passive HBF.
+Wear simulations project 46–47% longer HBF lifespan at the same
+workload rate.
+6
+
+
+References
+[1] R. Doshi and M. Lučić, “Introducing agentic video understanding with Gemini,”
+Google, Sep. 2026. [Online]. Available: https://blog.google/innovation-and-ai/model
+s-and-research/gemini-models/introducing-agentic-video-in-gemini/
+[2] Qwen Team, “Qwen2.5-VL Technical Report,” arXiv preprint arXiv:2502.13923, Feb.
+2025. [Online]. Available: https://arxiv.org/abs/2502.13923
+[3] ——, “Qwen3-VL Technical Report,” arXiv preprint arXiv:2511.21631, Nov. 2025.
+[Online]. Available: https://arxiv.org/abs/2511.21631
+[4] Y. Xu, G. Liu, R. R. Kompella, T. Huang, S. Hu, F. Ilhan, S. F. Tekin, Z. Yahn, and
+L. Liu, “A multi-agent perception-action alliance for efficient long video reasoning,”
+in Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition
+(CVPR), 2026. [Online]. Available: https://arxiv.org/abs/2603.14052
+[5] C. Ballapuram and D. Lee, “High Bandwidth Flash (HBF): High-Level Base Die
+Specification, Version 0.7.0,” Open Compute Project, Aug. 2026. [Online]. Available:
+https://www.opencompute.org/documents/ocp-hbf-architecture-specification-v0-
+7-0-final-pdf
+[6] K. Grauman, A. Westbury, E. Byrne, Z. Chavis, A. Furnari, R. Girdhar, J. Hamburger,
+H. Jiang, M. Liu, X. Liu, M. Martin, T. Nagarajan, I. Radosavovic, S. K. Ramakrishnan,
+F. Ryan, J. Sharma, M. Wray, M. Xu, E. Z. Xu, C. Zhao, S. Bansal, D. Batra,
+V. Cartillier, S. Crane, T. Do, M. Doulaty, A. Erapalli, C. Feichtenhofer, A. Fragomeni,
+Q. Fu, A. Gebreselasie, C. González, J. Hillis, X. Huang, Y. Huang, W. Jia, W. Khoo,
+J. Kolář, S. Kottur, A. Kumar, F. Landini, C. Li, Y. Li, Z. Li, K. Mangalam, R. Modhugu,
+J. Munro, T. Murrell, T. Nishiyasu, W. Price, P. Ruiz, M. Ramazanova, L. Sari,
+K. Somasundaram, A. Southerland, Y. Sugano, R. Tao, M. Vo, Y. Wang, X. Wu,
+T. Yagi, Z. Zhao, Y. Zhu, P. Arbeláez, D. Crandall, D. Damen, G. M. Farinella,
+C. Fuegen, B. Ghanem, V. K. Ithapu, C. V. Jawahar, H. Joo, K. Kitani, H. Li,
+R. Newcombe, A. Oliva, H. S. Park, J. M. Rehg, Y. Sato, J. Shi, M. Z. Shou, A. Torralba,
+L. Torresani, M. Yan, and J. Malik, “Ego4D: Around the world in 3,000 hours of
+egocentric video,” in Proceedings of the IEEE/CVF Conference on Computer Vision
+and Pattern Recognition (CVPR), June 2022, pp. 18 995–19 012. [Online]. Available:
+https://openaccess.thecvf.com/content/CVPR2022/html/Grauman_Ego4D_Around
+_the_World_in_3000_Hours_of_Egocentric_Video_CVPR_2022_paper.html
+[7] S. Yun, K. Kyung, J. Cho, J. Choi, J. Kim, B. Kim, S. Lee, K. Sohn, and J. H. Ahn,
+“Duplex: A Device for Large Language Models with Mixture of Experts, Grouped
+Query Attention, and Continuous Batching,” in 2024 57th IEEE/ACM International
+Symposium on Microarchitecture (MICRO), 2024, pp. 1429–1443. [Online]. Available:
+https://doi.org/10.1109/MICRO61859.2024.00105
+[8] S. Di, Z. Yu, G. Zhang, H. Li, T. Zhong, H. Cheng, B. Li, W. He, F. Shu, and H. Jiang,
+“Streaming Video Question-Answering with In-context Video KV-Cache Retrieval,”
+in International Conference on Learning Representations (ICLR), 2025. [Online].
+Available: https://arxiv.org/abs/2503.00540
+[9] Z. Ning, G. Liu, Q. Jin, C. Li, W. Ding, M. Guo, and J. Zhao, “LiveVLM: Efficient
+Online Video Understanding via Streaming-Oriented KV Cache and Retrieval,” in
+63rd ACM/IEEE Design Automation Conference (DAC), Jul. 2026, pp. 1–7. [Online].
+Available: https://doi.org/10.1145/3770743.3804012
+[10] J. Baek, W. Ji, S. Yoo, and J.-Y. Kim, “Hot–Cold Tiering of HBM and High Bandwidth
+Flash for Agentic LLM Serving,” IEEE Computer Architecture Letters, vol. 25, no. 2, pp.
+355–358, 2026. [Online]. Available: https://doi.org/10.1109/LCA.2026.3729099
+[11] NVIDIA, “NVIDIA H100 Tensor Core GPU Architecture,” Architecture white paper,
+version 1.04, 2022, accessed November 16, 2026. [Online]. Available: https://dam-cd
+n.nvd.orangelogic.com/AssetLink/705n6ur546g0uk43w0117r17n8042d73.pdf
+[12] R. Hwang, J. Wei, S. Cao, C. Hwang, X. Tang, T. Cao, and M. Yang, “Pre-gated MoE:
+An algorithm-system co-design for fast and scalable mixture-of-expert inference,”
+in 2024 ACM/IEEE 51st Annual International Symposium on Computer Architecture
+(ISCA), 2024, pp. 1018–1031. [Online]. Available: https://doi.org/10.1109/ISCA59077.
+2024.00078
+[13] A. Agrawal, N. Kedia, A. Panwar, J. Mohan, N. Kwatra, B. Gulavani, A. Tumanov, and
+R. Ramjee, “Taming Throughput-Latency tradeoff in LLM inference with Sarathi-
+Serve,” in 18th USENIX Symposium on Operating Systems Design and Implementation
+(OSDI 24).
+Santa Clara, CA: USENIX Association, Jul. 2024, pp. 117–134. [Online].
+Available: https://www.usenix.org/conference/osdi24/presentation/agrawal
+[14] M. Chun, J. Lee, I. Choi, J. Park, M. Kim, and J. Kim, “STRAW: A stress-aware
+WL-based read reclaim technique for high-density NAND flash-based SSDs,” IEEE
+Computer Architecture Letters, vol. 24, no. 1, pp. 5–8, 2025. [Online]. Available:
+https://doi.org/10.1109/LCA.2024.3516205
+[15] G. F. Oliveira, A. Tavakkol, X. Zhu, A. C. Yüzügüler, V. Arulchelvan, L. Cavigelli,
+R. Andri, M. Sadrosadati, J. Xinglei, O. Mutlu, Z. Ke, S. Bergman, and J. Zhang,
+“FLINT: Efficiently leveraging high bandwidth flash for capacity-scalable LLM
+inference acceleration,” arXiv preprint arXiv:2608.25062, Aug. 2026. [Online].
+Available: https://arxiv.org/abs/2608.25062
+[16] Qwen Team, “Qwen3-VL-235B-A22B-Instruct: model configuration,” 2025, accessed
+November 2, 2026. [Online]. Available: https://huggingface.co/Qwen/Qwen3-VL-23
+5B-A22B-Instruct/blob/main/config.json
+[17] OpenGVLab, “InternVL3.5-241B-A28B: model configuration,” Official model
+repository on Hugging Face, 2025, accessed November 7, 2026. [Online]. Available:
+https://huggingface.co/OpenGVLab/InternVL3_5-241B-A28B/blob/main/config.json
+[18] Z.ai, “GLM-5.3-Flash: model configuration,” Official model repository on Hugging
+Face, 2026, accessed November 7, 2026. [Online]. Available: https://huggingface.co/z
+ai-org/GLM-5.3-Flash/blob/main/config.json
+[19] H. Wu, D. Li, B. Chen, and J. Li, “LongVideoBench: A benchmark for
+long-context interleaved video-language understanding,” in Advances in Neural
+Information Processing Systems, vol. 37, 2024, pp. 28 828–28 857. [Online]. Available:
+https://proceedings.neurips.cc/paper_files/paper/2024/file/329ad516cf7a6ac306f298
+82e9c77558-Paper-Datasets_and_Benchmarks_Track.pdf
+[20] Z. Yu, C. Wong, C. Hooper, M. Lee, W. Kang, Y. Cho, M. W. Mahoney,
+Y. S. Shao, K. Keutzer, and A. Gholami, “Characterizing High Bandwidth Flash
+for LLM Serving,” arXiv preprint arXiv:2609.39131, 2026. [Online]. Available:
+https://arxiv.org/abs/2609.39131
+[21] Hewlett Packard, “CACTI 7: An integrated cache and memory access time, cycle
+time, area, leakage, and dynamic power model,” Open-source modeling tool, commit
+1ffd8dfb10303d306ecd8d215320aea07651e878, accessed November 9, 2026. [Online].
+Available: https://github.com/HewlettPackard/cacti
+[22] V. Vashishtha, M. Vangala, and L. T. Clark, “ASAP7 predictive design kit development
+and cell design technology co-optimization: Invited paper,” in IEEE/ACM International
+Conference on Computer-Aided Design (ICCAD), 2017, pp. 992–998. [Online].
+Available: https://doi.org/10.1109/ICCAD.2017.8203889
+[23] S. Mach, F. Schuiki, F. Zaruba, and L. Benini, “FPnew: An open-source multi-format
+floating-point unit architecture for energy-proportional transprecision computing,”
+arXiv preprint arXiv:2007.01530, 2020. [Online]. Available: https://arxiv.org/abs/2007
+.01530
+7

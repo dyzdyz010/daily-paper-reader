@@ -1,0 +1,1573 @@
+SIR-Agent: Skill-Augmented Image Restoration Agent with Recursive
+Self-Improvement
+Yijian Wang1
+Qingsen Yan1,2
+Weiyu Zhou1
+Mingde Zhang1
+Axi Niu1
+Haokui Zhang1
+Jiantao Zhou3
+1Northwestern Polytechnical University
+2Shenzhen Research Institute of Northwestern Polytechnical University
+3University of Macau
+wangyijian1017@163.com, {qingsenyan,nax,hkzhang}@nwpu.edu.cn
+weiyvzhou@gmail.com, 2025302498@mail.nwpu.edu.cn, jtzhou@um.edu.mo
+Abstract
+Agents for Image Restoration (IR) aim to leverage Multi-
+modal Large Language Models (MLLMs) to autonomously
+perceive image degradation and invoke IR tools. However,
+existing IR agents typically rely on fine-tuning MLLM pa-
+rameters to adapt to new IR tasks, leading to catastrophic
+forgetting of IR knowledge. To address this limitation, we
+propose a skill-augmented IR agent, dubbed SIR-Agent,
+that maintains IR knowledge in a scalable skill library and
+uses Recursive Self-Improvement (RSI) to facilitate efficient
+skill-library evolution.
+Specifically, we design a Chain
+Feedback-driven Skill Revision (CFSR) to evolve the skill li-
+brary. The CFSR analyzes restoration chains to identify and
+revise weak operations in existing skills. The compatibil-
+ity of a revised skill with known tasks decides if it replaces
+the original skill or is appended independently. Further-
+more, to advance CFSR’s skill-library evolution, we present
+an RSI-driven skill meta-learning mechanism, which identi-
+fies CFSR’s inefficient operations and autonomously refines
+its revision strategy. Extensive experiments across 14 IR
+benchmarks, covering 6 single-degradation and 8 mixed-
+degradation scenarios, demonstrate SIR-Agent’s superior
+IR performance. Further evaluation on 7 unseen tasks vali-
+dates SIR-Agent’s generalization to new IR tasks.
+1. Introduction
+Real-world images often contain multiple interacting degra-
+dations, making image restoration (IR) a problem of co-
+ordinating restoration operations. Task-specific restoration
+models [11, 46, 55, 56] have improved restoration for in-
+dividual degradations, while all-in-one models [32, 33, 50,
+51] support multiple restoration tasks within a shared net-
+work.
+For complex inputs, restoration quality also de-
+(a) Explicit Memory
+(b) Implicit Memory
+(c) The Proposed SIR-Agent
+Degraded Image
+Restored Image
+Degraded Image
+Restored Image
+Degraded Image
+Restored Image
+Restoration
+Knowledge
+Retrieve
+Update
+Restoration
+Trajectories
+Tool Chain
+Train
+Progressive Load
+Chain Feedback
+Update
+Agent
+Agent
+Task Skill
+Skill Library
+Recursive
+Self-Improvement
+Agent
+Tool Chain
+Figure 1. Execution workflows of existing IR agents and our SIR-
+Agent. (a) Explicit-memory methods retrieve external restoration
+knowledge for tool-chain generation. (b) Implicit-memory meth-
+ods encode restoration knowledge into model parameters via train-
+ing. (c) The SIR-Agent progressively loads skills with a frozen
+MLLM. Chain feedback enables skill revision, while RSI opti-
+mizes revision rules.
+pends on which tools are selected, their execution order,
+and their configurations, since each operation changes the
+image presented to subsequent tools [3]. Multimodal large
+language model (MLLM)-driven IR agents address these
+decisions by perceiving degradation and invoking appropri-
+ate tools, allowing the restoration process to adapt to the
+input [3, 19, 49, 64, 66]. Their effectiveness therefore de-
+pends on restoration strategy knowledge: when an operation
+is useful, how it interacts with other operations, and how the
+knowledge can guide future tasks.
+Existing IR agents [3, 5, 6, 10, 15, 16, 22–24, 26, 39,
+43, 52, 54, 61, 63, 65–67, 69, 70] acquire and use restora-
+tion strategy knowledge through two complementary ap-
+proaches, illustrated in Fig. 1. Explicit memory-based IR
+1
+arXiv:2611.27285v1  [cs.CV]  20 Nov 2026
+
+
+agents [6, 10, 16, 39, 43, 63, 66, 67, 69, 70] store restora-
+tion strategy knowledge outside the MLLM parameters. As
+shown in Fig. 1(a), the agent retrieves external restoration
+strategy knowledge to generate a tool chain, while restora-
+tion feedback supports updates to the external memory.
+However, these agents [6, 10, 16, 39, 43, 63, 66, 67, 69, 70]
+need to assemble restoration strategies on the fly for each
+input image, incurring repeated online planning overhead.
+To address this problem, as shown in Fig. 1(b), implicit
+memory-based IR agents [3, 5, 15, 22–24, 26, 52, 54, 61,
+65] encode restoration strategy knowledge in model param-
+eters through offline training, allowing restoration decisions
+to be directly obtained from model inference. When adapta-
+tion to new IR tasks relies on MLLM fine-tuning, acquiring
+new restoration strategies changes parameters that also en-
+code existing knowledge. Such continual parameter adap-
+tation is susceptible to catastrophic forgetting [71], making
+knowledge retention a central concern when expanding an
+IR agent’s capabilities.
+To this end, we propose SIR-Agent, a skill-augmented
+IR agent that stores restoration strategy knowledge in an
+expandable IR skill library and keeps MLLM parameters
+frozen during adaptation. Each task skill specifies appli-
+cability conditions, an ordered sequence of restoration op-
+erations, and tool configurations. As shown in Fig. 1(c),
+given a degraded image, the agent progressively loads rel-
+evant skill information, selects a task skill, and executes
+its operations. Since the final restored image alone can-
+not identify which operation should change, we introduce
+Chain Feedback-driven Skill Revision (CFSR) to revise task
+skills using feedback along their execution chains. CFSR
+examines intermediate restoration states and chain feed-
+back to locate underperforming operations, then retrieves
+and compares candidate tools to form a patched skill. Be-
+cause a revision that improves one input may degrade earlier
+cases, CFSR validates the patched skill on past degraded
+images and compares its outputs with those of the origi-
+nal skill. The comparison informs the patched skill’s appli-
+cability conditions and assesses compatibility through av-
+erage quality gain and the rate of quality regression.
+A
+compatible patch updates the original skill; otherwise, the
+original is retained and the patched skill is added as a new
+entry with its inferred applicability conditions.
+To im-
+prove CFSR’s revision efficiency, we further introduce a
+skill meta-learning mechanism driven by Recursive Self-
+Improvement (RSI) [47], which analyzes CFSR’s revision
+trajectories to identify inefficient revision operations and
+autonomously refines its revision rules. The updated rules
+guide subsequent skill revisions, whose trajectories in turn
+provide feedback for further rule refinement.
+Our main contributions are as follows:
+• We propose SIR-Agent, which stores restoration strategy
+knowledge in an expandable skill library while keeping
+MLLM parameters frozen.
+Its CFSR mechanism uses
+chain feedback and replay-based compatibility assess-
+ment to revise existing skills or create new ones, enabling
+adaptation to new IR tasks while retaining restoration ca-
+pabilities on known tasks.
+• We present an RSI-driven skill meta-learning mechanism.
+It identifies inefficient operations in CFSR’s revision tra-
+jectories and autonomously refines CFSR’s revision rules,
+thereby improving the efficiency of subsequent skill revi-
+sions.
+• Extensive experiments on 14 seen and 7 unseen IR
+benchmarks demonstrate that SIR-Agent achieves supe-
+rior restoration performance against competing methods
+and strong generalization to new IR tasks.
+2. Related Work
+2.1. Image Restoration Agents
+Explicit Memory. Explicit memory-based IR agents [6,
+10, 16, 39, 43, 63, 66, 67, 69, 70] use different forms of
+externally stored restoration strategy knowledge to guide
+restoration decisions. For task planning, external restora-
+tion strategy knowledge takes the form of experience docu-
+ments and degradation-processing priors that guide task se-
+lection and execution order [16, 66, 70]. To capture context-
+dependent tool behavior, other methods organize external
+knowledge as tool portraits, causal relations, or hierarchical
+experience pools, supporting retrieval and feedback-driven
+updates [10, 43, 69]. Beyond planning guidance, successful
+trajectories and coordination records preserve execution ex-
+perience for reuse on subsequent inputs [6, 39]. Execution
+experience also informs specialized restoration tasks, where
+historical feedback is consolidated into statistical priors or
+retrievable cases to guide tool selection [63, 67].
+Nevertheless, when retrieved knowledge cannot be di-
+rectly reused for the current input, a restoration strategy
+must still be assembled online, incurring repeated planning
+overhead [10, 66].
+Implicit Memory. To reduce repeated online planning, im-
+plicit memory-based IR agents [3, 5, 15, 22–24, 26, 52,
+54, 61, 65] encode learned restoration knowledge in model
+parameters. Learned policies and tool-effect models can
+shift part of the planning effort to training, reducing re-
+peated online exploration [5, 61, 65]. Some methods train
+visual-language controllers using labeled data, tool-use in-
+structions, and task feedback. The controllers learn to se-
+lect restoration tasks and tools based on the input degra-
+dations [3, 15, 22, 23]. Lightweight controllers likewise
+learn policies for selecting restoration actions, tool paths, or
+expert configurations, encoding restoration strategy knowl-
+edge in their parameters [26, 52, 54]. Restoration decisions
+can additionally draw on learned models of tool effects,
+which support policy training through simulated trajectories
+2
+
+
+(b) Chain Feedback-Driven Skill Revision
+(a) Entire Workflow
+  Patched Skill Generation
+  Patched Skill Validation 
+Restoration Trajectory
+Step 1
+Step i
+…
+Past Degraded Images
+…
+Yes
+No
+ ∆�> �
+Create Skill-N
+Applicable 
+Condition
+Applicable to images with JPEG 
+compression artifacts combined ...
+Operation 
+Steps
+… → KANet → … → Restormer 
+→ …
+…...
+Revise Skill-i
+Applicable 
+Condition
+Applicable to images with low-light 
+degradation combined with haze, ...
+Operation 
+Steps
+… → KANet → … → Restormer 
+→ …
+…...
+Suspicious Steps
+Step i
+Step k
+FFA-Net
+Step �
+Top-K Candidate Tools
+Dehamer
+KANet
+…
+…
+IDT
+Restormer
+MPRNet
+…
+…
+LlamaIndex
+Step �
+Old Restored 
+Images
+…
+…
+Quality Difference ∆�
+New Restored 
+Images
+  Skill Updates
+Overall Gain
+∆�= ����(∆�)
+Regression Rate
+����=
+ �1(∆��<−�)
+�
+AND
+����≤�
+Applicable Condition
+Applicable to images with 
+JPEG compression artifacts 
+combined with moderate 
+levels of snow, low-light 
+degradation, haze, rain 
+streaks, and motion blur ...
+Dehazing
+Deraining
+Degraded Image
+Skill Library
+(Progressive Load)
+Skill-i
+Applicable 
+Condition
+Applicable to images with 
+low-light degradation 
+combined with haze, ......
+Operation 
+Steps
+… → Dehamer → … → 
+IDT → …
+Tool 
+Config
+Model weights, sampling 
+steps, iteration steps, 
+enhancement factor, ......
+  Restoration Trajectory Generation
+Chain Feedback-Driven 
+Skill Revision
+RSI-Driven Skill 
+Meta-Learning
+Restoration Trajectory
+Step 1
+Step N
+Step i
+…
+…
+Step k
+…
+Step N
+…
+Patched Skill-i
+Patched Skill-i
+Operation Steps
+…
+Step i
+KANet
+Step k
+Restormer
+…
+…
+Appli. Condition
+…...
+Figure 2. Overview of the proposed SIR-Agent architecture. (a) illustrates the overall workflow, where the frozen Qwen3.8-Max [34]
+progressively loads relevant skills and executes the selected skill. The resulting restoration trajectories guide the CFSR to revise skills,
+while revision records guide the RSI-driven skill meta-learning to improve revision rules. (b) depicts the CFSR, which locates suspicious
+operation steps using chain feedback and uses LlamaIndex [25] to retrieve suitable candidate tools for skill revision. Replay on prior cases
+then assesses compatibility to determine whether to replace the original skill or add a new entry.
+or guide tool selection by predicting action outcomes before
+execution [5, 61]. Parameter learning further extends from
+decision support to restoration execution, through joint op-
+timization of plans and tools or quality-driven adaptation of
+weather-specific restorers alongside adaptive tool schedul-
+ing [24, 65].
+However, fine-tuning an MLLM for new IR tasks may
+cause catastrophic forgetting of previously learned IR
+knowledge [71]. In contrast, SIR-Agent keeps the MLLM
+parameters frozen and revises external IR skills to adapt
+to new tasks. Moreover, our CFSR leverages intermediate
+chain feedback to locate weak operations and revise skills.
+It evaluates compatibility to choose between updating an
+existing skill and keeping it alongside a newly created one,
+making prior-task compatibility part of skill revision.
+2.2. Recursive Self-Improvement
+Recursive self-improvement (RSI) has attracted growing in-
+terest as an approach to agent optimization [47, 57, 59]. RSI
+aims to improve both task performance and the procedure
+that produces further improvements. Agent optimization
+can target the external harness while keeping model param-
+eters fixed [20]. The harness controls how the agent man-
+ages context, stores knowledge, and invokes tools.
+At the code level, STOP [57], SICA [35], and DGM [58]
+revise their own programs and reuse them in later improve-
+ment rounds.
+Hyperagents [59] makes the improvement
+procedure directly editable as a meta-agent program. For
+skill-based agents, MetaSkill-Evolve [47] and Skill∞[40]
+express the improvement procedure as editable meta-skills.
+The meta-skills are themselves refined and then used to
+guide further skill optimization.
+Building on RSI, we propose an RSI-driven skill meta-
+learning mechanism for SIR-Agent. CFSR revises restora-
+tion skills using chain feedback. Skill meta-learning then
+uses the revision trajectories to refine CFSR’s rules for sub-
+sequent revisions. Both restoration skills and their revision
+procedure therefore evolve while the MLLM parameters re-
+main frozen.
+3. Method
+3.1. Overview of SIR-Agent
+The overall architecture of SIR-Agent is shown in Fig. 2(a).
+Given a degraded image, the SIR-Agent progressively loads
+relevant skills from the skill library. The initial skill library
+is constructed from restoration trajectories, as detailed in
+Sec. 4.1. Each skill specifies applicability conditions, or-
+dered operations, and tool configurations. Once candidate
+3
+
+
+Revision Rule Proposal
+Proposal Validation
+Accept
+Reject
+Update CFSR Rules
+Current CFSR Rules
+Trace 1
+Trace 2
+Trace 3
+CFSR Trajectories
+…...
+Candidate CFSR Rules
+Step
+Localization
+Recheck adjacent steps
+after ineffective edits.
+Tool
+Selection
+Rerank candidates using
+prior trial outcomes.
+Revision
+Control
+Switch steps or stop
+when gains stall.
+…...
+Restoration
+Trajectory
+Patched
+Skill-10
+Revision Input
+Diagnose Inefficiency
+Misplaced
+Focus
+Repeated edits yield
+little gain.
+Redundant
+Trials
+Low-gain candidates are
+repeatedly tested.
+Stalled
+Search
+Further trials bring little
+improvement.
+…...
+Candidate CFSR Rules
+Original CFSR Rules
+Paired Evaluation
+Restoration
+Gain
+Compare restoration
+improvements.
+Revision
+Cost
+Compare total tool and
+token usage.
+Figure 3. The illustration of the RSI-driven skill meta-learning. The MLLM analyzes revision trajectories to identify inefficient revision
+steps. The MLLM then proposes changes to the rules that guide CFSR’s skill revision, such as those for step localization, tool selection,
+and revision control. The current and candidate rules are then evaluated on the same revision inputs. Paired comparisons of restoration
+gain and revision cost guide rule acceptance for subsequent skill revisions.
+skills are collected, the MLLM selects the skill whose ap-
+plicability conditions match the observed degradations. The
+SIR-Agent invokes the configured tools in the specified or-
+der to obtain the restored image. The restoration trajectory
+provides CFSR with intermediate images, tool calls, config-
+urations, and feedback to revise the selected skill.
+In the skill revision stage of Fig. 2(a), CFSR generates
+a patched skill from restoration-chain feedback and vali-
+dates it on prior cases before updating the skill library. The
+revised skills support subsequent tasks, while revision tra-
+jectories record the update process. RSI-driven skill meta-
+learning uses the revision trajectories to refine CFSR’s rules
+for subsequent skill revisions. The two modules are detailed
+in Secs. 3.2 and 3.3.
+3.2. Chain Feedback-driven Skill Revision
+Restoration skills enable strategy reuse but may become
+ineffective when degradation conditions change. Relying
+only on the final restored image makes it difficult to identify
+which operation needs revision, because the image reflects
+the combined effects of all operations. Therefore, we pro-
+pose Chain Feedback-driven Skill Revision (CFSR), which
+uses restoration-chain feedback to guide targeted skill re-
+vision. As shown in Fig. 2(b), CFSR comprises patched
+skill generation, patched skill validation, and skill updates.
+Patched skill generation takes a skill s and its restoration
+trajectory as inputs. The MLLM examines intermediate im-
+ages and chain feedback to identify suspicious steps. Lo-
+calization considers residual degradations and the effects of
+each operation on subsequent steps. Using the restoration
+trajectory and identified operations, CFSR retrieves the top-
+K candidate tools through LlamaIndex [25]. For each iden-
+tified operation, CFSR tests candidate tools on the same in-
+termediate input image and compares the restoration qual-
+ity of their outputs. The best-performing tool is selected
+for each operation, and the selected replacements form a
+patched skill s′. The patched skill updates the associated
+tool configurations while retaining the operation order.
+During patched skill validation, CFSR applies s′ to his-
+torical degraded images {un}N
+n=1 associated with s. The
+new restored images are compared with the corresponding
+old restored images obtained using s. Following the met-
+ric set used in [43], we evaluate the old and new restored
+images with CLIP-IQA [42], HyperIQA [38], NIQE [29],
+CPBD [31], BRISQUE [28], MUSIQ [18], and LIQE [60].
+To combine the metric scores, we normalize them to a com-
+mon scale, with NIQE [29] and BRISQUE [28] reversed so
+that higher values consistently indicate better quality. The
+normalized scores are then aggregated into a single quality
+score Q. For each historical input un, Fs(un) and Fs′(un)
+denote the old and new restored images, respectively. The
+per-image quality change is:
+∆Qn = Q(Fs′(un)) −Q(Fs(un)).
+(1)
+The MLLM uses the paired restoration results and quality
+differences to infer the patched skill’s applicability condi-
+tions.
+For skill updates, compatibility is assessed using the av-
+erage quality gain ∆Q and regression rate Rreg:
+4
+
+
+∆Q = 1
+N
+N
+X
+n=1
+∆Qn,
+Rreg = 1
+N
+N
+X
+n=1
+1[∆Qn < −ϵ],
+(2)
+where ϵ ≥0 is a tolerance for small quality fluctuations and
+1[·] is the indicator function. ∆Q measures the overall ben-
+efit, while Rreg captures losses on individual prior cases.
+However, a positive ∆Q can hide regressions on individ-
+ual inputs. Therefore, a patched skill is compatible when
+∆Q > 0 and Rreg ≤τ, where τ is the permitted regression
+rate. A compatible patch updates the original skill; other-
+wise, the original skill is retained and the patched skill is
+added as a new entry with its inferred applicability condi-
+tions. CFSR records revision decisions, tool trials, replay
+outcomes, library updates, and resource usage in a revision
+trajectory, which RSI-driven skill meta-learning analyzes to
+improve CFSR’s revision rules.
+3.3. RSI-Driven Skill Meta-Learning
+Fixed revision rules cannot incorporate lessons from ear-
+lier revisions, so CFSR may repeat ineffective edits and re-
+dundant tool trials on similar cases. Inspired by RSI [47],
+we design a skill meta-learning mechanism that improves
+CFSR’s external revision instructions using recorded tra-
+jectories, as illustrated in Fig. 3.
+The MLLM examines
+the trajectories to connect inefficient revision steps with the
+instructions that guide them.
+For example, repeated ed-
+its without quality gains motivate changes to step priori-
+ties. Low-yield trials motivate adjustments to tool retrieval
+and ranking, while stalled search guides changes to candi-
+date expansion, operation switching, or stopping. The re-
+sulting proposals target external revision rules, including
+those for step localization, tool selection, and revision con-
+trol. To evaluate the proposals, CFSR is run with the cur-
+rent and candidate rules on the same validation cases and
+starting skills, using the same tool library and budget lim-
+its. Restoration gain is the mean Q improvement over the
+starting skills; revision cost is measured by actual tool calls
+and MLLM token usage. At round t, the next CFSR rule set
+is selected from the current set Rcur
+t
+and the candidate set
+Rcand
+t
+proposed by the MLLM:
+Rcur
+t+1 =
+(
+Rcand
+t
+,
+Rcand
+t
+∈Ft, Rcand
+t
+≻Rcur
+t
+,
+Rcur
+t
+,
+otherwise,
+(3)
+where Ft denotes the candidate rule sets that meet the pre-
+defined requirement for preserving prior-task performance
+after skill revision. The relation ≻gives priority to higher
+restoration gain, with lower revision cost preferred when
+gains are comparable. Equation 3 adopts the candidate rules
+only when both conditions hold; otherwise, the current rules
+are retained. Section 3.2 decides how to update individ-
+Table 1. Quantitative comparison on deblurring (GoPro [30] and
+HIDE [37]) and dehazing (SOTS [21] and Dense-Haze [2]). Each
+task reports mean PSNR and SSIM. Best results are in red.
+Method
+Venue
+Deblurring
+Dehazing
+PromptIR [32]
+NeurIPS’23
+23.23
+0.76
+18.53
+0.68
+RAM [33]
+ECCV’24
+26.89
+0.85
+15.67
+0.62
+CPLIR [50]
+TPAMI’26
+23.98
+0.76
+13.92
+0.59
+HOGformer [51]
+AAAI’26
+27.00
+0.86
+16.60
+0.65
+AgenticIR [66]
+ICLR’25
+23.77
+0.84
+15.10
+0.65
+4KAgent [70]
+NeurIPS’25
+21.90
+0.82
+15.61
+0.65
+JarvisIR [23]
+CVPR’25
+21.49
+0.79
+14.22
+0.60
+OPERA [65]
+NeurIPS’26
+22.94
+0.82
+15.08
+0.64
+HarnessIR [19]
+arXiv’26
+23.81
+0.76
+12.65
+0.54
+SIR-Agent
+–
+31.83
+0.95
+26.12
+0.81
+ual skills, while Eq. 3 selects the rules that guide subse-
+quent revisions. Accepted rules guide subsequent CFSR
+runs, whose revision trajectories provide feedback for the
+next rule update. The recursive feedback refines the revi-
+sion procedure itself, aiming to reduce repeated ineffective
+edits and unnecessary tool trials.
+4. Experiments
+4.1. Experiment Settings
+Implementation Details. To build the initial skill library,
+we collect restoration trajectories through exhaustive tool
+trials on the training set used by PaAgent [43]. We retain
+complete trajectories whose feedback indicates successful
+restoration. Following SkillIR [36], we divide each retained
+trajectory into consecutive segments, each addressing one
+degradation. The frozen Qwen3.8-Max [34] uses a fixed
+prompt to summarize each segment’s scene conditions and
+restoration effects from intermediate images and feedback.
+We combine the segment summaries into applicability con-
+ditions for the complete restoration procedure. Each trajec-
+tory then yields one skill containing the applicability condi-
+tions, ordered operations, and tool configurations. Finally,
+we merge skills with compatible applicability conditions
+and execution procedures into the initial library.
+Compared Methods. We compare our SIR-Agent method
+with nine IR methods.
+Four all-in-one IR methods
+are PromptIR [32], RAM [33], CPLIR [50], and HOG-
+former [51].
+Five IR agents are AgenticIR [66], 4KA-
+gent [70], JarvisIR [23], OPERA [65], and HarnessIR [19].
+Benchmark Datasets. The main evaluation covers 14 IR
+benchmarks, grouped by IR task in Tables 1–3. Deblur-
+ring uses GoPro [30] and HIDE [37], while dehazing uses
+SOTS [21] and Dense-Haze [2]. Denoising is evaluated on
+BSD68 [27] and SIDD [1]. Deraining uses Rain13K [55]
+and Rain1400 [9], and desnowing uses CSD [4] and Real-
+Snow [68]. Low-Light Image Enhancement (LLIE) is eval-
+uated on LOL-V1 [48] and LOL-V2 [53]. LOL-Blur [62]
+5
+
+
+Input
+AgenticIR [66]
+4KAgent [70]
+JarvisIR [23]
+OPERA [65]
+HarnessIR [19]
+Ours
+Figure 4. Visual comparisons under various IR tasks. From top to bottom: deblurring, dehazing, deraining, low-light with blur, and CDR.
+Table 2. Quantitative comparison on denoising (BSD68 [27] and
+SIDD [1]) and deraining (Rain13K [55] and Rain1400 [9]). Each
+task reports mean PSNR and SSIM. Best results are in red.
+Method
+Venue
+Denoising
+Deraining
+PromptIR [32]
+NeurIPS’23
+28.24
+0.82
+24.49
+0.79
+RAM [33]
+ECCV’24
+29.44
+0.82
+28.57
+0.87
+CPLIR [50]
+TPAMI’26
+31.64
+0.85
+26.55
+0.85
+HOGformer [51]
+AAAI’26
+22.56
+0.75
+24.00
+0.76
+AgenticIR [66]
+ICLR’25
+26.97
+0.84
+28.13
+0.89
+4KAgent [70]
+NeurIPS’25
+25.52
+0.81
+26.79
+0.87
+JarvisIR [23]
+CVPR’25
+18.89
+0.65
+23.97
+0.84
+OPERA [65]
+NeurIPS’26
+22.44
+0.80
+27.43
+0.88
+HarnessIR [19]
+arXiv’26
+23.81
+0.72
+19.79
+0.58
+SIR-Agent
+–
+35.30
+0.93
+32.71
+0.93
+Table 3. Quantitative comparison on desnowing (CSD [4] and Re-
+alSnow [68]), LLIE (LOL-V1 [48] and LOL-V2 [53]) and CDR
+(LOL-Blur [62] and CDD-11 [12]). Each task reports mean PSNR
+and SSIM. Best results are in red.
+Method
+Desnowing
+LLIE
+CDR
+PromptIR [32]
+22.40
+0.80
+8.86
+0.23
+12.82
+0.46
+RAM [33]
+23.40
+0.80
+20.70
+0.78
+13.20
+0.52
+CPLIR [50]
+21.48
+0.80
+9.15
+0.26
+12.86
+0.48
+HOGformer [51]
+22.44
+0.80
+24.64
+0.85
+16.60
+0.70
+AgenticIR [66]
+21.86
+0.75
+11.80
+0.44
+13.98
+0.58
+4KAgent [70]
+19.09
+0.73
+11.81
+0.43
+14.07
+0.58
+JarvisIR [23]
+18.85
+0.75
+11.88
+0.44
+14.26
+0.58
+OPERA [65]
+20.54
+0.74
+11.76
+0.44
+13.72
+0.56
+HarnessIR [19]
+18.43
+0.66
+9.09
+0.23
+12.44
+0.42
+SIR-Agent
+34.47
+0.93
+26.56
+0.90
+24.55
+0.91
+and CDD-11 [12] cover Composite Degradation Restora-
+tion (CDR). Generalization is evaluated on seven datasets
+unseen during initial skill construction.
+These include
+NightIRS [8] for dereflection, ISTD [41] for deshadow, and
+FHDMi [13] for demoireing.
+We also use LSMU [44]
+for Underwater Image Enhancement (UIE), SID [14] for
+dedusting, Flare7K++ [7] for Nighttime Flare Removal
+(NFR), and Smoke [17] for desmoking.
+4.2. Comparison with SOTA Methods
+Quantitative Comparison. Tables 1–3 show that our SIR-
+Agent achieves the highest PSNR and SSIM [45] across
+all seven task groups. On the six single-degradation tasks,
+our SIR-Agent improves PSNR by 1.92–11.07 dB over
+the strongest baseline for each task. The advantage also
+holds for CDR: our SIR-Agent surpasses HOGformer [51]
+by 7.95 dB PSNR and 0.21 SSIM, demonstrating effective
+restoration when multiple degradations occur together. The
+strongest PSNR baseline varies by task: HOGformer for
+deblurring, RAM for deraining, and CPLIR for denoising.
+SIR-Agent exceeds these baselines by 4.83, 4.14, and 3.66
+dB, respectively.
+Qualitative Comparison. In Fig. 4, JarvisIR [23] leaves
+haze over the indoor scene, whereas our SIR-Agent reveals
+6
+
+
+Table 4. Quantitative comparison on seven unseen tasks for dereflection (NightIRS [8]), deshadow (ISTD [41]), demoireing (FHDMi [13]),
+UIE (LSMU [44]), dedusting (SID [14]), NFR (Flare7K++ [7]), and desmoking (Smoke [17]). Each task reports mean PSNR and SSIM.
+Best results are in red.
+Method
+Dereflection
+Deshadow
+Demoireing
+UIE
+Dedusting
+NFR
+Desmoking
+Input
+22.75
+0.81
+21.17
+0.89
+18.48
+0.78
+19.03
+0.80
+11.79
+0.68
+22.84
+0.90
+13.11
+0.51
+PromptIR [32]
+22.34
+0.78
+19.13
+0.87
+17.68
+0.73
+18.82
+0.81
+12.24
+0.72
+22.59
+0.87
+13.28
+0.52
+RAM [33]
+22.79
+0.82
+21.12
+0.89
+18.40
+0.78
+19.05
+0.79
+11.81
+0.67
+22.92
+0.90
+13.11
+0.51
+CPLIR [50]
+22.67
+0.81
+20.19
+0.85
+18.54
+0.79
+18.76
+0.75
+11.83
+0.65
+22.86
+0.88
+13.36
+0.49
+HOGformer [51]
+22.40
+0.80
+19.18
+0.87
+17.63
+0.78
+18.97
+0.81
+12.06
+0.71
+19.61
+0.81
+13.08
+0.52
+AgenticIR [66]
+17.98
+0.74
+21.17
+0.89
+18.11
+0.76
+17.20
+0.77
+13.09
+0.79
+18.91
+0.79
+13.04
+0.52
+4KAgent [70]
+16.93
+0.71
+20.66
+0.88
+17.17
+0.74
+17.08
+0.75
+13.09
+0.79
+17.93
+0.77
+13.04
+0.52
+JarvisIR [23]
+17.64
+0.69
+16.07
+0.75
+17.13
+0.70
+17.11
+0.76
+13.10
+0.70
+17.66
+0.73
+12.64
+0.50
+OPERA [65]
+17.54
+0.72
+19.22
+0.80
+17.19
+0.73
+16.54
+0.75
+13.67
+0.77
+17.18
+0.76
+13.00
+0.52
+HarnessIR [19]
+20.07
+0.63
+16.84
+0.56
+18.52
+0.69
+15.00
+0.49
+14.02
+0.70
+19.55
+0.74
+11.73
+0.36
+SIR-Agent
+24.18
+0.83
+30.55
+0.92
+21.82
+0.86
+23.41
+0.86
+24.63
+0.88
+29.06
+0.94
+16.00
+0.57
+Input
+AgenticIR [66]
+4KAgent [70]
+JarvisIR [23]
+OPERA [65]
+HarnessIR [19]
+Ours
+Figure 5. Visual comparisons on unseen IR tasks. From top to bottom: dereflection, deshadow, UIE, NFR, and desmoking.
+clearer shelves.
+In the composite-degradation examples,
+AgenticIR [66], 4KAgent [70], and OPERA [65] leave the
+furniture dark or retain snow along the path. Our SIR-Agent
+reveals the furniture and suppresses haze and snow along
+the path. More visual comparisons are provided in the sup-
+plementary material.
+4.3. Generalization to Unseen IR Tasks
+Quantitative Comparison.
+Our SIR-Agent obtains the
+highest PSNR and SSIM on all seven unseen tasks in Ta-
+ble 4.
+Compared with the strongest baselines, our SIR-
+Agent gains 9.38 dB PSNR over AgenticIR [66] on de-
+shadow and 2.64 dB over CPLIR [50] on desmoking. Rela-
+tive to the degraded inputs, SIR-Agent improves both met-
+rics across all unseen tasks, with PSNR gains ranging from
+1.43 dB for dereflection to 12.84 dB for dedusting. The re-
+sults show that our SIR-Agent adapts to new degradations
+through skill revision without MLLM fine-tuning.
+Qualitative Comparison.
+In Fig. 5, our SIR-Agent re-
+moves reflections and shadows more effectively than Agen-
+ticIR [66] and 4KAgent [70], while preserving pavement
+patterns. For UIE, our SIR-Agent produces outputs with
+7
+
+
+Table 5. Effectiveness of CFSR on desmoking (new task) and
+CDR (prior task). Each task reports mean PSNR and SSIM. Tool
+calls and tokens are counted per skill revision.
+Variant
+New Task
+Prior Task
+Tool calls
+Tokens (k)
+w/ FS
+13.45
+0.52
+24.55
+0.91
+–
+–
+w/o RR
+15.62
+0.56
+23.88
+0.89
+19.60
+24.80
+w/ FR
+15.62
+0.56
+24.51
+0.91
+19.60
+24.80
+Table 6. Effectiveness of chain feedback on desmoking (new task)
+and CDR (prior task). Each task reports mean PSNR and SSIM.
+Tool calls and tokens are counted per skill revision.
+Variant
+New Task
+Prior Task
+Tool calls
+Tokens (k)
+w/ RF
+14.78
+0.54
+24.49
+0.91
+26.80
+29.60
+w/o SSL
+15.10
+0.55
+24.43
+0.90
+31.20
+33.60
+w/ FR
+15.62
+0.56
+24.51
+0.91
+19.60
+24.80
+Table 7. Effectiveness of the RSI strategy on desmoking (new task)
+and CDR (prior task). Each task reports mean PSNR and SSIM.
+Tool calls and tokens are counted per skill revision.
+Variant
+New Task
+Prior Task
+Tool calls
+Tokens (k)
+w/ FR
+15.62
+0.56
+24.51
+0.91
+19.60
+24.80
+w/o CP
+15.96
+0.57
+24.53
+0.91
+18.40
+23.50
+full model
+16.00
+0.57
+24.55
+0.91
+13.40
+17.10
+a weaker green cast than those of JarvisIR [23] and Har-
+nessIR [19]. For NFR, our SIR-Agent produces a smaller
+halo and clearer windows than OPERA [65]. For desmok-
+ing, JarvisIR and HarnessIR retain smoke over the path and
+vegetation, whereas our SIR-Agent removes more smoke
+and reveals clearer foliage. More visual comparisons are
+provided in the supplementary material.
+4.4. Ablation Study
+We conduct an ablation study on CFSR, chain feedback, and
+the RSI-driven skill meta-learning to evaluate the contribu-
+tion of each component. The following configurations are
+compared:
+• w/ FS: Use a fixed skill library.
+• w/ FR: Update skills using fixed rules.
+• w/o RR: Remove the regression rate from CFSR.
+• w/ RF: Use result-level feedback for suspicious-step lo-
+calization.
+• w/o SSL: Disable suspicious-step localization and try re-
+vising steps one by one in their original order.
+• w/o CP: Remove cost preference from the RSI-driven
+skill meta-learning.
+• full model: Using our full SIR-Agent.
+Effectiveness of CFSR. The comparison between w/ FS
+and w/ FR in Table 5 evaluates skill revision on both new
+and prior tasks. Skill revision raises new-task PSNR by 2.17
+dB over the fixed library, while prior-task PSNR changes
+from 24.55 to 24.51 dB. The additional comparison with
+w/o RR examines the regression-rate constraint. Removing
+(a) CFSR: Prior Task
+Input
+w/ FS
+w/o RR
+w/ FR
+(b) Chain Feedback: New Task
+Input
+w/ RF
+w/o SSL
+w/ FR
+(c) RSI-Driven Skill Meta-Learning: Prior Task
+Input
+w/ FR
+w/o CP
+full model
+Figure 6.
+Visual comparison of ablation configurations for (a)
+CFSR on the prior task, (b) chain feedback on the new task, and
+(c) the RSI-driven skill meta-learning on the prior task.
+this constraint leaves both new-task metrics unchanged but
+lowers prior-task PSNR by 0.63 dB. Figure 6(a) compares
+the corresponding prior-task restorations.
+Skill revision
+thus improves new-task restoration, while the regression-
+rate constraint helps retain prior-task performance.
+Effectiveness of Chain Feedback. In Table 6, we com-
+pare w/ RF with w/ FR to assess chain feedback, and w/o
+SSL with w/ FR to assess step localization. Compared with
+result-level feedback, chain feedback gains 0.84 dB on the
+new task while using 7.20 fewer tool calls per revision. To-
+ken usage also falls from 29.60k to 24.80k for this com-
+parison. Disabling step localization lowers new-task PSNR
+by 0.52 dB and increases tool calls by 11.60. Figure 6(b)
+shows the corresponding outputs on the new task. Both
+comparisons show that chain feedback and step localization
+improve restoration quality with fewer tool calls.
+Effectiveness of the RSI-driven Skill Meta-learning. Ta-
+ble 7 compares w/ FR with the full model to evaluate learned
+revision rules, and includes w/o CP to examine cost prefer-
+ence. The full model reduces tool calls and token usage by
+31.6% and 31.0% relative to fixed rules, while improving
+new-task PSNR by 0.38 dB. Removing cost preference adds
+5.00 tool calls per revision and lowers new-task PSNR by
+0.04 dB. Figure 6(c) compares the prior-task outputs. The
+learned rules improve restoration and efficiency, with cost
+preference further reducing tool usage.
+5. Conclusion
+In this paper, we present SIR-Agent, a skill-augmented IR
+agent designed to adapt to new IR tasks without MLLM
+8
+
+
+fine-tuning.
+The proposed CFSR uses restoration-chain
+feedback to locate weak operations and compatibility as-
+sessment to guide skill updates for new tasks while pre-
+serving prior restoration knowledge. Meanwhile, we de-
+sign an RSI-driven skill meta-learning mechanism that an-
+alyzes revision trajectories to identify ineffective edits and
+refine CFSR’s revision rules. The updated rules guide sub-
+sequent revisions, allowing skills and their revision strategy
+to evolve together. Experiments on 14 benchmarks and 7
+unseen datasets demonstrate SIR-Agent’s superior restora-
+tion performance and generalization to new IR tasks.
+LLM Usage Statement
+OpenAI Codex assisted with manuscript drafting and edit-
+ing, literature checks, LaTeX preparation, and experiment
+planning.
+References
+[1] Abdelrahman Abdelhamed, Stephen Lin, and Michael S.
+Brown. A high-quality denoising dataset for smartphone cam-
+eras. In CVPR, pages 1692–1700, 2018. 5, 6
+[2] Codruta O. Ancuti, Cosmin Ancuti, Mateu Sbert, and Radu
+Timofte. Dense-Haze: A benchmark for image dehazing with
+dense-haze and haze-free images. In ICIP, pages 1014–1018,
+2019. 5
+[3] Haoyu Chen, Wenbo Li, Jinjin Gu, Jingjing Ren, Sixiang
+Chen, Tian Ye, Renjing Pei, Kaiwen Zhou, Fenglong Song,
+and Lei Zhu. RestoreAgent: Autonomous image restoration
+agent via multimodal large language models.
+In NeurIPS,
+pages 110643–110666, 2024. 1, 2
+[4] Wei-Ting Chen, Hao-Yu Fang, Cheng-Lin Hsieh, Cheng-Che
+Tsai, I-Hsiang Chen, Jian-Jiun Ding, and Sy-Yen Kuo. ALL
+snow removed: Single image desnowing algorithm using hi-
+erarchical dual-tree complex wavelet representation and con-
+tradict channel loss. In ICCV, pages 4196–4205, 2021. 5,
+6
+[5] Seungho Choi and Jihyong Oh.
+DiTTo: Scalable order-
+aware all-in-one image restoration agent.
+arXiv preprint
+arXiv:2605.30915, 2026. 1, 2, 3
+[6] Shuang Cui, Fan Ji, Guanglong Sun, Yufei Guo, Xiongxin
+Tang, Jiangmeng Li, and Fanjiang Xu. Self-evolving agentic
+image restoration via deliberate planning and intuitive execu-
+tion. In ECCV, pages 392–411, 2026. 1, 2
+[7] Yuekun Dai, Chongyi Li, Shangchen Zhou, Ruicheng Feng,
+Yihang Luo, and Chen Change Loy. Flare7K++: Mixing syn-
+thetic and real datasets for nighttime flare removal and be-
+yond. IEEE TPAMI, 46(11):7041–7055, 2024. 6, 7
+[8] Siyan Fang, Long Peng, Yuntao Wang, Ruonan Wei, and Yue-
+huan Wang. Depth-synergized mamba meets memory experts
+for all-day image reflection separation. In Proceedings of the
+AAAI Conference on Artificial Intelligence, pages 3849–3857,
+2026. 6, 7
+[9] Xueyang Fu, Jiabin Huang, Delu Zeng, Yue Huang, Xinghao
+Ding, and John Paisley. Removing rain from single images
+via a deep detail network. In CVPR, pages 1715–1723, 2017.
+5, 6
+[10] Hu Gao, Yulong Chen, and Lizhuang Ma. Causal-AgentIR:
+Self-evolving causal memory for adaptive image restoration
+agents. arXiv preprint arXiv:2607.21125, 2026. 1, 2
+[11] Hang Guo, Yong Guo, Yaohua Zha, Yulun Zhang, Wenbo Li,
+Tao Dai, Shu-Tao Xia, and Yawei Li. MambaIRv2: Attentive
+state space restoration. In CVPR, pages 28124–28133, 2025.
+1
+[12] Yu Guo, Yuan Gao, Yuxu Lu, Huilin Zhu, Ryan Wen Liu, and
+Shengfeng He. OneRestore: A universal restoration frame-
+work for composite degradation. In ECCV, pages 255–272,
+2025. 6
+[13] Bin He,
+Ce Wang,
+Boxin Shi,
+and Ling-Yu Duan.
+FHDe2Net: Full high definition demoireing network. In Com-
+puter Vision – ECCV 2020, pages 713–729. Springer, 2020. 6,
+7
+[14] Jiayan Huang, Haiping Xu, Guanghai Liu, Chuansheng
+Wang, Zhongyi Hu, and Zuoyong Li. SIDNet: A single image
+dedusting network with color cast correction. Signal Process-
+ing, 199:108612, 2022. 6, 7
+[15] Guoli Jia, Yisheng Zhang, Haote Hu, Shanxu Zhao, Kaikai
+Zhao, Long Sun, Xinwei Long, Kai Tian, Che Jiang, Zhaoxi-
+ang Liu, Kai Wang, Shiguo Lian, Kaiyan Zhang, and Bowen
+Zhou. TIR-Agent: Training an explorative and efficient agent
+for image restoration. In ECCV, pages 523–540, 2026. 1, 2
+[16] Xu Jiang, Gehui Li, Bin Chen, and Jian Zhang. Multi-agent
+image restoration. IJCV, 134(5):205, 2026. 1, 2
+[17] Yeying Jin, Wending Yan, Wenhan Yang, and Robby T.
+Tan. Structure representation network and uncertainty feed-
+back learning for dense non-uniform fog removal. In ACCV,
+pages 2041–2058, 2022. 6, 7
+[18] Junjie Ke, Qifei Wang, Yilin Wang, Peyman Milanfar, and
+Feng Yang. MUSIQ: Multi-scale image quality transformer.
+In ICCV, pages 5148–5157, 2021. 4
+[19] Xiangtao Kong, Shuaizheng Liu, Rongyuan Wu, Lingchen
+Sun, Zhengqiang Zhang, Jixin Zhao, Yuhui Wu, and Lei
+Zhang. HarnessIR: Harnessing multimodal foundation mod-
+els for universal real-world image restoration. arXiv preprint
+arXiv:2610.10133, 2026. 1, 5, 6, 7, 8
+[20] Yoonho Lee, Roshen Nair, Qizheng Zhang, Kangwook Lee,
+Omar Khattab, and Chelsea Finn. Meta-Harness: End-to-end
+optimization of model harnesses. In COLM, 2026. 3
+[21] Boyi Li, Wenqi Ren, Dengpan Fu, Dacheng Tao, Dan Feng,
+Wenjun Zeng, and Zhangyang Wang. Benchmarking single-
+image dehazing and beyond. IEEE TIP, 28(1):492–505, 2019.
+5
+[22] Bingchen Li, Xin Li, Yiting Lu, and Zhibo Chen. Hybrid
+agents for image restoration. In CVPR, pages 22636–22647,
+2026. 1, 2
+[23] Yunlong Lin, Zixu Lin, Haoyu Chen, Panwang Pan, Chenxin
+Li, Sixiang Chen, Kairun Wen, Yeying Jin, Wenbo Li, and
+Xinghao Ding. JarvisIR: Elevating autonomous driving per-
+ception with intelligent image restoration. In CVPR, pages
+22369–22380, 2025. 2, 5, 6, 7, 8
+[24] Fuyang Liu, Jiaqi Xu, and Xiaowei Hu. Real-world adverse
+weather image restoration via dual-level reinforcement learn-
+9
+
+
+ing with high-quality cold start. In NeurIPS, pages 112525–
+112599, 2025. 1, 2, 3
+[25] Jerry Liu. LlamaIndex, 2022. 3, 4
+[26] Jianglin Lu, Yuanwei Wu, Ziyi Zhao, Hongcheng Wang, Fe-
+lix Jimenez, Abrar Majeedi, and Yun Fu. Restore-R1: Effi-
+cient image restoration agents via reinforcement learning with
+multimodal LLM perceptual feedback.
+In CVPR Findings,
+pages 8629–8639, 2026. 1, 2
+[27] David R. Martin, Charless Fowlkes, Doron Tal, and Jitendra
+Malik. A database of human segmented natural images and its
+application to evaluating segmentation algorithms and mea-
+suring ecological statistics. In ICCV, pages 416–423, 2001. 5,
+6
+[28] Anish Mittal, Anush Krishna Moorthy, and Alan C. Bovik.
+No-reference image quality assessment in the spatial domain.
+IEEE TIP, 21(12):4695–4708, 2012. 4
+[29] Anish Mittal, Rajiv Soundararajan, and Alan C. Bovik. Mak-
+ing a “completely blind” image quality analyzer. IEEE Signal
+Processing Letters, 20(3):209–212, 2013. 4
+[30] Seungjun Nah, Tae Hyun Kim, and Kyoung Mu Lee. Deep
+multi-scale convolutional neural network for dynamic scene
+deblurring. In CVPR, pages 257–265, 2017. 5
+[31] Niranjan D. Narvekar and Lina J. Karam. A no-reference
+image blur metric based on the cumulative probability of blur
+detection (CPBD). IEEE TIP, 20(9):2678–2683, 2011. 4
+[32] Vaishnav Potlapalli, Syed Waqas Zamir, Salman Khan, and
+Fahad Shahbaz Khan. PromptIR: Prompting for all-in-one im-
+age restoration. In NeurIPS, pages 71275–71293, 2023. 1, 5,
+6, 7
+[33] Chu-Jie Qin, Rui-Qi Wu, Zikun Liu, Xin Lin, Chun-Le Guo,
+Hyun Hee Park, and Chongyi Li.
+Restore anything with
+masks: Leveraging mask image modeling for blind all-in-one
+image restoration. In ECCV, pages 364–380, 2024. 1, 5, 6, 7
+[34] Qwen Team.
+Qwen3.8-Max: A new bar for coding and
+cowork, 2026. 3, 5
+[35] Maxime Robeyns, Martin Szummer, and Laurence Aitchi-
+son. A self-improving coding agent. In ICLR Workshop on
+Scaling Self-Improving Foundation Models without Human
+Supervision, 2025. 3
+[36] Jie Shao,
+Shengkai Hu,
+Xu Zhang,
+Beihang Song,
+Yongcheng Jing, Xu Wu, and Jun Wan.
+SkillIR: Evolv-
+ing scene-aware skills for agentic image restoration. arXiv
+preprint arXiv:2609.21468, 2026. 5
+[37] Ziyi Shen, Wenguan Wang, Xiankai Lu, Jianbing Shen,
+Haibin Ling, Tingfa Xu, and Ling Shao. Human-aware mo-
+tion deblurring. In ICCV, pages 5572–5581, 2019. 5
+[38] Shaolin Su, Qingsen Yan, Yu Zhu, Cheng Zhang, Xin Ge,
+Jinqiu Sun, and Yanning Zhang. Blindly assess image quality
+in the wild guided by a self-adaptive hyper network. In CVPR,
+pages 3667–3676, 2020. 4
+[39] Bowen Tang, Tao Wang, Miao Zhang, Xin Yu, Jinwei Chen,
+Bo Li, and Kaihao Zhang. Evolutionary multi-agent collab-
+oration for real-world video face restoration. In CVPR Find-
+ings, pages 8175–8184, 2026. 1, 2
+[40] Wangcheng Tao, Zhanglu Yan, Han Wu, and Weng-Fai
+Wong. Skill∞: Recursive self-improvement for agent skill
+optimization. arXiv preprint arXiv:2610.35434, 2026. 3
+[41] Jifeng Wang, Xiang Li, and Jian Yang. Stacked conditional
+generative adversarial networks for jointly learning shadow
+detection and shadow removal. In Proceedings of the IEEE
+Conference on Computer Vision and Pattern Recognition,
+pages 1788–1797, 2018. 6, 7
+[42] Jianyi Wang, Kelvin C. K. Chan, and Chen Change Loy. Ex-
+ploring CLIP for assessing the look and feel of images. In
+AAAI, pages 2555–2563, 2023. 4
+[43] Yijian Wang, Qingsen Yan, Jiantao Zhou, Duwei Dai,
+and Wei Dong.
+PaAgent: Portrait-aware image restoration
+agent via subjective-objective reinforcement learning. arXiv
+preprint arXiv:2603.17055, 2026. 1, 2, 4, 5
+[44] Yijian Wang, Peixian Zhuang, Zhenqi Fu, Jiaquan Yan, and
+Zuoyong Li. MCSF-Net: A multi-color space fusion network
+for underwater image enhancement. IEEE Transactions on
+Multimedia, 28:1534–1548, 2026. 6, 7
+[45] Zhou Wang, Alan C. Bovik, Hamid R. Sheikh, and Eero P.
+Simoncelli. Image quality assessment: From error visibility
+to structural similarity. IEEE TIP, 13(4):600–612, 2004. 6
+[46] Zhendong Wang, Xiaodong Cun, Jianmin Bao, Wengang
+Zhou, Jianzhuang Liu, and Houqiang Li. Uformer: A gen-
+eral U-shaped transformer for image restoration. In CVPR,
+pages 17683–17693, 2022. 1
+[47] Zefeng Wang, Minxi Yan, Jinhe Bi, Sikuan Yan, Volker
+Tresp, and Yunpu Ma.
+MetaSkill-Evolve: Recursive self-
+improvement of LLM agents via two-timescale meta-skill
+evolution. arXiv preprint arXiv:2607.05297, 2026. 2, 3, 5
+[48] Chen Wei, Wenjing Wang, Wenhan Yang, and Jiaying Liu.
+Deep retinex decomposition for low-light enhancement. In
+BMVC, 2018. 5, 6
+[49] Yanyan Wei, Yilin Zhang, Huan Zheng, Jiahuan Ren, Xiao-
+gang Xu, Zenglin Shi, Zhao Zhang, and Meng Wang. IAMA-
+gent: Toward an interactive and adaptive multi-agent system
+for image restoration. IEEE TIP, 35:3127–3140, 2026. 1
+[50] Gang Wu, Junjun Jiang, Kui Jiang, Xianming Liu, and
+Liqiang Nie. Beyond degradation redundancy: Contrastive
+prompt learning for all-in-one image restoration.
+IEEE
+TPAMI, 48(4):4005–4022, 2026. 1, 5, 6, 7
+[51] Jiawei Wu, Zhifei Yang, Zhe Wang, and Zhi Jin. Gradient as
+conditions: Rethinking HOG for all-in-one image restoration.
+In AAAI, pages 10682–10690, 2026. 1, 5, 6, 7
+[52] Honglin Xiong, Chenjie Zhu, Jianbiao Ding, Zixuan Ni, Wei
+Li, Zhenpeng Mi, and Qian Wang. Beyond sequential tools: A
+unified VLM agent system for photographic post-processing
+via dynamic multi-expert fusion.
+In CVPR, pages 41521–
+41530, 2026. 1, 2
+[53] Wenhan Yang, Wenjing Wang, Haofeng Huang, Shiqi Wang,
+and Jiaying Liu. Sparse gradient regularized deep retinex net-
+work for robust low-light image enhancement. IEEE TIP, 30:
+2072–2086, 2021. 5, 6
+[54] Zhaocheng Yu, Xiang Chen, Runzhe Li, Zihan Geng, Guan-
+glu Sun, Haipeng Li, and Kui Jiang. Derain-Agent: A plug-
+and-play agent framework for rainy image restoration. arXiv
+preprint arXiv:2603.11866, 2026. 1, 2
+[55] Syed Waqas Zamir, Aditya Arora, Salman Khan, Munawar
+Hayat, Fahad Shahbaz Khan, Ming-Hsuan Yang, and Ling
+Shao. Multi-stage progressive image restoration. In CVPR,
+pages 14821–14831, 2021. 1, 5, 6
+10
+
+
+[56] Syed Waqas Zamir, Aditya Arora, Salman Khan, Mu-
+nawar Hayat, Fahad Shahbaz Khan, and Ming-Hsuan Yang.
+Restormer: Efficient transformer for high-resolution image
+restoration. In CVPR, pages 5728–5739, 2022. 1
+[57] Eric Zelikman, Eliana Lorch, Lester Mackey, and Adam Tau-
+man Kalai. Self-taught optimizer (STOP): Recursively self-
+improving code generation. In COLM, 2024. 3
+[58] Jenny Zhang, Shengran Hu, Cong Lu, Robert Tjarko Lange,
+and Jeff Clune. Darwin G¨odel Machine: Open-ended evolu-
+tion of self-improving agents. In ICLR, 2026. 3
+[59] Jenny Zhang, Bingchen Zhao, Wannan Yang, Jakob Foerster,
+Jeff Clune, Minqi Jiang, Sam Devlin, and Tatiana Shavrina.
+Hyperagents. In NeurIPS, 2026. 3
+[60] Weixia Zhang, Guangtao Zhai, Ying Wei, Xiaokang Yang,
+and Kede Ma.
+Blind image quality assessment via vision-
+language correspondence: A multitask learning perspective.
+In CVPR, pages 14071–14081, 2023. 4
+[61] Xu Zhang, Jun Wan, Lefei Zhang, and Liangpei Zhang. Look
+before you restore: Learning to predict before acting for agen-
+tic image restoration. arXiv preprint arXiv:2610.20384, 2026.
+1, 2, 3
+[62] Shangchen Zhou, Chongyi Li, and Chen Change Loy. LED-
+Net: Joint low-light enhancement and deblurring in the dark.
+In ECCV, pages 573–589, 2022. 5, 6
+[63] Weiyu Zhou, Tao Hu, Yijian Wang, Xiaogang Xu, Ruix-
+ing Wang, and Qingsen Yan.
+HDRAgent:
+An agentic
+framework for multi-exposure HDR imaging. arXiv preprint
+arXiv:2606.09110, 2026. 1, 2
+[64] Yingjie Zhou, Jiezhang Cao, Farong Wen, Zicheng Zhang,
+Yu Zhou, Yue Shi, Xiaohong Liu, Radu Timofte, Luc Van
+Gool, and Guangtao Zhai. Q-Agent: Quality-driven chain-
+of-thought image restoration agent through robust multimodal
+large language model. arXiv preprint arXiv:2504.07148v2,
+2026. 1
+[65] Feng Zhu, Shuyang Xie, Yihan Zeng, Ming Liu, and Wang-
+meng Zuo. OPERA: An agent for image restoration with end-
+to-end joint planning–execution optimization.
+In NeurIPS,
+2026. 1, 2, 3, 5, 6, 7, 8
+[66] Kaiwen Zhu, Jinjin Gu, Zhiyuan You, Yu Qiao, and Chao
+Dong.
+An intelligent agentic system for complex image
+restoration problems. In ICLR, pages 57985–58013, 2025. 1,
+2, 5, 6, 7
+[67] Shipeng Zhu, Ang Chen, Na Nie, Pengfei Fang, Min-Ling
+Zhang, and Hui Xue. EpiAgent: An agent-centric system for
+ancient inscription restoration. In CVPR, pages 39304–39313,
+2026. 1, 2
+[68] Yurui Zhu, Tianyu Wang, Xueyang Fu, Xuanyu Yang, Xin
+Guo, Jifeng Dai, Yu Qiao, and Xiaowei Hu. Learning weather-
+general and weather-specific features for image restoration
+under multiple adverse weather conditions. In CVPR, pages
+21747–21758, 2023. 5, 6
+[69] Kailin Zhuang, Jiawei Wu, and Zhi Jin. EvoIR-Agent: Self-
+evolving image restoration agentic system via experience-
+driven learning. arXiv preprint arXiv:2605.22208, 2026. 1,
+2
+[70] Yushen Zuo, Qi Zheng, Mingyang Wu, Xinrui Jiang, Ren-
+jie Li, Jian Wang, Yide Zhang, Gengchen Mai, Lihong
+Wang, James Zou, Xiaoyu Wang, Ming-Hsuan Yang, and
+Zhengzhong Tu. 4KAgent: Agentic any image to 4K super-
+resolution. In NeurIPS, pages 164106–164175, 2025. 1, 2, 5,
+6, 7
+[71] Adam Zweiger, Jyo Pari, Han Guo, Yoon Kim, and Pulkit
+Agrawal. Self-adapting language models. In NeurIPS, pages
+74084–74115, 2025. 2, 3
+11

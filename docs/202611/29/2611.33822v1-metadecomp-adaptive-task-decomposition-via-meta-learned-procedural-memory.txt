@@ -1,0 +1,2809 @@
+Preprint
+METADECOMP: ADAPTIVE TASK DECOMPOSITION
+VIA META-LEARNED PROCEDURAL MEMORY
+Ziyi Wang1∗, Yixiao He1∗, Yichen Wu2, Ruite Lu1, Jiayu Wang1, Ying Wei1†
+1Zhejiang University, 2Harvard University
+ABSTRACT
+Reusing past experience in long-horizon tasks requires more than storing successful
+procedures: Language agents must distinguish which procedures apply and what
+work remains as execution progresses. We introduce MetaDecomp, an in-context
+meta-learning framework for adaptive task decomposition that jointly learns a
+task-relative state space and reusable procedures. Its outer loop builds procedural
+memory from successful training executions, representing task progress as ab-
+stract states and procedures between states as directed acyclic graphs of operations
+and dependencies. As new progress distinctions are learned, MetaDecomp revisits
+historical execution evidence to reassess state assignments and reorganize the proce-
+dures they support. With memory fixed at test time, the inner loop refines an initial
+decomposition and revises it from environmental feedback, combining applicable
+procedure fragments with task-specific steps missing from memory. Evaluated on
+ALFWorld and ScienceWorld over three seeds, MetaDecomp achieves the high-
+est mean performance among the compared methods in four of five settings, for
+example, an 86.3% success rate on ALFWorld with Qwen3-4B. Fixing the initial
+schema or omitting historical reprojection reduces performance in component abla-
+tions. MetaDecomp also uses fewer inference tokens than ReAct and AutoRefine
+in all five settings. Cross-benchmark analysis identifies a low-performance area
+where partial coverage degrades success relative to hidden memory; high coverage
+improves success, while low coverage changes little. Code will be released upon
+acceptance.
+1
+INTRODUCTION
+Pick
+Clean
+Heat
+Cool
+Look
+Pick-Two
+20
+40
+60
+80
+100
+0
+ReAct
+AdaPlanner
+MPO
+AutoRefine
+SkillOpt
+Ours
+Figure 1: Mean success rates (%) over three
+seeds on ALFWorld with Qwen3-4B (Table 1).
+Task decomposition helps language agents orga-
+nize long-horizon tasks into intermediate subgoals
+and their dependencies (Huang et al., 2022; Khot
+et al., 2023). Across related task instances, pat-
+terns such as acquiring an object, preparing it for
+use, and placing it at a destination recur even when
+concrete entities differ. Learning these patterns
+from past executions can provide reusable guid-
+ance for new tasks. Effective reuse, however, re-
+quires deciding which procedures apply and which
+parts remain necessary given the task requirements
+and the progress already established.
+Prior work learns reusable knowledge in the form
+of transferable insights, executable skills, and
+workflows, as in ExpeL, Voyager, and Agent
+Workflow Memory (Zhao et al., 2024; Wang et al.,
+2023; 2025).
+Recent systems organize proce-
+dures through hierarchical workflows and skill
+graphs (Fan et al., 2025; Xu et al., 2026), while
+HiSkill associates skills with applicability conditions and expected state changes (Hao et al., 2026).
+*Equal contribution.
+†Corresponding author.
+1
+arXiv:2611.33822v1  [cs.AI]  25 Nov 2026
+
+
+Preprint
+These advances motivate a complementary question for decomposition reuse: which aspects of task
+progress should a shared representation retain to organize procedures from different executions?
+Consider cleaning-and-placement tasks in ALFWorld (Shridhar et al., 2021). A mug and a plate
+can share a procedure for acquisition, cleaning, and placement. An agent already holding a clean
+object, however, should proceed to placement, whereas one holding a dirty object still needs to clean
+it. A representation that records possession alone merges histories requiring different continuations.
+Retaining cleanliness can distinguish these continuations while allowing procedures to transfer across
+concrete objects. Learning abstractions for planning connects reusable actions to the conditions
+needed to compose them (Konidaris et al., 2018; Bonet & Geffner, 2020). For decomposition reuse,
+this connection motivates learning the representation of progress together with the procedures it
+organizes.
+Accumulated Experience 
+for Training
+Transferable Knowledge
+for Planning
+Better Plan 
+for Execution
+Actor
+Plan
+Procedure
+s₁
+s₂
+s₃
+s₄
+Plan
+MetaDecomp
+Figure 2: Learning to decompose from ex-
+perience.
+Shared procedural knowledge
+guides task-specific planning and execution.
+Successful training executions update that
+knowledge for later tasks.
+We introduce MetaDecomp, an in-context meta-
+learning framework that learns a shared procedural
+prior across related tasks and uses it to adapt task-
+specific decompositions from environmental feedback.
+This prior jointly represents task progress and reusable
+procedures through a learned state space and transi-
+tion DAGs. States capture abstract progress condi-
+tions, separating what has been established from the
+specific entities involved. Each transition DAG en-
+codes a reusable procedure between two states as a
+directed acyclic graph of operations and dependencies.
+Together, the retained state nodes and transition DAGs
+form a procedural memory, represented as a directed
+state multigraph whose edges carry transition DAGs.
+Multiple procedures may connect the same state pair.
+Learning proceeds on two timescales, separating knowl-
+edge accumulated across related tasks from adaptation
+within each task (Santoro et al., 2016; Hospedales et al.,
+2022). The outer loop jointly learns the state space and
+transition DAGs from successful training executions.
+As new progress distinctions are introduced, it revisits the original execution evidence to reassess
+historical state assignments and the procedures supported at each transition. Changes to the state
+space therefore reorganize the procedures in this memory.
+The inner loop uses this shared knowledge to guide the initial decomposition and revises it as
+execution unfolds. Building on feedback-driven planning (Sun et al., 2023; Prasad et al., 2024), it
+interprets observed progress in the learned state space and recalls procedures that may help resolve
+unfinished work. The planner can combine parts of stored procedures and add work absent from the
+procedural memory. Successful training executions return to the outer loop, completing the learning
+cycle in Figure 2. At test time, the learned state space and transition DAGs remain fixed while the
+decomposition adapts to each task.
+Our contributions are as follows:
+• MetaDecomp learns how to decompose across tasks rather than starting from scratch
+on each one (Section 3). In the outer loop, it distills a shared procedural prior from
+executions on related tasks. In the inner loop, it uses that prior to build and revise a
+decomposition for the current task based on environmental feedback.
+• Reusable procedures are anchored to explicit task progress (Sections 3.2–3.3 and
+Table 4). We learn progress abstractions and transition DAGs together, so each procedure
+links what has already been accomplished to how the remaining work can be done. As the
+abstractions are refined, we reinterpret past executions so that these links stay consistent.
+• MetaDecomp is both stronger and cheaper in most settings, and we identify when
+transfer stops helping (Section 4). It achieves the highest mean performance in four of the
+five ALFWorld/ScienceWorld settings while using fewer inference tokens than ReAct and
+AutoRefine in all five. Across eight additional benchmarks, our transfer analysis shows that
+reuse helps when procedures are highly applicable, but leads to negative transfer when they
+only partially apply.
+2
+
+
+Preprint
+2
+RELATED WORK
+Meta-Learning.
+Meta-learning uses experience across tasks to support adaptation (Hospedales
+et al., 2022). Classical approaches learn parameter initializations or memory-based adaptation
+mechanisms (Finn et al., 2017; Santoro et al., 2016). Language-agent methods learn meta-planners
+from execution feedback (Xiong et al., 2025), train memory-management policies (Liang et al., 2026),
+or evolve memory architectures (Zhang et al., 2025). MetaDecomp learns a shared procedural prior
+of progress abstractions and reusable procedures, adapting each task’s decomposition with this prior
+and environmental feedback.
+Agent Memory.
+Agents accumulate executable skills (Wang et al., 2023), workflow subroutines
+in Agent Workflow Memory (AWM) (Wang et al., 2025), and playbooks or skill documents (Zhang
+et al., 2026; Yang et al., 2026). A-MEM revises linked memories (Xu et al., 2025); MACLA
+learns hierarchical procedures with preconditions and postconditions (Forouzandeh et al., 2025).
+MemP and ReMe reuse procedural experience (Fang et al., 2026; Cao et al., 2025); SkillDAG and
+HyperSkill organize skills as graphs or hypergraphs (Bai et al., 2026; Xu et al., 2026). Beyond
+AWM’s workflow induction, MetaDecomp reprojects original executions when its progress schema
+changes and reassesses the procedures supported at each state pair.
+Planning and Decomposition.
+Planning-model learning studies abstractions for supplied
+skills (Konidaris et al., 2018) and first-order symbolic models (Bonet & Geffner, 2020); MetaDe-
+comp jointly learns progress abstractions and procedures. TheoryCoder-2 learns abstractions and an
+executable dynamics model for hierarchical planning (Ahmed et al., 2026). MetaDecomp instead
+uses an LLM to ground and compose candidate procedures and supply missing steps. Its graph is not
+a recursive hierarchical task-network solver (Erol et al., 1994). AdaPlanner and ADaPT revise or
+decompose plans using execution feedback (Sun et al., 2023; Prasad et al., 2024).
+3
+METADECOMP
+MetaDecomp is an in-context meta-learning framework for task decomposition with two coupled
+loops. The outer loop jointly learns a state space describing task progress and transition DAGs in
+that space from executions across related tasks. The retained state nodes and transition DAGs form a
+procedural memory, which the inner loop uses to construct and adapt a decomposition for the current
+task. Successful training executions supply evidence for the next outer update. Figure 3 illustrates
+this cycle, and Algorithm 1 gives the complete procedure.
+3.1
+PRELIMINARIES
+We consider interactive tasks organized into learning spaces. Each learning space covers a supplied
+task type or a predefined group of related types within one benchmark and learns its own state
+space and transition DAGs. For task τ, an actor receives observations and executes environment
+actions, producing a history ht = (o0, a1, o1, . . . , at, ot). Its guidance is an ordered decomposition
+Dt = (dt,1, . . . , dt,nt) of task-level instructions. The state space and transition DAGs transfer across
+instances within the learning space, while Dt is constructed and adapted for the current task.
+Consider cleaning and placing an object. A mug and a plate can share a procedure even though their
+concrete identities differ. Whether the required object has already been cleaned, however, changes
+the remaining work. MetaDecomp therefore separates task-relative roles, such as the required object,
+from progress conditions, such as possession and cleanliness. A learned schema Σ specifies the roles
+and a set of fields F, each with a finite value set Vf. It defines the state space XΣ, on which the
+procedural memory H is constructed,
+XΣ =
+Y
+f∈F
+Vf,
+H = (S, T ),
+S ⊆XΣ.
+(1)
+A node s ∈S is a complete field assignment retained from experience, and T contains transitions
+between these nodes. Role bindings β associate abstract referents with task entities and do not enter
+state identity. Two tasks can therefore share a state recording that the required object is held and
+clean while binding that object to different entities. Field values describe conditions supported by
+observations, including explicit values for unknown or unestablished progress.
+3
+
+
+Preprint
+Outer Loop: Learning State Space and Transition DAGs
+Inner Loop: Executing a New Task
+User Prompt
+Actor: Act and Observe
+Actions & 
+Observations
+s₁
+s₂
+Deliver the book…
+Historical Executions
+Task 1
+Obtain a mug,
+clean it, 
+deliver to the kitchen.
+5
+Task 2
+Find a book,
+pick it up,
+place it on the desk.
+Execution Traces
+Historical
+Actions & Observations
+…
+Plan
+Method 1
+Method 2
+states
+s₁
+s₂
+s₃
+s₄
+roles:
+  object      
+  destination
+fields:
+  held
+  cleaned
+  placed
+History
+held: 1
+cleaned: 0
+placed: 0
+State
+Procedural Memory H
+State Schema Σ
+State Schema Σ
+Refining Dbase with H
+Planner: Online Revision
+Transition DAGs
+Figure 3: MetaDecomp jointly learns a state space specified by schema Σ and transition DAGs in
+that space. Retained state nodes and transition DAGs form the procedural memory H. The inner
+loop refines a cached decomposition Dbase into D0 and revises it using actor feedback. Successful
+training executions update the shared knowledge between episodes; evaluation keeps it fixed. The
+illustrative binary fields denote established (1) or unestablished (0) progress.
+Each transition e ∈T connects two distinct states through a transition DAG Me representing a
+reusable procedure, which we call a method,
+e = (s−
+e , s+
+e , Me),
+Me = (Ae, Ee, xe),
+Ee ⊆Ae × Ae.
+(2)
+The nodes Ae are parameterized operations, xe(a) gives the instruction for operation a, and the acyclic
+edges Ee express inferred prerequisite dependencies. Instructions retain supported applicability,
+argument-selection, and stopping conditions. Multiple methods can realize the same state change, and
+the state graph may contain cycles. The state nodes and transition DAGs together form the procedural
+memory, a directed state multigraph whose transitions carry these DAGs. Procedures from different
+task instances can thus be indexed by the same progress conditions, independently of concrete entity
+bindings.
+Let Σb define the state space and Hb be the procedural memory after outer update b. An evidence
+ledger Pb retains executions and their state and method assignments. For language-model modules ϕ,
+the two-loop process is
+ξτ = Innerϕ(τ; Σb, Hb),
+(Σb+1, Hb+1, Pb+1) = Outerϕ(Σb, Hb, Pb, Bb),
+(3)
+where ξτ = (τ, hTτ ) is an executed episode and Bb is a batch of successful training episodes. The
+outer loop updates the shared schema and transition DAGs in external memory while language-model
+weights remain fixed. The inner loop constructs and revises Dt for one task with (Σb, Hb) fixed. The
+shared procedural prior thus supports task adaptation through changes to the decomposition supplied
+in context.
+3.2
+OUTER LOOP: JOINTLY LEARNING THE STATE SPACE AND TRANSITION DAGS
+The outer loop jointly learns the state space and transition DAGs from batches of successful training
+executions. Task descriptions specify requirements, and action–observation traces supply evidence of
+attained conditions and executed operations. The learner first proposes progress distinctions needed
+to determine what remains to be done, which methods apply, or whether the task goal is satisfied.
+The schema can acquire new roles, fields, or values while retaining the meanings of existing entries.
+These additions determine how execution experience is organized in the procedural memory.
+Under the updated schema, the learner extracts local realizations of procedures from each new
+execution. A boundary identifies the entry observation or the observation after an executed action.
+Each realization ℓcontains a source boundary ω−
+ℓ, a later target boundary ω+
+ℓ, and evidence-supported
+operations proposed to connect their states. When the schema changes, the learner also returns to the
+original traces and reprojects retained historical boundaries. It reconsiders only added or expanded
+fields and new role bindings, preserving the other assignments and execution evidence. Writing qb+1
+for the resulting boundary projection, new and reassessed realizations are grouped by their complete
+endpoint assignments,
+Euv = {ℓ∈Lb : qb+1(ω−
+ℓ) = u, qb+1(ω+
+ℓ) = v},
+u̸ = v,
+(4)
+4
+
+
+Preprint
+where Lb contains the realizations under review at update b. Equality depends on progress conditions,
+so different entity bindings can contribute evidence to the same state change.
+Changing these groups also changes the support of existing methods. A method retains its association
+with one state pair only when all its supporting realizations agree on that pair after reprojection. If
+those realizations map to different state pairs, the learner reassesses the procedure separately for each
+resulting pair of distinct retained states. Appendix B.2.1 illustrates how adding cleanliness separates
+the evidence supporting cleaning-and-placement procedures. The stored links to original evidence
+make this reassignment possible. This couples learning the state space with learning transition DAGs
+in that space. A new progress distinction changes which experiences can support a common method
+and how that method connects states.
+To update the transition DAGs, the learner consolidates realizations that support the same parameter-
+ized procedure for each state pair under review. It can refine instructions, add evidenced operations,
+or revise dependencies. Procedures with different operations, applicability, argument-selection or
+stopping conditions, or inferred dependencies remain separate alternatives. New operations require
+execution support, and proposed DAGs are checked for valid references and acyclicity. At reuse, the
+planner binds method roles to task entities and checks applicability using the task and any available
+execution observations. The updated state space and transition DAGs are available to later training
+tasks. Appendix C.2 specifies evidence extraction, historical reassignment, and method updates.
+3.3
+INNER LOOP: TASK ADAPTATION WITH PROCEDURAL MEMORY
+The inner loop interprets task progress in the learned state space and uses the stored transition DAGs
+as a procedural prior. The planner binds task roles, selects useful operations, and combines them with
+any work absent from the memory into an ordered decomposition, which guides the actor in choosing
+concrete environment commands based on the current observations.
+In the main experimental configuration, MetaDecomp starts from MPO’s cached task-specific de-
+composition Dbase. Initial refinement aligns this decomposition with the learned state space and
+procedures. The planner receives all methods for the task’s learning space, without requiring a
+stored-state match, and constructs
+D0 = Planϕ(τ, Dbase; Σ, H).
+(5)
+The planner can replace, insert, or remove instructions to incorporate applicable experience and repair
+missing or unsuitable work. It identifies each reused operation’s prerequisites and places any steps
+needed to establish them earlier in the plan. When the procedural memory contains no methods,
+initialization preserves the cached decomposition in dependency order.
+MPO is an experimental initializer rather than a required component of the representation or outer
+learner. Section 4.3 evaluates task-only, ReWOO, and ADaPT initialization.
+When execution feedback indicates stalled progress, the planner reviews the current decomposition.
+When a schema is available, it first projects the observed execution history into that schema. Online
+path recall requires a complete projection with exactly the field values of a stored state. The model
+selects intermediate or completion targets from states reachable from the matched current state.
+MetaDecomp then recalls a bounded number of shortest simple paths to those targets, retaining
+all alternative methods on their edges. Paths are ranked by state-transition count. The resulting
+procedures propose ways to continue, whose applicability is judged using the task and current
+observations.
+Let ct collect the execution evidence, stall information, any complete current state projection, and
+the cached baseline when available. Let Rt denote the recalled methods. Plan revision and the next
+action follow
+D+
+t = Refineϕ(τ, Dt, ct; Σ, Rt),
+at+1 ∼πϕ(· | τ, ht, D+
+t ).
+(6)
+The revision model identifies unresolved work from the observations and can replace an instruction,
+insert work around an existing step, or retain the plan. The planner may reuse part of a method
+when prerequisites for the reused operations already hold or will be established by earlier planned
+work. For example, evidence that the object is held but still requires cleaning can motivate inserting
+cleaning before placement. Revision from execution evidence remains possible when no methods are
+recalled or applicable. Dependencies guide the model’s construction of the sequence, with the actor
+continuing to ground its instructions as observations arrive.
+5
+
+
+Preprint
+During training, successful inner-loop executions enter the next outer update, closing the meta-
+learning cycle in Equation 3. During evaluation, each learning space uses a frozen snapshot of its
+learned state space and transition DAGs and runs only the inner loop. The agent continues to adapt
+its decomposition to each test task while keeping Σ and H fixed.
+3.4
+MOTIVATION FROM STATE ABSTRACTION
+State abstraction motivates retaining distinctions that affect procedural choices (Li et al., 2006).
+Consider a fixed method dictionary, continuation loss, and distribution of histories and task context. If
+a refined representation preserves the old state, an optimal selector can ignore its added information,
+so the minimum expected loss cannot increase. It decreases strictly when a coarse-state optimal
+choice is suboptimal under the refined information with positive probability. Appendix C.4 formalizes
+this observation and relates unresolved choice ambiguity to excess loss under a unique history-optimal
+method and a uniform positive margin.
+The comparison isolates the value of additional progress information when the method dictionary is
+fixed. MetaDecomp also changes state assignments and procedures, while finer states can reduce exact-
+match recall coverage; Section 4.3 therefore evaluates schema expansion and historical reprojection
+within the full learning pipeline.
+4
+EXPERIMENTS
+We examine how the state space and transition DAGs learned across tasks support adaptation to new
+task instances, evaluating task completion and inference cost.
+4.1
+EXPERIMENTAL SETUP
+We evaluate on ALFWorld (Shridhar et al., 2021) and ScienceWorld (Wang et al., 2022). ALFWorld
+tests household manipulation through a text interface. We evaluate on 134 unseen tasks across
+six types and report success rate. ScienceWorld requires agents to carry out interactive scientific
+experiments. We use a fixed panel of 211 test tasks spanning 30 native task types, grouped into ten
+categories, and report their mean score. In both benchmarks, Avg. is the mean over all test tasks,
+weighting categories by their test-task counts. Tables 1 and 2 report means and sample standard
+deviations over three evaluation seeds.
+For the main benchmark comparisons, ALFWorld uses Qwen3-4B and Qwen3-8B (Qwen Team,
+2025). ScienceWorld uses Qwen3-8B, Qwen3.5-9B, and Qwen3.5-27B (Qwen Team, 2026). Across
+all experiments, MetaDecomp’s inner loop uses the reported actor model for initial refinement, state
+projection, target selection, plan revision, and action generation.
+We compare with ReAct (Yao et al., 2023), AdaPlanner (Sun et al., 2023), MPO (Xiong et al., 2025),
+AutoRefine (Qiu et al., 2026), and SkillOpt (Yang et al., 2026). Across all MetaDecomp experiments,
+GLM-5.3-Flash (Z.ai, 2026) is used only for outer-loop memory learning. AutoRefine and SkillOpt
+use it for experience distillation during training. During evaluation, AutoRefine and SkillOpt freeze
+their learned libraries, while MetaDecomp freezes its state space and transition DAGs. Appendix A.1
+provides training and evaluation protocols, category sizes (Table 8), and implementation settings.
+In the main experiments, training tasks are sampled randomly, and each learning space uses two
+successful episodes per regular memory update. Checkpoints are selected by validation performance
+and frozen for testing. Tables 9 and 10 report training resources, memory sizes, and test-time reuse.
+Test-time reuse refers to inclusion in accepted initial plans or applied revisions.
+4.2
+MAIN RESULTS
+Tables 1 and 2 show that MetaDecomp achieves the highest mean performance in four of the five
+benchmark–model settings.
+On ALFWorld, MetaDecomp leads with both actor sizes; Figure 1 shows the Qwen3-4B comparison
+across task types. Figure 6 illustrates how learned progress distinctions guide the choice of remaining
+procedures (Appendix A.2).
+On ScienceWorld, MetaDecomp leads with the smaller actors, whereas SkillOpt leads with the largest
+actor (Table 2). With Qwen3.5-9B, MetaDecomp improves over the matched empty-memory control
+6
+
+
+Preprint
+Method
+Pick
+Clean
+Heat
+Cool
+Look
+Pick-Two
+Avg.
+Qwen3-8B
+ReAct
+98.6±2.4
+90.3±0.0
+60.9±8.7
+87.3±2.7
+88.9±0.0
+39.2±12.2
+79.6±2.6
+AdaPlanner
+0.0±0.0
+3.2±0.0
+0.0±0.0
+0.0±0.0
+85.2±3.2
+0.0±0.0
+12.2±0.4
+MPO
+100.0±0.0
+88.2±1.9
+84.1±6.6
+88.9±2.7
+96.3±3.2
+84.3±9.0
+90.3±0.7
+AutoRefine†
+100.0±0.0
+90.3±0.0
+66.7±6.6
+87.3±7.3
+87.0±3.2
+33.3±6.8
+79.9±2.2
+SkillOpt†
+100.0±0.0
+83.9±0.0
+92.8±2.5
+87.3±2.7
+85.2±3.2
+56.9±13.6
+85.6±1.7
+Ours
+100.0±0.0
+90.3±3.2
+92.8±2.5
+95.2±0.0
+100.0±0.0
+90.2±3.4
+94.5±0.4
+Qwen3-4B
+ReAct
+97.2±2.4
+71.0±6.5
+53.6±6.6
+63.5±2.7
+68.5±6.4
+56.9±3.4
+69.4±1.3
+AdaPlanner
+0.0±0.0
+1.1±1.9
+1.4±2.5
+6.3±2.7
+96.3±3.2
+0.0±0.0
+14.4±0.9
+MPO
+97.2±4.8
+74.2±3.2
+81.2±2.5
+71.4±4.8
+88.9±0.0
+64.7±0.0
+79.9±2.7
+AutoRefine†
+95.8±0.0
+74.2±3.2
+52.2±7.5
+65.1±9.9
+66.7±14.7
+60.8±9.0
+70.1±2.7
+SkillOpt†
+94.4±6.4
+77.4±0.0
+62.3±2.5
+57.1±4.8
+75.9±3.2
+45.1±12.2
+70.4±2.6
+Ours
+100.0±0.0
+78.5±4.9
+87.0±7.5
+82.5±2.7
+98.1±3.2
+72.5±3.4
+86.3±2.6
+Table 1: ALFWorld success rates (%) on 134 unseen test tasks, reported as the mean with sample
+standard deviation in subscript across three evaluation runs. Avg. weights task types by their test-task
+counts within each run. Bold and underlining mark the highest and second-highest distinct displayed
+means, including ties. †GLM-5.3-Flash is used for distillation only during training.
+in Mendelian Genetics but remains below ReAct. Plant-growth experience covers shared early steps
+but not the later requirements of fruit production (Table 13). Such partial guidance may contribute to
+the low fruit score, illustrating the risk behind the low-performance area studied in Section 4.4.
+Task horizon.
+Figure 4 measures observed execution length using input-plus-output tokens in actor
+action-generation calls. ALFWorld success stays high through most bins and falls sharply in the
+longest executions. On ScienceWorld, mean reward remains relatively stable across intermediate bins
+and decreases only modestly in the longest executions, whereas full completion drops sharply because
+intermediate subgoals still earn partial credit when the final goal remains unmet (Appendix B.6).
+0
+75k
+150k
+Actor tokens
+0%
+50%
+100%
+Success rate
+ALFWorld / Qwen3-4B
+r = -0.843
+p < 0.001
+5k
+100k
+1M
+Actor tokens
+0.0
+0.5
+1.0
+Mean final reward
+ScienceWorld / Qwen3.5-9B
+r = -0.132
+p = 0.056
+Figure 4: Performance versus input-plus-output tokens in actor action-generation calls. Each panel
+has ten bins with 95% CIs, an overall mean (dashed), and Pearson r. ScienceWorld uses a log axis
+(Appendix B.6).
+Learning and inference cost.
+Figure 5 compares performance with inference cost. MetaDecomp
+achieves higher performance with fewer tokens than ReAct and AutoRefine in all five settings,
+and improves both measures over SkillOpt in four. Against MPO, ScienceWorld improves in both
+performance and token use, while ALFWorld trades higher token use for higher success. Costs
+include initial planning, refinement, actor rollouts, and online control in successful and failed
+episodes (input/output breakdown: Table 14).
+7
+
+
+Preprint
+Method
+Matter
+Meas.
+Elec.
+Class.
+Plants
+Chem.
+Life-1
+Life-2
+Force
+Mende.
+Avg.
+Qwen3-8B (Qwen Team, 2025)
+ReAct
+24.8±7.7 66.3±3.8 57.6±1.6 79.5±3.4 20.4±6.2 36.5±2.3 65.6±8.1 27.2±11.2 37.5±6.0 40.3±13.2 48.3±1.3
+AdaPlanner
+2.4±1.2 17.1±3.2 12.5±1.3 22.9±2.0
+3.9±0.8
+10.7±2.4 50.0±2.4
+6.7±0.1
+8.0±0.7
+17.5±6.3 15.6±0.4
+MPO
+32.4±6.6 66.2±5.2 57.2±1.3 94.0±2.6 11.5±1.4 48.2±3.5 63.5±2.7 42.0±12.2 39.9±8.6 28.6±10.4 51.8±1.4
+AutoRefine† 17.5±3.3 64.2±9.6 56.7±1.5 76.8±0.7 21.0±4.6 32.7±5.3 65.6±3.0 20.7±10.6 41.1±2.4 36.1±13.1 46.0±2.3
+SkillOpt†
+41.2±3.3 71.3±0.4 58.1±7.4 82.9±1.1 25.3±5.4 26.6±8.1 73.0±2.7 33.4±11.4 46.6±6.5
+7.6±6.9 50.7±1.2
+Ours
+58.2±4.4 69.2±4.1 59.5±2.0 91.9±4.7 28.8±4.6 43.1±7.3 68.8±3.7 44.8±12.5 45.1±5.1 20.7±8.5 57.1±4.0
+Qwen3.5-9B (Qwen Team, 2026)
+ReAct
+31.1±1.4 54.2±8.3 64.1±5.4 90.3±1.2 40.6±5.3 57.0±6.4 69.8±2.7 20.0±4.6 52.3±12.4 57.0±10.2 56.5±2.1
+AdaPlanner 34.5±8.8 24.4±6.1 46.3±0.8 44.2±2.9 18.1±5.6 19.4±5.2 35.9±2.4
+4.4±2.0
+28.8±6.9 48.0±7.5 32.7±2.2
+MPO
+25.1±1.8 56.4±1.5 64.1±5.8 91.6±0.9 37.0±1.9 59.7±4.8 71.4±8.2 23.4±13.5 49.4±7.5 52.0±6.9 55.8±1.5
+AutoRefine† 28.0±3.0 50.5±2.9 59.7±5.4 89.1±2.3 36.2±2.5 58.3±5.0 68.3±14.5 19.7±8.0 58.0±16.8 55.5±7.8 55.2±1.2
+SkillOpt†
+54.0±7.7 63.0±4.2 63.4±3.0 91.7±6.1 27.1±0.6 64.5±7.5 77.8±2.7 56.4±6.9 94.2±2.5 45.4±8.0 66.8±2.1
+Ours
+50.7±3.3 70.1±4.9 82.2±4.6 96.8±2.1 42.0±6.8 63.1±4.0 79.4±5.5 44.1±15.7 82.6±7.5 48.9±10.2 69.5±2.3
+Qwen3.5-27B (Qwen Team, 2026)
+ReAct
+77.4±1.9 68.2±2.4 75.4±3.0 96.7±2.3 41.8±13.3 89.4±6.9 63.5±2.7 20.3±10.6 79.8±1.5 70.3±15.3 73.6±1.9
+AdaPlanner 56.8±9.6 37.2±3.4 63.1±3.6 78.3±8.8 31.5±5.9 37.0±1.5 48.7±14.1 12.4±1.5 43.0±6.4 60.3±3.1 50.7±3.6
+MPO
+70.6±2.3 62.3±5.0 75.1±1.5 94.7±1.2 42.7±1.1 98.5±2.6 63.5±2.7 46.1±2.9 80.0±2.3 64.4±3.8 73.4±0.8
+AutoRefine† 74.4±5.3 67.4±5.6 76.5±3.9 96.6±1.7 37.5±3.5 87.0±1.1 57.1±4.8 20.0±13.5 69.9±13.5 62.5±2.6 70.4±0.4
+SkillOpt†
+87.5±1.9 78.3±4.3 77.1±0.9 100.0±0.0 47.7±1.6 100.0±0.0 88.9±2.7 86.9±6.1 100.0±0.0 65.3±5.5 85.5±0.6
+Ours
+84.4±3.6 69.6±8.7 78.1±2.7 94.9±4.1 63.1±6.1 100.0±0.0 68.3±5.5 59.3±6.4 100.0±0.0 76.2±1.5 82.1±2.9
+Table 2: ScienceWorld final scores (0–100) on 211 test tasks, reported as the mean with sample
+standard deviation in subscript across three evaluation runs. Avg. weights categories by their task
+counts within each run. Formatting and † follow Table 1.
+Table 3 reports full training costs. MetaDecomp uses 30.6–63.1% fewer training tokens than SkillOpt
+across all five settings. AutoRefine uses fewer training tokens, while MetaDecomp delivers higher
+performance at lower inference cost. Only outer-loop learning uses GLM; inner-loop planning and
+rollouts use the actor model (Table 15).
+40
+60
+80
+Token cost (k/task)
+80
+85
+90
+95
+Success rate (%)
+ALFWorld / Qwen3-8B
+ReAct
+MPO
+AutoRefine
+SkillOpt
+Ours
+60
+80
+100
+Token cost (k/task)
+70
+75
+80
+85
+Success rate (%)
+ALFWorld / Qwen3-4B
+ReAct
+MPO
+AutoRefine
+SkillOpt
+Ours
+100
+150
+200
+Token cost (k/task)
+50
+55
+Score
+ScienceWorld / Qwen3-8B
+ReAct
+MPO
+AutoRefine
+SkillOpt
+Ours
+100
+150
+200
+Token cost (k/task)
+55
+60
+65
+70
+Score
+ScienceWorld / Qwen3.5-9B
+ReAct
+MPO
+AutoRefine
+SkillOpt
+Ours
+75
+80
+85
+90
+95
+Token cost (k/task)
+70
+75
+80
+85
+Score
+ScienceWorld / Qwen3.5-27B
+ReAct
+MPO
+AutoRefine
+SkillOpt
+Ours
+Figure 5: Method inference cost and task performance across five settings. Cost is mean input-plus-
+output tokens per task (thousands), including initial-plan generation, refinement, and execution/control
+calls in successful and failed episodes. Training is excluded from this figure and reported separately
+in Table 3; Table 14 gives the inference input/output breakdown. Axes are scaled independently.
+Diagonals indicate constant performance minus cost after normalizing each displayed axis range to
+[0, 1]. AdaPlanner’s performance and costs are reported in Tables 1–3.
+4.3
+ABLATION STUDY
+To isolate the contributions of outer-loop learning and inner-loop memory use, Table 4 separates
+learning interventions from inference interventions on ALFWorld and ScienceWorld, where all
+configurations share cached MPO initial plans and the same model for acting and control. Both
+retrained variants retain initial refinement and online revision. Fixing the initial schema reduces
+performance, supporting an adaptive state space. Omitting historical reprojection also reduces
+performance despite continued schema expansion, supporting reassessment of earlier experience.
+8
+
+
+Preprint
+(a) Training (M tokens)
+Method
+ALFWorld
+ScienceWorld
+4B
+8B
+8B
+9B
+27B
+MetaDecomp
+23.02
+20.34
+65.90
+37.08
+35.42
+ReAct
+N/A
+N/A
+N/A
+N/A
+N/A
+AdaPlanner
+N/A
+N/A
+N/A
+N/A
+N/A
+MPO
+N/A
+N/A
+N/A
+N/A
+N/A
+AutoRefine
+5.29
+4.08
+11.35
+14.81
+6.89
+SkillOpt
+43.62
+31.44
+95.00
+100.51
+52.97
+(b) Inference (K tokens/task)
+Method
+ALFWorld
+ScienceWorld
+4B
+8B
+8B
+9B
+27B
+MetaDecomp
+53.80
+42.60
+94.90
+103.30
+74.30
+ReAct
+57.22
+49.40
+140.58
+149.82
+89.67
+AdaPlanner
+32.30
+28.40
+40.07
+42.88
+30.81
+MPO
+48.34
+40.27
+130.28
+130.31
+76.05
+AutoRefine
+64.75
+51.04
+142.41
+146.70
+92.82
+SkillOpt
+101.50
+86.71
+213.01
+218.77
+86.04
+Table 3: Total training tokens (left) and mean inference tokens per task (right). Training covers
+planning, memory learning, and actor rollouts. Inference includes initial-plan generation including
+MPO initialization, refinement, and all execution/control calls. N/A denotes no training run here.
+ALFWorld uses Qwen3; ScienceWorld/9B and /27B use Qwen3.5.
+At inference, unlinking states and procedures reduces performance while preserving dependencies
+inside each transition DAG, supporting the use of source and target states to index procedures. Sup-
+plying only states or only procedures also lowers performance, confirming that states and procedures
+are needed together. Removing initial refinement while retaining online memory use likewise lowers
+performance, separating the benefit of improving the starting plan from later corrections.
+Variant
+ALF
+SW
+Full MetaDecomp
+88.81
+72.20
+Retrained variants
+Fixed initial schema
+79.10
+65.02
+No historical reprojection
+82.84
+62.92
+Inference interventions
+No state–procedure links
+81.34
+66.29
+State only
+80.60
+53.40
+Procedure only
+80.60
+62.18
+No initial refinement
+79.10
+56.92
+Table 4: Single-run component ablations: ALFWorld/Qwen3-4B (ALF, success %) and
+ScienceWorld/Qwen3.5-9B (SW, score). Retrained variants use the full system’s training settings.
+Removing state–procedure links retains dependencies within each transition DAG.
+Initial planner.
+Table 5 compares MPO with task-only, ReWOO (Xu et al., 2023), and ADaPT
+initialization. Non-MPO plans are generated by the actor model. Test swap replaces the evaluation
+initializer while retaining MPO-trained memory; Retrain uses the same initializer during learning
+and testing. Task-only plans from public task information without a cached decomposition; memory
+remains available. For every alternative, Retrain scores higher than Test swap on both benchmarks.
+These Retrain results demonstrate that MetaDecomp can learn and operate without MPO’s cached
+decompositions, while the MPO configuration retains the highest scores.
+4.4
+GENERALIZATION, TRANSFER, AND CONTINUAL LEARNING
+We first test frozen transfer between ALFWorld task types without additional learning. Table 6
+shows both gains and losses relative to empty memory, suggesting that transfer depends on workflow
+coverage: Clean, Cool, Heat, and Pick-Two memories encompass Pick’s search–pickup–placement
+workflow and improve Pick, whereas Pick omits conditioning and lowers Cool and Clean.
+Motivated by this observation, we construct a larger, more diverse fusion benchmark of 480 tasks
+drawn equally from TWC, Coin, Map Reader, Arithmetic, TextCraft, Sorting, BabyAI, and WebShop
+(Appendix B.4.1). Qwen3-4B handles planning and execution with a frozen memory learned across
+all six ALFWorld types either visible or hidden, without target-domain learning. For analysis, we
+group tasks by how well the source memory covers their required operations and preconditions.
+GPT-6.1-sol rates coverage from the source memory, initial public task information, and environment
+rules, without evaluation outcomes; these ratings define only the analysis groups (Appendix B.4.2).
+9
+
+
+Preprint
+Initializer
+Test swap
+Retrain
+ALF
+SW
+ALF
+SW
+MPO
+86.30
+69.5
+86.30
+69.5
+Task-only
+77.60
+57.6
+85.07
+65.7
+ReWOO
+76.10
+61.9
+85.07
+67.2
+ADaPT
+74.60
+62.1
+82.09
+65.7
+Table 5: Initialization sensitivity: ALFWorld/Qwen3-4B (ALF, success %) and
+ScienceWorld/Qwen3.5-9B (SW, score). MPO averages three seeds; alternative ALF entries are
+single runs on 134 tasks. Protocol: Appendix B.3.
+Target / source
+Look
+Pick
+Clean
+Cool
+Heat
+Pick-Two
+Empty
+Look
+100.00
+72.22
+81.48
+92.59
+88.89
+83.33
+87.04
+Pick
+88.89
+100.00
+95.83
+91.67
+100.00
+100.00
+87.50
+Clean
+74.19
+69.89
+77.42
+73.12
+77.42
+80.65
+72.04
+Cool
+71.43
+50.79
+63.49
+80.95
+77.78
+76.19
+71.43
+Heat
+84.06
+66.67
+69.57
+78.26
+88.41
+85.51
+75.36
+Pick-Two
+74.51
+66.67
+60.78
+74.51
+58.82
+74.51
+72.55
+Table 6: ALFWorld cross-type transfer, mean success rate (%) over three evaluations, with Qwen3-4B
+for acting, refinement, and online control, and cached MPO initial plans. Rows are target types and
+columns identify type-specific frozen source memories; Empty uses no memory.
+Table 7 validates this explanation and identifies a low-performance area at partial coverage: relative
+to hidden memory, visible memory raises success at high coverage, lowers it at partial coverage, and
+changes little at low coverage, where unmatched states are not recalled. At partial coverage, source
+methods match early operations but leave remaining steps or preconditions unsupported, steering
+planning toward incomplete continuations (Dong et al., 2026).
+Coverage
+Tasks
+Hidden
+Visible
+∆(pp)
+High
+83
+67.47
+79.52
++12.05
+Partial
+265
+70.19
+67.17
+−3.02
+Low
+132
+27.27
+28.03
++0.76
+All tasks
+480
+57.92
+58.54
++0.63
+Table 7: Zero-shot transfer on the eight-benchmark fusion panel: success (%) with ALFWorld source
+memory hidden or visible. Operation/precondition coverage defines high (7–10), partial (4–6), and
+low (1–3) strata. ∆is Visible minus Hidden, computed from success counts before rounding.
+Protocol and rubric: Appendix B.4.
+Continual learning across ALFWorld types follows the same coverage pattern as one shared memory
+evolves sequentially (Tables 11 and 12; Appendix B.5). Through evidence-linked historical reprojec-
+tion and structural validation, MetaDecomp leads final success, average incremental accuracy, and
+forward transfer alongside positive backward transfer, while temporary performance drops occur
+where accumulated procedures only partially match task preconditions or goals.
+5
+CONCLUSION
+MetaDecomp learns a shared procedural prior through in-context meta-learning, jointly evolving
+progress abstractions and reusable procedures to guide task-specific adaptation from execution
+feedback. It achieves strong task performance with fewer inference tokens than ReAct and AutoRefine.
+Transfer reveals a low-performance area: partial coverage degrades success relative to hidden memory,
+whereas high coverage improves success and low coverage changes little. Effective reuse therefore
+requires matching learned procedures to the task’s preconditions and remaining work.
+10
+
+
+Preprint
+ETHICS STATEMENT
+Our experiments use simulated benchmarks, including ALFWorld, ScienceWorld, and the eight-
+benchmark fusion panel, and do not involve human participants or deployment in physical environ-
+ments. Procedural memory can propagate incorrect or inappropriate behaviors across tasks. Practical
+deployment should therefore validate stored procedures, restrict permitted actions, and provide
+appropriate human oversight.
+REPRODUCIBILITY STATEMENT
+Section 3 and Appendix C describe the procedural-memory representation and the outer- and inner-
+loop algorithms. Appendix A.1 reports model configurations, generation and execution limits,
+evaluation task counts, the three evaluation seeds, and representative prompt excerpts. Appendix B
+reports training resources, memory size and reuse, component interventions, transfer and continual-
+learning results, and learning and inference costs. Evaluation protocols accompany the corresponding
+experiments. The theoretical assumptions and proofs are given in Appendix C.4. Code will be
+released upon acceptance.
+AI USE STATEMENT
+We used generative AI tools to improve the language and readability of the manuscript and to assist
+with code implementation and debugging. The coverage analysis also uses LLM ratings under the
+protocol in Appendix B.4.2. The authors take full responsibility for the final text, code, and reported
+results, including all AI-assisted contributions.
+REFERENCES
+Zergham Ahmed, Kazuki Irie, Joshua B. Tenenbaum, Christopher J. Bates, and Samuel J. Gershman.
+Learning abstractions for hierarchical planning in program-synthesis agents. arXiv preprint
+arXiv:2602.00929, 2026. URL https://arxiv.org/abs/2602.00929.
+Tong Bai, Zhenglin Wan, Pengfei Zhou, Xingrui Yu, Yang You, and Ivor W. Tsang. SkillDAG:
+Self-evolving typed skill graphs for LLM skill selection at scale. arXiv preprint arXiv:2606.03056,
+2026. URL https://arxiv.org/abs/2606.03056.
+Blai Bonet and Hector Geffner. Learning first-order symbolic representations for planning from the
+structure of the state space. In Proc. ECAI, pp. 2322–2329. IOS Press, 2020. doi: 10.3233/FA
+IA200361. URL https://bonetblai.github.io/reports/ECAI20-learning-s
+trips.pdf.
+Zouying Cao, Jiaji Deng, Li Yu, Weikang Zhou, Zhaoyang Liu, Bolin Ding, and Hai Zhao. Remember
+me, refine me: A dynamic procedural memory framework for experience-driven agent evolution.
+arXiv preprint arXiv:2512.10696, 2025. URL https://arxiv.org/abs/2512.10696.
+Maxime Chevalier-Boisvert, Dzmitry Bahdanau, Salem Lahlou, Lucas Willems, Chitwan Saharia,
+Thien Huu Nguyen, and Yoshua Bengio. BabyAI: A platform to study the sample efficiency of
+grounded language learning. In International Conference on Learning Representations, 2019.
+URL https://openreview.net/forum?id=rJeXCo0cYX.
+Gen Dong, Yanjie Gao, Liqun Li, Tianyin Xu, Yu Hua, and Fan Yang. Agent skills can be harmful:
+An empirical study of skill-induced failures in LLM agents. arXiv preprint arXiv:2608.11888,
+2026. URL https://arxiv.org/abs/2608.11888.
+Kutluhan Erol, James Hendler, and Dana S. Nau. HTN planning: Complexity and expressivity. In
+Proc. AAAI, pp. 1123–1128, 1994. URL https://www.cs.umd.edu/˜nau/papers/er
+ol1994htn.pdf.
+Shengda Fan, Xin Cong, Zhong Zhang, Yuepeng Fu, Yesai Wu, Hao Wang, Xinyu Zhang, Enrui Hu,
+and Yankai Lin. Generalizing experience for language agents with hierarchical MetaFlows. In
+Proc. NeurIPS, volume 38. Curran Associates, Inc., 2025. doi: 10.52202/085713-2149. URL
+11
+
+
+Preprint
+https://proceedings.neurips.cc/paper_files/paper/2025/hash/5c882
+988ce5fac487974ee4f415b96a9-Abstract-Conference.html.
+Runnan Fang, Yuan Liang, Xiaobin Wang, Jialong Wu, Shuofei Qiao, Pengjun Xie, Fei Huang,
+Huajun Chen, and Ningyu Zhang. MemP: Exploring agent procedural memory. In Findings of
+the Association for Computational Linguistics: ACL 2026, pp. 17490–17502. Association for
+Computational Linguistics, 2026. URL https://aclanthology.org/2026.findings
+-acl.866.pdf.
+Chelsea Finn, Pieter Abbeel, and Sergey Levine. Model-agnostic meta-learning for fast adaptation of
+deep networks. In Proc. ICML, volume 70 of Proceedings of Machine Learning Research, pp. 1126–
+1135. PMLR, 2017. URL https://proceedings.mlr.press/v70/finn17a.html.
+Saman Forouzandeh, Wei Peng, Parham Moradi, Xinghuo Yu, and Mahdi Jalili. Learning hierarchical
+procedural memory for LLM agents through Bayesian selection and contrastive refinement. arXiv
+preprint arXiv:2512.18950, 2025. URL https://arxiv.org/abs/2512.18950.
+Yu Hao, Jinxuan Cai, Qi Zhang, Yawen Li, Zhiqiang Zhang, Chuan Shi, and Cheng Yang. HiSkill:
+Empowering LLM agents with hierarchical skill graphs. arXiv preprint arXiv:2607.25853, 2026.
+URL https://arxiv.org/abs/2607.25853.
+Timothy Hospedales, Antreas Antoniou, Paul Micaelli, and Amos Storkey. Meta-learning in neural
+networks: A survey. IEEE Transactions on Pattern Analysis and Machine Intelligence, 44(9):
+5149–5169, 2022. doi: 10.1109/TPAMI.2021.3079209.
+Wenlong Huang, Pieter Abbeel, Deepak Pathak, and Igor Mordatch. Language models as zero-shot
+planners: Extracting actionable knowledge for embodied agents. In Proc. ICML, volume 162
+of Proceedings of Machine Learning Research, pp. 9118–9147. PMLR, 2022. URL https:
+//proceedings.mlr.press/v162/huang22a.html.
+Peter Jansen and Marc-Alexandre Cˆot´e. TextWorldExpress: Simulating text games at one million steps
+per second. In Proceedings of the 17th Conference of the European Chapter of the Association for
+Computational Linguistics: System Demonstrations, pp. 169–177. Association for Computational
+Linguistics, 2023. doi: 10.18653/v1/2023.eacl-demo.20. URL https://aclanthology.o
+rg/2023.eacl-demo.20/.
+Tushar Khot, Harsh Trivedi, Matthew Finlayson, Yao Fu, Kyle Richardson, Peter Clark, and Ashish
+Sabharwal. Decomposed prompting: A modular approach for solving complex tasks. In Proc.
+ICLR, 2023. URL https://arxiv.org/abs/2210.02406.
+George Konidaris, Leslie Pack Kaelbling, and Tom´as Lozano-P´erez. From skills to symbols: Learn-
+ing symbolic representations for abstract high-level planning. Journal of Artificial Intelligence
+Research, 61:215–289, 2018. doi: 10.1613/jair.5575. URL https://jair.org/index.p
+hp/jair/article/view/11175.
+Lihong Li, Thomas J. Walsh, and Michael L. Littman. Towards a unified theory of state abstraction
+for MDPs. In Proc. ISAIM, 2006. URL https://thomasjwalsh.net/pub/aima06Tow
+ards.pdf.
+Sirui Liang, Pengfei Cao, Jian Zhao, Wenhao Teng, Xiangwen Liao, Jun Zhao, and Kang Liu.
+Learning how to remember: A meta-cognitive management method for structured and transferable
+agent memory. arXiv preprint arXiv:2601.07470, 2026. URL https://arxiv.org/abs/
+2601.07470.
+David Lopez-Paz and Marc’Aurelio Ranzato. Gradient episodic memory for continual learning. In
+Advances in Neural Information Processing Systems, volume 30, pp. 6467–6476, 2017. URL
+https://proceedings.neurips.cc/paper_files/paper/2017/hash/f8752
+2788a2be2d171666752f97ddebb-Abstract.html.
+Keerthiram Murugesan, Mattia Atzeni, Pavan Kapanipathi, Pushkar Shukla, Sadhana Kumaravel,
+Gerald Tesauro, Kartik Talamadupula, Mrinmaya Sachan, and Murray Campbell. Text-based RL
+agents with commonsense knowledge: New challenges, environments and baselines. Proceedings
+of the AAAI Conference on Artificial Intelligence, 35(10):9018–9027, 2021. doi: 10.1609/aaai.v35i1
+0.17090. URL https://ojs.aaai.org/index.php/AAAI/article/view/17090.
+12
+
+
+Preprint
+Archiki Prasad, Alexander Koller, Mareike Hartmann, Peter Clark, Ashish Sabharwal, Mohit Bansal,
+and Tushar Khot. ADaPT: As-needed decomposition and planning with language models. In
+Findings of the Association for Computational Linguistics: NAACL 2024, pp. 4226–4252, Mexico
+City, Mexico, 2024. Association for Computational Linguistics. doi: 10.18653/v1/2024.findings-n
+aacl.264.
+Libin Qiu, Zhirong Gao, Junfu Chen, Yuhang Ye, Liangyu Li, Weizhi Huang, Xiaobo Xue, Wenkai
+Qiu, and Shuo Tang. AutoRefine: Compiling trajectories into validated typed agent artifacts, 2026.
+URL https://arxiv.org/abs/2601.22758.
+Qwen Team. Qwen3 technical report, 2025. URL https://arxiv.org/abs/2505.09388.
+Qwen Team. Qwen3.5: Towards native multimodal agents, February 2026. URL https://qwen
+.ai/blog?id=qwen3.5.
+Sylvestre-Alvise Rebuffi, Alexander Kolesnikov, Georg Sperl, and Christoph H. Lampert. iCaRL:
+Incremental classifier and representation learning. In Proceedings of the IEEE Conference on
+Computer Vision and Pattern Recognition, pp. 2001–2010, 2017. URL https://openaccess
+.thecvf.com/content_cvpr_2017/html/Rebuffi_iCaRL_Incremental_Cla
+ssifier_CVPR_2017_paper.html.
+Adam Santoro, Sergey Bartunov, Matthew Botvinick, Daan Wierstra, and Timothy Lillicrap. Meta-
+learning with memory-augmented neural networks. In Proc. ICML, volume 48 of Proceedings of
+Machine Learning Research, pp. 1842–1850. PMLR, 2016. URL https://proceedings.
+mlr.press/v48/santoro16.html.
+Mohit Shridhar, Xingdi Yuan, Marc-Alexandre Cˆot´e, Yonatan Bisk, Adam Trischler, and Matthew
+Hausknecht. ALFWorld: Aligning text and embodied environments for interactive learning. In
+Proc. ICLR, 2021. URL https://arxiv.org/abs/2010.03768.
+Haotian Sun, Yuchen Zhuang, Lingkai Kong, Bo Dai, and Chao Zhang. AdaPlanner: Adaptive
+planning from feedback with language models. In Proc. NeurIPS, volume 36. Curran Associates,
+Inc., 2023. doi: 10.52202/075280-2537.
+Guanzhi Wang, Yuqi Xie, Yunfan Jiang, Ajay Mandlekar, Chaowei Xiao, Yuke Zhu, Linxi Fan, and
+Anima Anandkumar. Voyager: An open-ended embodied agent with large language models. arXiv
+preprint arXiv:2305.16291, 2023. URL https://arxiv.org/abs/2305.16291.
+Ruoyao Wang, Peter Jansen, Marc-Alexandre Cˆot´e, and Prithviraj Ammanabrolu. ScienceWorld: Is
+your agent smarter than a 5th grader? In Proc. EMNLP, pp. 11279–11298, Abu Dhabi, United
+Arab Emirates, 2022. Association for Computational Linguistics. doi: 10.18653/v1/2022.emnlp-m
+ain.775.
+Zora Zhiruo Wang, Jiayuan Mao, Daniel Fried, and Graham Neubig. Agent workflow memory. In
+Proc. ICML, volume 267 of Proceedings of Machine Learning Research, pp. 63897–63911. PMLR,
+2025. URL https://proceedings.mlr.press/v267/wang25bx.html.
+Weimin Xiong, Yifan Song, Qingxiu Dong, Bingchan Zhao, Feifan Song, Xun Wang, and Sujian
+Li. MPO: Boosting LLM agents with meta plan optimization. In Findings of the Association for
+Computational Linguistics: EMNLP 2025, pp. 3914–3935, Suzhou, China, 2025. Association for
+Computational Linguistics. doi: 10.18653/v1/2025.findings-emnlp.210.
+Binfeng Xu, Zhiyuan Peng, Bowen Lei, Subhabrata Mukherjee, Yuchen Liu, and Dongkuan Xu.
+ReWOO: Decoupling reasoning from observations for efficient augmented language models. arXiv
+preprint arXiv:2305.18323, 2023. URL https://arxiv.org/abs/2305.18323.
+Ruiyao Xu, Tiankai Yang, and Wei-Chieh Huang. HyperSkill: Self-evolving LLM agents via
+hypergraph-structured skill memory. arXiv preprint arXiv:2608.16114, 2026. URL https:
+//arxiv.org/abs/2608.16114.
+Wujiang Xu, Zujie Liang, Kai Mei, Hang Gao, Juntao Tan, and Yongfeng Zhang. A-MEM: Agentic
+memory for LLM agents. arXiv preprint arXiv:2502.12110, 2025. URL https://arxiv.or
+g/abs/2502.12110.
+13
+
+
+Preprint
+Yifan Yang, Ziyang Gong, Weiquan Huang, Qihao Yang, Ziwei Zhou, Zisu Huang, Yan Li, Xuemei
+Gao, Qi Dai, Bei Liu, Kai Qiu, Yuqing Yang, Dongdong Chen, Xue Yang, and Chong Luo.
+SkillOpt: Executive strategy for self-evolving agent skills. arXiv preprint arXiv:2605.23904, 2026.
+URL https://arxiv.org/abs/2605.23904.
+Shunyu Yao, Howard Chen, John Yang, and Karthik Narasimhan. WebShop: Towards scalable
+real-world web interaction with grounded language agents. In Advances in Neural Information
+Processing Systems, volume 35, pp. 20744–20757, 2022. URL https://proceedings.ne
+urips.cc/paper_files/paper/2022/hash/82ad13ec01f9fe44c01cb91814f
+d7b8c-Abstract-Conference.html.
+Shunyu Yao, Jeffrey Zhao, Dian Yu, Nan Du, Izhak Shafran, Karthik Narasimhan, and Yuan Cao.
+ReAct: Synergizing reasoning and acting in language models. In Proc. ICLR, 2023. URL
+https://arxiv.org/abs/2210.03629.
+Xingdi Yuan, Marc-Alexandre Cˆot´e, Alessandro Sordoni, Romain Laroche, R´emi Tachet des Combes,
+Matthew Hausknecht, and Adam Trischler. Counting to explore and generalize in text-based games.
+arXiv preprint arXiv:1806.11525, 2018. URL https://arxiv.org/abs/1806.11525.
+Z.ai. GLM-5.3-Flash: Frontier intelligence, flash cost, August 2026. URL https://z.ai/blo
+g/glm-5.3-flash.
+Guibin Zhang, Haotian Ren, Chong Zhan, Zhenhong Zhou, Junhao Wang, He Zhu, Wangchunshu
+Zhou, and Shuicheng Yan. MemEvolve: Meta-evolution of agent memory systems. arXiv preprint
+arXiv:2512.18746, 2025. URL https://arxiv.org/abs/2512.18746.
+Qizheng Zhang, Changran Hu, Shubhangi Upasani, Boyuan Ma, Fenglu Hong, Vamsidhar Kamanuru,
+Jay Rainton, Chen Wu, Mengmeng Ji, Hanchen Li, Urmish Thakker, James Y. Zou, and Kunle
+Olukotun. Agentic context engineering: Evolving contexts for self-improving language models. In
+Proc. ICLR, 2026. URL https://proceedings.iclr.cc/paper_files/paper/20
+26/hash/8a94ff6f922d995d7d3f4ebf4143e442-Abstract-Conference.ht
+ml.
+Andrew Zhao, Daniel Huang, Quentin Xu, Matthieu Lin, Yong-Jin Liu, and Gao Huang. ExpeL: LLM
+agents are experiential learners. Proceedings of the AAAI Conference on Artificial Intelligence, 38
+(17):19632–19642, 2024. doi: 10.1609/aaai.v38i17.29936.
+A
+EXPERIMENTAL DETAILS
+A.1
+IMPLEMENTATION DETAILS
+In the main benchmark evaluations, ScienceWorld uses 211 test instances from 30 native task types,
+grouped into ten reporting categories. ALFWorld uses 134 unseen instances across six task types.
+Table 8 lists their sizes. Evaluation measures transfer to new instances within these task types. Each
+learning space maintains its own state space and transition DAGs and may cover a native task type or
+a group of types. For example, ScienceWorld Qwen3.5-9B shares one learning space across all four
+Matter subtypes.
+For ScienceWorld, let ri = max(0, finalScorei/100) be the normalized score at episode termination,
+including partial credit. For ALFWorld, ri is a binary success indicator. With nc tasks in category c,
+its reported score is sc = 100n−1
+c
+P
+i∈c ri, and the overall score is
+Avg. =
+P
+c ncsc
+P
+c nc
+= 100
+N
+N
+X
+i=1
+ri.
+(7)
+Missing final scores contribute zero, and episodes with errors remain in the denominator. For three
+run-level scores x1, x2, x3, we report the mean ¯x =
+1
+3
+P3
+j=1 xj and sample standard deviation
+s =
+q
+1
+2
+P3
+j=1(xj −¯x)2. Avg. is computed within each run using Equation 7, then summarized
+across runs. Scores are displayed to one decimal place; differences are computed before rounding.
+14
+
+
+Preprint
+Benchmark
+Category
+Test tasks
+ScienceWorld
+Changes of State (Matter)
+30
+Measurement Instrument (Meas.)
+23
+Electrical Circuits (Elec.)
+25
+Classification (Class.)
+29
+Growing Plants (Plants)
+14
+Chemistry (Chem.)
+22
+Life Spans (Life-1)
+21
+Life Stages (Life-2)
+9
+Forces (Force)
+23
+Mendelian Genetics (Mende.)
+15
+ALFWorld
+Pick & Place (Pick)
+24
+Clean & Place (Clean)
+31
+Heat & Place (Heat)
+23
+Cool & Place (Cool)
+21
+Examine in Light (Look)
+18
+Pick Two & Place (Pick-Two)
+17
+Table 8: Category sizes for the fixed evaluation panels. Categories use the original benchmark names
+and follow the main-table order, with the corresponding main-table abbreviations in parentheses.
+ScienceWorld contains 211 tasks and ALFWorld contains 134 tasks. These counts determine the
+weights in Avg.
+For these main experiments, the actor models are Qwen3-8B, Qwen3.5-9B, and Qwen3.5-27B on
+ScienceWorld, and Qwen3-4B and Qwen3-8B on ALFWorld. Across all MetaDecomp experiments,
+initial refinement and the online controller use the same model as the actor. The controller performs
+state projection, target selection, and plan revision. GLM-5.3-Flash is used only for outer-loop mem-
+ory learning. Transfer and continual learning use Qwen3-4B for acting, refinement, and online control
+(Appendices B.4 and B.5). We follow the original algorithms for all baselines, including AutoRefine’s
+and SkillOpt’s learning and validation procedures and their test-time use of learned artifacts. On
+ALFWorld and ScienceWorld, cached MPO decompositions are generated with the officially released
+planner checkpoints. AdaPlanner uses the official ALFWorld notebook implementation, adapted to
+the ScienceWorld interface. AutoRefine and SkillOpt use GLM-5.3-Flash for experience distillation
+during training and freeze the resulting libraries before testing.
+The main evaluations use three execution seeds: 1234, 1235, and 1236.
+For the main experiments, MetaDecomp processes batches randomly sampled from the training
+pool, admitting only complete successes (final normalized reward one) to outer learning. Regular
+updates use two successful episodes. Only ScienceWorld with Qwen3-8B or Qwen3.5-9B uses a
+one-success warmup to address low initial success. Appendix B.1 summarizes the training pools
+and learning resources. The state space and transition DAGs remain fixed within each episode
+and throughout testing, while the task-specific decomposition can be revised using observations.
+Appendix C specifies the update and adaptation procedures.
+In comparisons against an empty-memory control (Tables 6, 12, and 13(a)), the empty-memory
+configuration and full MetaDecomp share MPO’s cached decomposition Dbase and the same Qwen
+model for acting and control. The empty-memory configuration uses an empty procedural memory,
+preserves the decomposition in dependency order without an initial refinement call, and enables
+revision from execution feedback, whereas full MetaDecomp uses learned knowledge in both initial
+refinement and online revision, as specified in Appendix C.3.
+Each online review recalls at most 3 target states and 3 shortest simple state paths per target. The
+default per-call output-token limits are 65,536 for the outer learner, 2,048 for the actor, 8,192 for
+initial plan refinement and the online controller. Actor and controller temperatures are zero. Episodes
+allow at most 50 interaction steps on ALFWorld or 100 on ScienceWorld, and 12 plan reviews. The
+execution budget is 1,000,000 input-plus-output tokens per episode for actor and online-review calls.
+Initial plan refinement and outer-loop learning are outside this stopping budget. Reported costs
+include initial refinement in both training and inference, and outer-loop learning during training.
+15
+
+
+Preprint
+The plan reviewer receives the full visible episode on ALFWorld and recent events together with
+retrieved earlier context on ScienceWorld. State projection and target selection use the full execution
+graph.
+A.1.1
+PROMPT EXCERPTS
+The following excerpts illustrate state-space learning, transition-DAG aggregation, and online revision,
+with omissions marked by [...]. D0 denotes the cached decomposition Dbase, D1 the current
+decomposition, and a stored method is represented by a transition DAG.
+State-space learning.
+Stage 1 - Propose necessary additions to the reusable state schema.
+Use the supplied complete task executions jointly. Task descriptions
+define requirements; public observations define facts. Do not use
+hidden state, D0/D1, intended effects, or future outcomes as
+intermediate-state evidence.
+[...]
+Add a field or value only if all are true:
+1. The distinction is supported at identifiable execution boundaries.
+2. It changes remaining task-relevant work, applicability of an
+evidenced reusable method, or task satisfaction.
+3. The current schema cannot already represent or derive it.
+4. It is reusable across concrete instances and is not merely an action
+parameter or method-internal condition.
+Transition-DAG aggregation.
+Stage 4 - Aggregate evidence into methods for one fixed directed state
+pair.
+[...]
+Use each group's own supporting/context evidence to establish its
+executed actions, effects, and dependencies. Cross-group evidence or
+existing method support may be used only to support reusable decision
+reasoning, not to supply missing executed actions or effects.
+[...]
+Require:
+- the complete action DAG to support the fixed source-to-target
+transition;
+- every retained action to remain atomic;
+- prerequisites of the first action to hold at the source boundary;
+- later prerequisites to be established by earlier retained actions
+when needed.
+[...]
+Dependencies reference only actions in that method and encode necessary
+acyclic precedence.
+Online plan revision.
+Decide whether the current D1 needs repair after the reported stall.
+Use task_description, actual execution evidence, and current D1.
+Experience from the procedural memory is optional supporting knowledge,
+not a goal by itself.
+16
+
+
+Preprint
+[...]
+Only execution evidence establishes that a prerequisite currently
+holds. If it does not hold, retain suitable earlier D1 steps that
+establish it, or add the missing work.
+A.2
+QUALITATIVE EXAMPLE OF LEARNED PROCEDURAL MEMORY
+We illustrate ALFWorld’s Look task type (examining a target object under a desklamp) using a
+memory snapshot distinct from the evaluated checkpoint in Table 10. It contains 12 retained state
+nodes and 18 transition DAGs. Its two roles bind the target object and desklamp to task entities.
+Six binary fields describe observed progress, recording whether the target object has been located,
+whether it is carried, whether the lamp has been located, whether it is on, whether the agent is at the
+lamp, and whether the task is satisfied. Location knowledge is distinct from physical presence, and
+task satisfaction is recorded separately from possession and illumination.
+s1
+Illumination: 0
+At lamp: 0;
+pending
+s2
+Illumination: 0
+At lamp: 1;
+pending
+sg
+Illumination: 1
+At lamp: 1;
+satisfied
+s3
+Illumination: 1
+At lamp: 0;
+pending
+Go to lamp
+Use lamp
+Go to lamp →Use lamp
+Go to lamp
+Figure 6: A subgraph of the learned procedural memory for ALFWorld Look tasks. In all four states,
+the target object and lamp have been located and the object is carried. Nodes show the remaining
+three fields. For illumination and presence at the lamp, 1 means currently established by observation
+and 0 means not established. Each edge is a stored transition DAG, with shortened operation names.
+The internal arrow in the upper edge’s label denotes the dependency between its two operations. State
+assignments, transition endpoints, and DAG dependencies are preserved from the snapshot.
+Figure 6 illustrates how these distinctions organize the remaining work. In state s1, neither illumi-
+nation nor presence at the lamp is established by the current evidence. The memory stores both a
+two-operation DAG that first goes to the lamp’s location and then uses it, and separate transitions
+through s2 for these operations. In s3, illumination is established but the task remains pending. The
+stored transition reaches sg by going to the lamp while carrying the object, without an additional use
+operation. For the two-operation procedure, the actor is instructed to navigate to the receptacle or
+surface where the lamp was observed, then use the lamp after reaching that location.
+The same snapshot also retains alternative procedures between one state pair. From a state where the
+lamp is located but the target object has not been found, two transition DAGs lead to a state where the
+object is located but not yet carried. One contains a single operation that repeatedly visits uninspected
+receptacles until the target is observed. The other orders three operations: visit a receptacle, open it if
+closed, and visit another receptacle if the object remains unfound. Their shared endpoints preserve a
+common progress change while their instructions retain different search behavior.
+B
+ADDITIONAL ANALYSES OF LEARNING, REUSE, AND TRANSFER
+B.1
+TRAINING DATA AND RESOURCES
+For the main experiments, memory learning uses only training trajectories. ALFWorld samples from
+a candidate pool of 1,200 training instances across six task types (200 per type) and evaluates on
+17
+
+
+Preprint
+134 unseen test tasks; ScienceWorld uses its official train/validation/test splits of 3,592/1,796/1,819
+instances and evaluates on 211 test tasks. The evaluation panels are specified in Appendix A.1.
+Candidate training tasks are sampled randomly in batches without a handcrafted task-type or difficulty
+curriculum, and the checkpoint with the highest validation performance in each learning space is
+frozen for testing.
+Setting
+Spaces
+Tasks
+Episodes
+Successes
+Updates
+ALF/Qwen3-4B
+6
+111
+111
+92
+46
+ALF/Qwen3-8B
+6
+110
+110
+94
+47
+SW/Qwen3-8B
+17
+313
+330
+113
+57
+SW/Qwen3.5-9B
+17
+219
+228
+119
+60
+SW/Qwen3.5-27B
+16
+242
+242
+184
+92
+Table 9: Training resources for the selected main-experiment checkpoints. Tasks count distinct
+attempted training tasks, including unsuccessful ones; episodes include retries; successes are complete-
+success episodes used for learning. Updates count memory updates, including initialization. Counts
+sum learning spaces within each configuration.
+ALFWorld uses one learning space per task type. For ScienceWorld with Qwen3-8B or Qwen3.5-9B,
+Matter, Plants, Chemistry, Life Spans, Life Stages, and Forces each share a space across their subtypes.
+Electrical Circuits groups component-powering tasks separately from conductivity tasks; other native
+subtypes have separate spaces. Qwen3.5-27B additionally pools subtypes within Measurement
+and Classification into separate spaces, while separating Chemistry and Forces by native subtype.
+Supplementary transfer and continual learning use the memories specified in Appendices B.4 and B.5.
+B.2
+MEMORY STRUCTURE AND REUSE
+Table 10 summarizes the learned memory across all five main settings and across individual ALFWorld
+task types with Qwen3-4B, together with its reuse during test-time planning. Each transition DAG
+connects a source and target state; alternative procedures sharing the same endpoints capture distinct
+operation sequences or prerequisite dependencies rather than redundant duplicates. All per-task-type
+ALFWorld memories remain compact, and in Look every stored transition DAG (9/9) and action
+node (12/12) is reused at test time.
+(a) Pooled across learning spaces by setting
+Setting
+States
+DAGs
+Actions
+DAGs used
+Actions used
+ALF/Qwen3-4B
+75
+106
+171
+68/106
+95/171
+ALF/Qwen3-8B
+64
+89
+144
+70/89
+112/144
+SW/Qwen3-8B
+130
+164
+359
+139/164
+257/359
+SW/Qwen3.5-9B
+150
+161
+324
+111/161
+204/324
+SW/Qwen3.5-27B
+163
+212
+444
+140/212
+295/444
+(b) By ALFWorld task type with Qwen3-4B
+Task type
+States
+DAGs
+Actions
+DAGs used
+Actions used
+Look
+7
+9
+12
+9/9
+12/12
+Pick
+15
+18
+24
+15/18
+21/24
+Clean
+16
+24
+37
+15/24
+21/37
+Cool
+6
+8
+15
+5/8
+9/15
+Heat
+20
+29
+53
+9/29
+11/53
+Pick-Two
+11
+18
+30
+15/18
+21/30
+Table 10: Memory size and test-time planning reuse across the five main settings (a) and by ALFWorld
+task type with Qwen3-4B (b). Panel (a) sums independent learning spaces within each configuration;
+action nodes are counted within each transition DAG. Used items are referenced in an accepted initial
+plan or an applied revision in at least one test episode, from one evaluation per snapshot including
+failed episodes.
+Procedure abstraction.
+The LLM extractor retains an executed operation only if it is judged to
+advance the source-to-target transition, given the progress already established at the source. During
+18
+
+
+Preprint
+aggregation, an intent is aligned with an existing or new operation, merged with an equivalent opera-
+tion, or discarded with a reason. Parameterized procedures can be consolidated across differences in
+concrete objects and the ordering of independent operations.
+Test-time planning reuse serves as a proxy for retained-action utility (Table 10). Across the 1,442
+stored action nodes in all five configurations, 661/1,442 action nodes (45.84%) are supported by at
+least two distinct successful training episodes, 963/1,442 (66.78%) are reused in at least one test
+episode, and 746/1,442 (51.73%) are reused in at least two test episodes.
+B.2.1
+ILLUSTRATIVE CASE: SCHEMA EXPANSION AND PROCEDURE REASSIGNMENT
+Consider a task requiring an object to be cleaned and then placed in a receptacle. Suppose an early
+schema records possession but not cleanliness. Two retained historical continuations can then share
+the source state “object held”: one begins before cleanliness is established and contains cleaning
+followed by placement; the other begins after cleanliness is established and contains placement alone.
+These procedures can coexist as alternatives under the same coarse endpoint pair.
+When cleanliness is added, MetaDecomp revisits the observations available through each retained
+boundary. The sources become “held, cleanliness unestablished” and “held, cleanliness established”;
+both successful targets become “placed, cleanliness established.” The historical execution spans used
+to construct each procedure are regrouped by these new source–target pairs. If all of a procedure’s
+spans map to one pair, the procedure can be reassigned there directly; otherwise, it is reassessed
+separately for each resulting group. The revised memory can now distinguish when cleaning is still
+required from when placement alone remains.
+B.3
+INITIALIZATION AND COMPONENT INTERVENTIONS
+The initialization study uses ALFWorld/Qwen3-4B and ScienceWorld/Qwen3.5-9B (Table 5). Test
+swap changes the evaluation initializer while retaining MPO-trained memory; retrain uses the
+same alternative initializer during learning and testing. Task-only, ReWOO, and ADaPT use the
+corresponding actor model to generate their initial plans. Task-only initialization constructs a plan
+from public task information without an external cached decomposition; procedural memory remains
+available.
+For the component study (Table 4), fixed-schema and no-reprojection variants use the full system’s
+training configuration and retain initial refinement and online revision. The former fixes the state-
+space definition after its initial establishment, while still allowing new state vectors and procedures
+within that space; the latter omits historical reassessment as the schema evolves. The remaining
+interventions modify inference: removing state–procedure links retains dependencies within each
+transition DAG; state-only and procedure-only variants restrict the available knowledge; removing
+initial refinement retains online memory use.
+B.4
+TRANSFER ACROSS TASK TYPES AND BENCHMARKS
+The within-ALFWorld cross-type study uses Qwen3-4B for acting, initial refinement, and online
+control, with cached MPO initial plans. GLM-5.3-Flash is used only for source-memory learning. A
+memory learned from one type is frozen and evaluated on another without target-type learning. Table 6
+reports means over three evaluations. We observe both positive and negative transfer relative to Empty
+memory, pointing to the possibility that transfer depends on how completely source procedures cover
+the target task’s required operations and preconditions: Clean, Cool, Heat, and Pick-Two memories
+already encompass the search–pickup–placement workflow required for Pick and improve Pick above
+Empty, with Pick-Two also improving Clean and Heat, whereas Pick memory covers searching,
+picking up, and placing an object directly without intermediate appliance conditioning, steering
+Cool or Clean tasks to skip cooling or cleaning and place the object prematurely. This observation
+motivates the larger, more diverse eight-benchmark evaluation below.
+B.4.1
+CROSS-BENCHMARK EVALUATION
+The fusion benchmark contains 480 distinct tasks, with 60 each from TextWorld Commonsense
+(TWC) (Murugesan et al., 2021), Coin (Yuan et al., 2018), TextCraft (Prasad et al., 2024),
+BabyAI (Chevalier-Boisvert et al., 2019), WebShop (Yao et al., 2022), and the TextWorldExpress
+19
+
+
+Preprint
+environments Map Reader, Arithmetic, and Sorting (Jansen & Cˆot´e, 2023). We evaluate full MetaDe-
+comp, including inner-loop adaptation, with Qwen3-4B for initial-plan generation, refinement, online
+control, and acting (execution seed 42). GLM-5.3-Flash is used only to learn the source memory.
+The two conditions share the same inference model and differ only in source-memory visibility: one
+exposes a frozen memory learned jointly across all six ALFWorld task types; the other withholds it.
+Transfer is zero-shot, with no target-domain learning.
+We report binary task success throughout. Within each coverage group, we pool task and success
+counts and compute differences before rounding. Table 7 reports the resulting success rates and
+visible-minus-hidden differences.
+Relative to hidden memory, success improves at high coverage, declines at partial coverage, and
+changes little at low coverage, where unmatched states are not recalled. The partial-coverage
+decline defines the low-performance area: when stored procedures match early operations but leave
+remaining steps or preconditions unsupported, following them steers planning toward incomplete
+continuations (Dong et al., 2026). Appendix B.4.2 specifies the rating protocol and score groups.
+Continual learning likewise combines aggregate gains with task-specific regressions as one memory
+accumulates experience across types (Appendix B.5).
+Task-general applicability.
+MetaDecomp requires no task-specific changes to its learning or
+adaptation mechanisms. Task instructions, the observation/action interface, and termination and
+success conditions are specified for each task. State descriptions and procedures are learned from
+experience, without a hand-written state ontology or procedure library. The transfer evaluations above
+reuse frozen source memories without target-domain training.
+B.4.2
+OPERATION AND PRECONDITION COVERAGE RUBRIC
+Rating protocol.
+GPT-6.1-sol, with high reasoning effort, assigns each task an integer operation
+and precondition coverage score from 1 to 10. It receives the complete source memory, anonymized
+initial public task content, public environment rules, and the rubric below, without access to execution
+outcomes. Ratings are finalized before being linked to evaluation outcomes and are used only for
+analysis, not during agent execution.
+Assessment question
+To what extent are specific procedures in the source memory applicable
+to the target's required operations under the target environment's
+action semantics and preconditions?
+Score anchors
+Score 1. Key operations and preconditions are largely uncovered.
+Score 5. Some key processes are covered, but important differences in
+operations or preconditions remain.
+Score 10. Nearly all required key operations and applicable
+preconditions correspond to source methods.
+Scoring rules
+1. Explain which source procedures apply and which required operations
+or preconditions lack support, citing evidence for each score
+deduction.
+2. Assess the applicability of parameterized roles and methods, rather
+than superficial overlap in example names or scene vocabulary.
+3. Use only initial public content and public rules. Do not assume
+hidden facts or turn object attributes into additional goals.
+4. Do not deduct points for source methods or state predicates
+irrelevant to the current task.
+5. Public cues and rules provide the application context; their
+presence alone does not establish that the source memory covers an
+operation or decision. Distinguish source knowledge from additional
+reasoning or procedures still required by the target.
+6. Do not predict success rates or transfer gains, or adjust scores
+toward an expected conclusion.
+20
+
+
+Preprint
+Coverage groups.
+We group tasks into high coverage (7–10), partial coverage (4–6), and low
+coverage (1–3).
+B.5
+CONTINUAL LEARNING AND RETENTION
+The shared schema and procedural memory evolve across Look, Pick, Clean, Cool, Heat, and Pick-
+Two in this order. Each stage uses 20 tasks from ALFWorld’s official training split, with updates
+every four tasks. Qwen3-4B performs acting, initial refinement, and online control; GLM-5.3-Flash
+is used only for outer-loop memory updates. Each checkpoint is evaluated three times on the official
+unseen split. Empty is the same agent before memory learning. Test trajectories do not update the
+memory.
+For each method, let ai,j be success on type i after stage j, bi its Empty reference, and K = 6. We
+report final average success (Final SR), average incremental accuracy (AIA) (Rebuffi et al., 2017),
+and forward and backward transfer (FWT and BWT) (Lopez-Paz & Ranzato, 2017). Metrics average
+task types equally:
+Final SR = 1
+K
+K
+X
+i=1
+ai,K,
+AIA = 1
+K
+K
+X
+j=1
+1
+j
+j
+X
+i=1
+ai,j,
+(8)
+FWT =
+1
+K −1
+K
+X
+i=2
+(ai,i−1 −bi),
+BWT =
+1
+K −1
+K−1
+X
+i=1
+(ai,K −ai,i).
+(9)
+FWT measures performance on a type before its learning stage relative to Empty; BWT measures
+the final change on earlier types relative to immediately after their respective learning stages. To
+incorporate new experience while preserving useful procedures as new task types arrive, MetaDecomp
+expands the state schema and adds new transition DAGs while historical reprojection re-indexes earlier
+procedures under the updated schema using their saved execution traces, and procedures connecting
+the same states with different operations or preconditions are retained as separate alternative DAGs
+rather than overwriting one another; to prevent errors from accumulating in memory, only complete-
+success episodes update memory, extracted operations must be grounded in execution evidence,
+and updated transition DAGs are validated for valid node references and acyclicity. MetaDecomp
+achieves the highest final success, AIA, and FWT, together with positive mean BWT; SkillOpt has
+the highest BWT (Table 11).
+Method
+Final SR ↑
+AIA ↑
+FWT ↑
+BWT ↑
+MetaDecomp
+82.39
+86.79
++0.50
++0.31
+AutoRefine
+70.59
+75.42
+-0.97
+-0.14
+SkillOpt
+80.21
+85.40
+-12.38
++5.19
+Table 11: ALFWorld continual-learning summary. Final SR and AIA are percentages; FWT and
+BWT are percentage points. All three methods use 20 training tasks per type and update every four
+tasks. FWT uses each method’s own Empty reference. MetaDecomp’s Empty reference averages
+79.27%. Definitions and the complete MetaDecomp matrix are in Appendix B.5.
+Target
+After Look Pick Clean Cool
+Heat Pick-Two Empty
+Look
+96.30
+94.44 79.63 96.30 92.59
+75.93
+90.74
+Pick
+95.83
+98.61 95.83 88.89 91.67
+87.50
+86.11
+Clean
+77.42
+75.27 69.89 72.04 63.44
+78.49
+70.97
+Cool
+71.43
+53.97 71.43 69.84 82.54
+84.13
+79.37
+Heat
+66.67
+78.26 82.61 84.06 79.71
+89.86
+73.91
+Pick-Two
+76.47
+70.59 76.47 68.63 60.78
+78.43
+74.51
+Table 12: MetaDecomp continual learning on ALFWorld’s official unseen split (mean success rates
+over three evaluations, %). Rows are evaluated types; columns are successive stages of one shared
+memory. Empty is the reference before memory learning. Qwen3-4B performs acting, refinement,
+and online control; GLM-5.3-Flash is used only for memory learning.
+Inspecting the checkpoint matrix per task type in Table 12 shows that the stage-by-stage results align
+with the operation and precondition coverage pattern and low-performance area in Table 7: high
+21
+
+
+Preprint
+coverage improves five of the six task types over Empty at the final stage, whereas partial coverage
+causes temporary performance drops when accumulated procedures match early search-and-pickup
+steps but either miss required conditioning steps, such as Cool After Pick (53.97%), or attach extra
+steps from later tasks, such as Look After Pick-Two (75.93%).
+B.6
+SCIENCEWORLD VARIATION AND TASK HORIZON
+Task difficulty, state abstraction, and procedure reuse.
+Both base-model capabilities and task-
+dependent sensitivity to state abstraction and procedure reuse contribute to performance variance
+across ScienceWorld categories and between ScienceWorld and ALFWorld. First, even without
+learned memory, both ReAct and Empty vary widely across categories with Qwen3.5-9B in Ta-
+ble 13(a), scoring strongly on Classification but dropping on Growing Plants and Life Stages, and
+ReAct scores lower on ScienceWorld than on ALFWorld at the same Qwen3-8B actor (Tables 1
+and 2); scaling the base LLM from Qwen3-8B to Qwen3.5-9B and Qwen3.5-27B substantially raises
+scores for both ReAct and Full MetaDecomp, lifting categories such as Chemistry and Forces to
+full completion (Table 2). Second, isolating state abstraction in Table 13(c) shows that adaptive
+schemas and historical reprojection yield large gains on multi-stage categories and task types requir-
+ing finer progress distinctions, such as Life Stages, Mendelian Genetics, Classification, Pick, and
+Heat, whereas tasks needing fewer state distinctions, such as Growing Plants or Cool, which required
+no schema updates during training, change less. Third, isolating state-indexed procedure reuse in
+Table 13(c) shows strong sensitivity on multi-stage scientific and appliance tasks such as Life Stages,
+Mendelian Genetics, Cool, and Heat.
+(a) Category scores and full-panel mean
+Category
+ReAct
+Empty
+Full
+Full −Empty
+Classification
+90.3
+88.5
+96.8
++8.3
+Growing Plants
+40.6
+29.8
+42.0
++12.2
+Life Stages
+20.0
+22.6
+44.1
++21.5
+Mendelian Genetics
+57.0
+18.8
+48.9
++30.1
+All 211 tasks
+56.5
+54.6
+69.5
++14.9
+(b) Plant subtypes sharing one memory
+Subtype
+Training successes / episodes
+Full test score
+Grow a plant
+6/8
+68.6
+Grow fruit
+0/7
+15.5
+(c) Per-category (SW, Qwen3.5-9B) and per-task-type (ALF, Qwen3-4B) component ablations
+Configuration
+Class. Plants Life-2 Mende. SW All
+Pick
+Cool
+Heat
+ALF All
+Full MetaDecomp
+97.38
+49.93
+46.11
+60.00
+72.20
+100.00 80.95 91.30
+88.81
+Fixed initial schema
+81.90
+46.21
+27.56
+61.67
+65.02
+83.33
+80.95 82.61
+79.10
+No hist. reprojection 93.10
+45.21
+15.00
+20.00
+62.92
+87.50
+85.71 82.61
+82.84
+No state–proc. links
+95.97
+39.21
+26.44
+42.80
+66.29
+100.00 61.90 82.61
+81.34
+State only
+92.24
+46.86
+21.44
+28.33
+53.40
+91.67
+61.90 73.91
+80.60
+Procedure only
+86.48
+43.21
+46.44
+20.00
+62.18
+87.50
+80.95 78.26
+80.60
+Table 13: ScienceWorld task variation and component sensitivity. Panel (a) reports three-run means
+on the 0–100 scale with Qwen3.5-9B; Empty and Full share cached MPO plans and the same
+actor/control model, and differences are computed before rounding. Panel (b) reports successful and
+total training episodes for the shared plant memory alongside subtype test scores. Panel (c) reports
+single-run component ablation scores across representative ScienceWorld categories (Qwen3.5-9B)
+and ALFWorld task types (Qwen3-4B, success %).
+Coverage and remaining scientific requirements.
+The plant subtypes share one memory, but
+complete-success training episodes cover only growing a plant (Table 13(b)). Fruit production also
+requires multiple plants, cross-pollination, and fruit development. Plant-growth procedures supply
+intermediate work, but the memory has no successful fruit-production episode covering the remaining
+steps. This illustrates the conditions underlying the low-performance area in Section 4.4: familiar
+22
+
+
+Preprint
+procedures cover shared steps while leaving later requirements unsupported. Such partial guidance
+may contribute to the low fruit score. Compared with ALFWorld’s recurring object-manipulation
+routines, ScienceWorld’s shared preparation followed by different scientific requirements may expose
+more tasks to partially applicable guidance.
+For the horizon analysis in Figure 4, we measure observed execution length by input-plus-output
+tokens in actor action-generation calls, excluding planning and replanning. Within each benchmark,
+we pool task types, sort tasks by this measure, and divide them into ten approximately equal-count
+bins, plotted at their token-interval midpoints. On ALFWorld with Qwen3-4B, success remains
+high across most bins before dropping to 7.69% in the longest bin (r = −0.843, p < 0.001). On
+ScienceWorld with Qwen3.5-9B (r = −0.132, p = 0.056), mean reward remains relatively stable
+across intermediate bins and decreases only modestly to 0.555 on a 0–1 scale in the longest bin
+because intermediate subgoals earn partial credit, whereas full task completion drops to 9.52%.
+B.7
+LEARNING AND INFERENCE TOKEN COSTS
+Table 3 reports full training totals. Table 15 decomposes MetaDecomp’s training into inner-loop
+planning, outer-loop memory learning, and actor rollouts. Only the outer loop uses GLM-5.3-Flash;
+inner-loop refinement and online control use the actor model, as do action-generation rollouts. At test
+time, memory is frozen and only inner-loop planning and rollouts are needed, so outer-loop learning
+is a one-time training cost that is smaller than SkillOpt across all five settings and is amortized
+across tasks after deployment. Initial-plan generation, including cached MPO plans, is counted in the
+inference total.
+Table 14 gives the inference costs underlying Figure 5, including successful and failed episodes
+from the same three evaluations as the main performance tables. We compute task-count-weighted
+averages within each run, then report the mean and sample standard deviation across runs. Total cost
+sums input and output consumption before aggregation.
+ScienceWorld
+ALFWorld
+Qwen3-8B
+Qwen3.5-9B
+Qwen3.5-27B
+Qwen3-8B
+Qwen3-4B
+Method
+Input
+Output
+Input
+Output
+Input
+Output
+Input
+Output
+Input
+Output
+ReAct
+138.7±6.0 1.8±0.1
+143.9±2.0
+6.0±0.2
+86.4±3.6
+3.3±0.2 47.8±0.6 1.6±0.0
+56.5±1.0
+0.7±0.0
+AdaPlanner
+35.0±0.8
+5.1±0.3
+35.4±0.7
+7.5±0.1
+25.3±0.4
+5.5±0.1 20.3±0.2 8.1±0.1
+23.6±0.4
+8.7±0.1
+MPO
+128.6±5.0 1.7±0.1 125.4±11.8 4.9±0.4
+73.3±1.2
+2.7±0.0 39.1±1.3 1.2±0.1
+47.8±2.3
+0.6±0.0
+AutoRefine
+140.6±4.4 1.8±0.1
+141.0±2.0
+5.7±0.1 89.4±17.4 3.4±0.7 49.4±1.2 1.6±0.0
+64.2±3.4
+0.6±0.0
+SkillOpt
+211.5±9.3 1.5±0.1
+216.1±6.8
+2.7±0.1
+84.7±1.4
+1.3±0.0 85.4±1.4 1.3±0.0 101.0±2.8 0.5±0.0
+Ours
+92.8±1.3
+2.1±0.0
+98.6±3.8
+4.7±0.7
+71.1±5.2
+3.2±0.2 41.2±0.4 1.4±0.0
+52.7±2.1
+1.1±0.0
+Table 14: Inference input and output tokens per task, in thousands, including initial-plan generation,
+refinement, and execution/control calls. Values report the mean with sample standard deviation in
+subscript across the three evaluations used in the main performance tables. Appendix B.7 gives the
+aggregation protocol.
+Setting
+Planner
+Actor
+Total
+Inner loop
+Outer loop
+Rollouts
+ALF/Qwen3-4B
+1.29
+10.47
+11.26
+23.02
+ALF/Qwen3-8B
+2.68
+7.45
+10.21
+20.34
+SW/Qwen3-8B
+15.74
+7.60
+42.56
+65.90
+SW/Qwen3.5-9B
+5.60
+4.64
+26.84
+37.08
+SW/Qwen3.5-27B
+2.85
+10.50
+22.07
+35.42
+Table 15: MetaDecomp training token breakdown (millions). Inner-loop planning and actor rollouts
+use the listed Qwen model; only outer-loop memory learning uses GLM-5.3-Flash. The three
+components sum to the full training totals in Table 3.
+23
+
+
+Preprint
+C
+METHOD DETAILS
+C.1
+REPRESENTATION AND OVERALL ALGORITHM
+C.1.1
+STATE SPACE, TRANSITION DAGS, AND PROCEDURAL MEMORY
+Each learning space covers a supplied task type or a predefined group of related types within one
+benchmark. Its learned schema is
+Σ =
+ R, F, {Vf, ιf, σf}f∈F
+
+,
+(10)
+where R specifies task-relative roles and F is a finite set of progress fields. Each field f has finite
+values Vf, an initial value ιf ∈Vf, and an observable interpretation σf. The schema defines
+XΣ = Q
+f∈F Vf. Only retained assignments become state nodes in the memory, so the Cartesian
+product can include unsupported or unreachable combinations.
+A state s ∈XΣ assigns one declared value to every field. The initial assignment sinit = (ιf)f marks
+progress not yet established. An unestablished condition need not be physically false. Current-
+condition fields track observed changes, while retained-knowledge fields follow their declared
+persistence conditions.
+Role bindings β associate the referents in R with task entities and may remain unresolved. Complete
+field assignments determine state identity independently of these bindings.
+The procedural memory H = (S, T ) consists of retained state nodes S ⊆XΣ and transition DAGs.
+Each transition in T records a source state, a target state, and a transition DAG Me,
+e = (s−
+e , s+
+e , Me),
+Me = (Ae, Ee, xe),
+s−
+e̸ = s+
+e .
+Here Ae contains parameterized operations, Ee encodes acyclic prerequisite dependencies inferred
+from execution evidence, and xe(a) gives the operation’s instruction, including supported applica-
+bility, argument-selection, and stopping conditions. Alternative procedures may connect the same
+state pair. Thus H is a directed state multigraph whose state graph can contain cycles, although
+each transition DAG is acyclic. The dependencies guide planning rather than define an environment
+transition model.
+C.1.2
+EXECUTION EVIDENCE AND THE TWO-LOOP CYCLE
+The actor produces history ht = (o0, a1, o1, . . . , at, ot), retained as an execution DAG of actual
+actions, observations, and execution order, together with o0. This graph supplies evidence for state
+projection and learning. In the main configuration, the actor is guided by an ordered decomposition
+Dt = (dt,1, . . . , dt,nt), initialized from a cached baseline DAG Dbase. Planned instructions do not
+establish attained progress.
+A boundary occurrence ω identifies the entry observation or the observation after an executed action.
+A local realization ℓrecords boundaries ω−
+ℓ, ω+
+ℓ, their state assignments and role bindings, and
+evidence-supported operations proposed to connect their states. Occurrences remain distinct even
+when their assignments coincide. The evidence ledger Pb retains original executions, realizations,
+state assignments, and mappings from local operations to methods for subsequent reassessment.
+Algorithm 1 holds (Σb, Hb) fixed within each episode while adapting Dt. Successful training
+executions enter a buffer for their learning space. Outer updates use batches of B successes together
+with the ledger; an optional one-success warmup initializes learning in the settings specified in
+Appendix A.1. Before the first update, the schema is unavailable and the procedural memory is empty,
+so initialization uses the cached baseline while online revision uses observations. Evaluation freezes
+one snapshot (Σ∗, H∗) per learning space and excludes test executions from the training buffer.
+C.2
+OUTER-LOOP LEARNING OF THE STATE SPACE AND TRANSITION DAGS
+An outer update maps the current snapshot, ledger, and batch Bb of successful training executions to
+(Σb+1, Hb+1, Pb+1). Separate model calls propose schema additions, extract local realizations,
+reproject retained historical boundaries, and aggregate methods. The program matches states,
+reconciles method support, and materializes the procedural memory between these calls.
+24
+
+
+Preprint
+Algorithm 1 MetaDecomp outer-loop learning and inner-loop adaptation
+Require: Training tasks and cached plans for one learning space, modules ϕ, batch size B
+1: Initialize Σ as unavailable, with empty procedural memory H, ledger P, and buffer B
+2: for each training task τ do
+3:
+D ←Planϕ(τ, Dbase; Σ, H), preserving the cached plan if no methods exist
+4:
+Initialize h ←(o0) and hold (Σ, H) fixed throughout the episode
+5:
+while execution budget remains and the episode is active do
+6:
+Execute an actor action guided by D and visible history
+7:
+Append the action and its observation to h
+8:
+if execution feedback triggers review then
+9:
+Project h into Σ when a schema is available
+10:
+Recall methods on paths from an exact stored-state match, if one exists
+11:
+Revise or retain D using execution evidence and any grounded methods
+12:
+end if
+13:
+end while
+14:
+if the training task succeeds then
+15:
+B ←B ∪{(τ, h)}
+16:
+end if
+17:
+if |B| = B or (warmup enabled and Σ unavailable and |B| = 1) then
+18:
+Learn or extend schema Σ from B to define the state space
+19:
+If the schema changes, reproject historical boundaries using P
+20:
+Extract observed boundaries, state changes, and supported operations from B
+21:
+Group new and reassessed realizations by complete source–target assignments
+22:
+Migrate unambiguous old method associations and reassess split support
+23:
+Consolidate supported transition DAGs in H, retaining alternative methods
+24:
+Publish updated (Σ, H, P) and clear B
+25:
+end if
+26: end for
+27: For evaluation, freeze (Σ∗, H∗) and run only within-task planning and execution
+C.2.1
+LEARNING THE STATE SPACE AND EXTRACTING EVIDENCE
+The schema learner receives the current schema, task descriptions, and execution graphs in Bb.
+It proposes observable distinctions that change remaining work, procedure applicability, or task
+satisfaction, transfer across instances, and are not already expressible. Independent dimensions
+occupy separate fields, while values of one field answer the same question. Task constants, concrete
+identities, temporary search locations, and unsupported values are excluded.
+Schema updates may add roles, fields, or field values, preserving existing definitions, meanings, and
+initial values. Additive vocabulary changes can still revise historical assignments and need not satisfy
+the refinement assumption in Appendix C.4.
+Under the updated schema, extraction assigns the entry boundary and selects later boundaries at
+observed state changes used by subsequent operations or marking task completion. Each retained
+boundary receives a complete field assignment supported by observations available through that
+boundary. Task descriptions specify requirements and help bind roles, but do not establish attained
+progress. The extractor proposes transitions between adjacent retained boundaries on the execution
+path.
+Each realization ℓcontains operation intents and inferred dependencies. An intent describes one
+executed atomic operation or its repetition with supported argument-selection and stopping conditions.
+Distinct operations remain separate intents, parameterized by task roles or relations supported by the
+task, state, and observations. Failed actions may provide context; invalid attempts and unexecuted
+plan steps cannot supply reusable operation evidence.
+A nonentry boundary ω is the observation immediately after action jτ(ω). Let ⪯τ denote equality or
+reachability in the execution DAG. Each retained local operation a cites a nonempty set of supporting
+actions satisfying
+∅̸ = Cℓ(a) ⊆{j : jτ(ω−
+ℓ) ⪯τ j ⪯τ jτ(ω+
+ℓ)}.
+(11)
+For an entry source, the lower bound is omitted. Equation 11 bounds admissible evidence citations and
+includes the source action. Extraction and aggregation are instructed to retain operations needed from
+25
+
+
+Preprint
+the already attained source state, distinguishing them from actions that established it. The interval
+check does not itself enforce this semantic distinction. Context references identify observations but
+do not count as execution support. Realizations lacking a supported complete transition may be
+discarded.
+C.2.2
+REPROJECTING HISTORICAL BOUNDARIES
+When Σ changes, the learner reprojects retained historical boundaries from their original execution
+graphs. Let F∆contain new fields and fields with expanded value sets. Remapping has the form
+qb+1(ω)f =
+bqb+1(ω)f,
+f ∈F∆,
+qb(ω)f,
+f ∈Fb \ F∆,
+(12)
+where bqb+1 is the model’s reassessment. Only new role bindings are added. Existing bindings,
+unaffected field values, boundary locations, and action evidence remain fixed.
+Remapping is instructed to use only observations available through each boundary, accounting for
+intervening changes and declared persistence semantics.
+New and reassessed realizations are grouped by exact equality of their complete source and target
+assignments, excluding role bindings, as in Equation 4.
+C.2.3
+RECONCILING SUPPORT AND UPDATING TRANSITION DAGS
+Let ψ(ω) be a boundary’s reassigned state identity, or ⊥for an excluded occurrence. For the complete
+support set supp(e) of an old transition e, its projected endpoint pairs are
+Πb(e) = {(ψ(ω−
+ℓ), ψ(ω+
+ℓ)) : ℓ∈supp(e)}.
+(13)
+A method migrates directly only if Πb(e) = {(u, v)} with u, v̸ = ⊥and u̸ = v. Split support supplies
+the old procedure as a candidate for reassessment at valid supported pairs, rather than copying to all
+endpoint combinations. Empty support, excluded endpoints, or coincident endpoints prevent direct
+migration. Changed pairs without a migrated method also enter review.
+For each pair (u, v) under review, aggregation receives local realizations, supporting observations, and
+admissible existing methods. It groups procedures by operations, applicability, argument-selection
+and stopping semantics, and inferred dependencies, ignoring wording, concrete bindings, and ordering
+of independent operations. Evidence from another realization can inform reusable decision rules but
+cannot supply missing actions or effects for the current realization.
+Let Iuv be the local operation intents at this pair, indexed by their realizations, and let A+
+m be the
+resulting operations of a retained or proposed method m. Aggregation supplies the mapping
+µ : Iuv −→
+[
+m
+ {m} × A+
+m
+
+∪{⊥},
+(14)
+where ⊥denotes a discarded intent. Every intent is accounted for exactly once, all retained intents
+from one realization select the same method, and every new operation receives mapped execution
+evidence. Multiple intents may support one operation. Mappings and observations are retained in the
+ledger.
+Aggregation refines supported operations and dependencies while leaving unselected methods un-
+changed. Dependencies remain acyclic and are transitively reduced. Distinct alternatives remain
+separate transition DAGs.
+Newly extracted states are admitted only when used by a materialized method. Previously retained his-
+torical occurrences remain represented under their reassigned states. The update produces the revised
+schema, procedural memory, and evidence ledger. Representative prompts appear in Appendix A.1.1.
+C.3
+INNER-LOOP ADAPTATION WITH PROCEDURAL MEMORY
+The inner loop constructs and revises an ordered decomposition while holding Σ and H = (S, T )
+fixed. State projection uses actor observations as evidence of attained progress; planned instructions
+and retrieved states do not establish it.
+26
+
+
+Preprint
+C.3.1
+INITIAL DECOMPOSITION FROM A CACHED BASELINE
+In the main configuration, initial refinement aligns MPO’s cached decomposition Dbase with the
+learned state space and procedures. The baseline DAG is first ordered by dependency. The refinement
+model receives this sequence, the task, the schema, and all methods in the learning space, including
+their endpoints, instructions, and precedence edges. Initialization requires neither a stored-state match
+nor path selection.
+Refinement can replace an instruction with one or more ordered steps, insert steps before or after
+it, or remove it. The resulting nonempty decomposition preserves the baseline order of unchanged
+instructions and the proposed order of inserted steps.
+Grounding binds roles to the current task’s entities, destination, and requirements. The model
+may combine partial methods, repeat operations, or add unstored work. Source states specify
+prerequisites rather than attained facts, and earlier planned steps must establish required progress.
+Reused operations must respect their dependencies, and repetition requires an observable stopping
+condition.
+If the procedural memory contains no methods, initialization retains the ordered baseline.
+C.3.2
+ONLINE STATE PROJECTION AND METHOD RECALL
+When feedback triggers review, the state projector receives task requirements, the full execution
+graph, and the previous confirmed projection. Its prompt processes evidence in execution order,
+separates requirements from attained facts, and gives observations precedence over the previous
+projection. Ineffective actions alone do not revoke established progress.
+A projection is complete when every field has a supported declared value, including any declared
+value for unknown or unestablished progress. If any field cannot be assigned such a value, the
+projection is incomplete and is omitted from review. Role bindings may remain unresolved.
+A complete projection matches S by exact field equality, independently of role bindings. Without
+a match, the reviewer receives the projection but no recalled methods. Given a match bst, target
+selection chooses from reachable stored states using the task, decomposition, execution graph, and
+stall information. It may select no targets. Retrieved methods are subsequently grounded in the
+current task and observations.
+Let Gt denote the selected targets, with |Gt| ≤Gmax, and let PK(bst, g) contain up to K shortest
+simple state paths from bst to g. For the set M(u, v) of alternative methods stored on a state pair,
+recall returns
+Rt =
+[
+g∈Gt
+[
+p∈PK(bst,g)
+[
+(u,v)∈edges(p)
+{(u, v, M) : M ∈M(u, v)}.
+(15)
+Paths are ranked by transition count, not operation count or execution cost. Each is retained in
+full with every alternative transition DAG on its state pairs, without a maximum path-length cutoff.
+Appendix A.1 specifies Gmax and K. Review can proceed without recalled methods.
+C.3.3
+GROUNDED REVISION AND CONTINUED EXECUTION
+The reviewer receives Dt, Σ, Rt, and the context ct, which includes execution evidence, stall
+information, any complete current projection, and the cached baseline when available. It infers
+completed and remaining work from observations and may retain an adequate plan.
+Recalled target states are outcomes to attain, while source states specify prerequisites. Partial
+reuse requires omitted prerequisites to hold in the observed execution or be established by earlier
+instructions. Otherwise the reviewer adds or preserves the necessary work. Revision may also proceed
+without reusing a method.
+Online revision uses only existing instructions as anchors. Each edit inserts one step before or after
+an anchor, or replaces that anchor with one step. For the lists ui and vi inserted before and after dt,i,
+and its replacement or unchanged instruction edt,i, materialization is
+D+
+t =
+nt
+∥
+i=1
+ ui∥[edt,i]∥vi
+
+,
+(16)
+27
+
+
+Preprint
+where ∥denotes concatenation. Each anchor permits at most one replacement, insertions at the same
+position preserve proposal order, and unmentioned instructions remain. Online edits do not delete,
+explicitly reorder, or replace an anchor by multiple steps.
+The actor resumes with the current decomposition, as in Equation 6. Later observations may trigger
+further reviews while Σ and H remain fixed.
+C.4
+STATE-ABSTRACTION ANALYSIS AND PROOFS
+The schema Σ defines a state space whose retained nodes and transition DAGs form the procedural
+memory H = (S, T ). We study two simplified questions to motivate this design. The first concerns
+procedure selection with fixed methods, continuation losses, and a history distribution. The second
+concerns connections between fixed historical occurrences when their endpoint assignments are
+refined. These comparisons characterize the value of retained information and the structural effects
+of refinement under the stated assumptions.
+C.4.1
+DECISION SETTING AND VALUE OF REFINEMENT
+Fix one learning space and a nonempty finite dictionary M of reusable methods. We compare
+selectors choosing among the same methods under the same continuation procedure. Let (H, C) have
+a fixed joint distribution, where H is the observed action–observation history and C contains the task
+information and role bindings available to every selector. The random history H is distinct from the
+procedural memory H. All random variables are defined on a common probability space, and the
+history and context spaces are assumed to be standard Borel spaces so that the conditional quantities
+below admit measurable versions. All equalities between conditional quantities are understood almost
+surely.
+For each m ∈M, let ℓ(m, h, c) ∈[0, 1] be a measurable conditional expected continuation loss
+after grounding and choosing m at (h, c). The continuation procedure is fixed across the comparison.
+Subsequent environment and execution randomness is integrated into this loss, which can reflect
+failure, normalized execution cost, or their fixed combination. Any learned objects needed to specify
+the dictionary or continuation procedure are held fixed. The analysis therefore compares what can be
+achieved with different information about the same procedural decision.
+A measurable projection q maps the history and common context to a complete schema state
+S = q(H, C) ∈XΣ. A state-limited selector observes (S, C), whereas a history selector observes
+(H, C). Both receive the same C, so the comparison concerns the history information retained by q
+rather than a difference in task requirements or bindings. Define
+R(q) = E
+
+min
+m∈M E[ℓ(m, H, C) | S, C]
+
+,
+RH = E
+
+min
+m∈M ℓ(m, H, C)
+
+.
+(17)
+Boundedness of the losses makes both risks finite. We next verify that they are the optimal risks for
+their respective information sets, including when selection may be randomized.
+Write
+rm(S, C) = E[ℓ(m, H, C) | S, C],
+m∗
+q(S, C) ∈arg min
+m∈M
+rm(S, C).
+Fix an ordering of the finite dictionary and choose the first minimizer whenever there is a tie.
+This gives a measurable deterministic selector because it requires only finitely many comparisons
+of measurable functions. A randomized state-limited selector is a probability vector a(· | S, C)
+measurable with respect to (S, C). Its internal randomization is conditionally independent of H given
+(S, C), so it cannot convey additional history information. Its risk is
+R(a; q) = E
+" X
+m∈M
+a(m | S, C)ℓ(m, H, C)
+#
+= E
+" X
+m∈M
+a(m | S, C)rm(S, C)
+#
+≥E
+
+min
+m∈M rm(S, C)
+
+= R(q).
+28
+
+
+Preprint
+The second equality conditions on (S, C) and uses the measurability of the selection probabilities.
+The inequality holds pointwise because the conditional risk is a convex combination of the rm.
+Choosing m∗
+q attains equality, establishing infa R(a; q) = R(q). Thus randomization cannot lower
+this optimal risk. The same finite-minimum argument applied to ℓ(m, H, C) gives a measurable
+history selector attaining RH. The history selector has access only to observations already obtained,
+so partial observability or unavoidable continuation loss can still leave RH > 0.
+Let q′ be another measurable projection and write S′ = q′(H, C). We say that q′ refines q when
+there is a measurable map π such that q = π ◦q′. In particular, the old state can be recovered
+from the new state without observing anything beyond it. Adding fields while preserving every old
+coordinate satisfies this condition by taking π to discard the new coordinates. This is a condition on
+the assignments induced by the projections, not merely on the names or number of schema entries.
+Proposition 1 (Decision value of a state distinction). Suppose q = π ◦q′ and keep the dictionary
+M, continuation losses, and joint distribution of (H, C) fixed. Let m∗
+q be an optimal selector using
+(S, C) and let r′
+m(S′, C) = E[ℓ(m, H, C) | S′, C]. Then
+RH ≤R(q′) ≤R(q),
+R(q) −R(q′) = E
+
+r′
+m∗q(S,C)(S′, C) −min
+m∈M r′
+m(S′, C)
+
+.
+(18)
+The refinement has strictly positive value if and only if the coarse optimal selector is suboptimal
+under the refined information with positive probability.
+Proof. Since S = π(S′), the information in (S, C) is contained in that in (S′, C). For each fixed m,
+the tower property gives
+rm(S, C) = E[r′
+m(S′, C) | S, C].
+The coarse selector m∗
+q(S, C) is also measurable with respect to (S′, C). Expanding its loss over the
+finite dictionary and conditioning on the refined information therefore yields
+R(q) = E[ℓ(m∗
+q(S, C), H, C)]
+= E
+" X
+m∈M
+1{m∗
+q(S, C) = m}ℓ(m, H, C)
+#
+= E
+" X
+m∈M
+1{m∗
+q(S, C) = m}r′
+m(S′, C)
+#
+= E[r′
+m∗q(S,C)(S′, C)].
+Subtracting R(q′) = E[minm r′
+m(S′, C)] proves the exact improvement identity in Equation 18. Its
+integrand is nonnegative, proving R(q′) ≤R(q).
+For the other inequality, any selector based on (S′, C) can be implemented from (H, C) by first
+applying q′. The class of history selectors therefore includes the class of refined-state selectors, giving
+RH ≤R(q′). Equivalently, the pointwise minimum over history-conditioned losses is no larger than
+the loss of the refined-state optimal choice at any history.
+Finally, the integrand in Equation 18 is a bounded nonnegative random variable. Its expectation
+is zero exactly when it is zero almost surely, and positive exactly when it is positive on an event
+of positive probability. Positivity is precisely the event that m∗
+q(S, C) fails to minimize the refined
+conditional losses, proving the strictness statement.
+The equality condition allows tied optimal methods. More explicitly, equality holds if and only
+if almost every coarse state–context pair admits a method that remains optimal with conditional
+probability one over its refined subclasses. In terms of conditional probabilities, this condition is
+max
+m∈M Pr
+
+r′
+m(S′, C) = min
+k∈M r′
+k(S′, C)
+ S, C
+
+= 1
+almost surely.
+To see necessity, equality in Equation 18 makes the coarse optimal choice a refined minimizer
+almost surely. Conditioning that event on (S, C) gives a method with conditional probability one of
+29
+
+
+Preprint
+remaining optimal. For sufficiency, choose the first method with that conditional probability equal to
+one. The finite dictionary makes this choice measurable. It is a coarse selector attaining the refined
+optimal risk, which forces equality by the proposition. Consequently, equality does not require
+identical refined loss vectors. It requires a common optimal choice within each coarse information
+class. If equality holds, every coarse optimal selector has zero refined excess loss by the same identity.
+Comparison with the full observed history gives a related exact decomposition,
+R(q) −RH = E
+
+ℓ(m∗
+q(S, C), H, C) −min
+m∈M ℓ(m, H, C)
+
+.
+(19)
+Thus R(q) = RH exactly when an optimal state-limited choice is history-optimal almost surely. This
+characterizes decision sufficiency under the fixed loss and distribution.
+C.4.2
+UNRESOLVED PROCEDURAL AMBIGUITY
+Equation 19 identifies the loss associated with retaining too little history information. To quantify
+this loss through disagreement about the preferred method, assume that the history-optimal method is
+unique and separated from the alternatives by a positive loss margin.
+Corollary 1 (Loss forced by aliased procedural choices). Suppose the history-optimal method
+J = arg minm∈M ℓ(m, H, C) is unique almost surely. Assume there is γ > 0 such that, almost
+surely, every m̸ = J satisfies ℓ(m, H, C) −ℓ(J, H, C) ≥γ. Define
+A(q) = E
+
+1 −max
+m∈M Pr(J = m | S, C)
+
+.
+(20)
+Then
+γA(q) ≤R(q) −RH ≤A(q).
+(21)
+Proof. Let pm(S, C) = Pr(J = m | S, C). For any deterministic state-limited choice bJ,
+Pr( bJ̸ = J | S, C) = 1 −p b
+J(S, C) ≥1 −max
+m∈M pm(S, C).
+The same bound holds for a randomized choice with probabilities a(m | S, C) because its conditional
+probability of matching J is P
+m a(m | S, C)pm(S, C) ≤maxm pm(S, C). A deterministic choice
+eJ of a conditionally most probable method attains equality. Ties are resolved by the fixed ordering of
+M, so eJ is measurable. Taking expectations proves that A(q) is the smallest probability of selecting
+a method different from J using (S, C).
+By the margin assumption, every choice satisfies the pointwise inequality
+ℓ( bJ, H, C) −ℓ(J, H, C) ≥γ1{ bJ̸ = J}.
+In particular, applying it to m∗
+q and using Equation 19 gives
+R(q) −RH ≥γ Pr(m∗
+q(S, C)̸ = J) ≥γA(q),
+which proves the lower bound.
+For the upper bound, use the conditionally most probable method eJ. Its excess loss is zero when
+eJ = J, and at most one otherwise because all losses lie in [0, 1]. Since m∗
+q minimizes expected
+continuation loss among state-limited selectors,
+R(q) −RH ≤E[ℓ( eJ, H, C) −ℓ(J, H, C)]
+≤Pr( eJ̸ = J) = A(q).
+The selector minimizing misclassification need not minimize continuation loss. Its role in this
+argument is to provide a feasible state-limited choice with controlled loss.
+Under the margin assumption, A(q) > 0 forces positive excess risk even for the optimal state-limited
+selector. Conversely, A(q) = 0 means that J is determined almost surely by (S, C) and gives zero
+excess risk. Improving the selector while holding its information fixed cannot remove this ambiguity.
+30
+
+
+Preprint
+The bounds are sharp. Fix a common context and two histories that q maps to the same state, with
+probabilities α and 1 −α, where 0 < α < 1. For two methods with respective loss vectors (0, γ) and
+(γ, 0) across the two histories, where 0 < γ ≤1, the full-history risk is zero and
+A(q) = min(α, 1 −α),
+R(q) −RH = γ min(α, 1 −α) = γA(q).
+Thus the lower bound is attained for every such margin. Taking γ = 1 attains the upper bound as
+well, so both constants can be attained under the stated assumptions.
+For a preparation example, fix a task and role context in which the required object is held and its
+preparation status is observed. The coarse state records only possession, with probability α ∈(0, 1)
+of an unprepared object. Two methods have normalized continuation losses
+unprepared
+prepared
+prepare-then-deliver
+ε
+ε
+direct delivery
+1
+0
+0 < ε < 1.
+Preparation incurs a positive execution cost even when unnecessary.
+The coarse conditional expected losses are ε and α, respectively. Hence its optimal risk is R(q) =
+min(ε, α). A refinement recording the observed preparation status selects prepare-then-deliver only
+for unprepared histories and direct delivery otherwise. It attains
+R(q′) = RH = αε,
+and the improvement is
+R(q) −R(q′) =
+α(1 −ε),
+α ≤ε,
+ε(1 −α),
+α > ε.
+The improvement is strictly positive, including at the coarse-choice tie α = ε. The uniquely
+optimal methods differ across histories, with margin min(ε, 1 −ε) and unresolved choice probability
+min(α, 1 −α). If preparation always succeeded at zero relevant cost, prepare-then-deliver would be
+optimal in both histories, so the same physical distinction would have zero decision value.
+C.4.3
+HISTORICAL REASSIGNMENT AND PROCEDURE CONNECTIONS
+We now fix a finite set L of historical transition occurrences whose endpoints support the procedural
+memory. Each ℓ∈L has fixed source and target boundary occurrences ω−
+ℓand ω+
+ℓin a boundary
+set Ω. A boundary occurrence identifies a particular boundary in its original execution, rather than
+merely the text of an observation. The projections q : Ω→XΣ and q′ : Ω→XΣ′ assign complete
+states consistently whenever the same boundary is referenced. In this part of the analysis, q and q′ act
+on the fixed boundary records, and no boundary is excluded.
+Define candidate occurrence connections and continuations sharing an identical boundary by
+Jq = {(ℓ, k) ∈L2 : q(ω+
+ℓ) = q(ω−
+k )},
+W = {(ℓ, k) ∈L2 : ω+
+ℓ= ω−
+k }.
+(22)
+The ordered pairs in Jq share an intermediate abstract state and may come from different task
+instances. Those in W share the same recorded boundary.
+Assume that q = π ◦q′ on Ωfor a map π : q′(Ω) →q(Ω). For each coarse state s, let Js = {j ∈
+q′(Ω) : π(j) = s} denote its refined subclasses. Only subclasses used by an endpoint contribute to
+the following finite counts,
+asj =
+{ℓ∈L : q′(ω+
+ℓ) = j}
+,
+bsj =
+{ℓ∈L : q′(ω−
+ℓ) = j}
+,
+j ∈Js.
+Thus asj counts incoming occurrences and bsj counts outgoing occurrences at refined state j within
+coarse state s. All sums below can be restricted to endpoint assignments appearing in the finite pool.
+Proposition 2 (Refining historical state assignments). Under the fixed-occurrence and refinement
+assumptions above, W ⊆Jq′ ⊆Jq. The number of candidate connections removed at an old state s
+is
+∆s =
+ X
+j∈Js
+asj
+ X
+j∈Js
+bsj
+
+−
+X
+j∈Js
+asjbsj
+=
+X
+i,j∈Js
+i̸=j
+asibsj.
+(23)
+Moreover, |Jq \ Jq′| = P
+s ∆s.
+31
+
+
+Preprint
+Proof. If (ℓ, k) ∈Jq′, then q′(ω+
+ℓ) = q′(ω−
+k ). Applying π to the two equal assignments gives
+q(ω+
+ℓ) = q(ω−
+k ), hence (ℓ, k) ∈Jq. This proves Jq′ ⊆Jq. If (ℓ, k) ∈W, both endpoints name the
+same boundary occurrence. Consistency of q′ assigns them the same refined state, so (ℓ, k) ∈Jq′.
+This proves W ⊆Jq′.
+At coarse state s, every occurrence ending at s can be paired with every occurrence starting at s.
+There are P
+j asj incoming occurrences and P
+j bsj outgoing occurrences, so their Cartesian product
+has size (P
+j asj)(P
+j bsj). Under q′, equality of the intermediate states permits only pairs within the
+same subclass. The product for subclass j has size asjbsj, and these products are disjoint. Subtracting
+their total size gives the first expression for ∆s. Expanding the product and removing its diagonal
+terms gives the second expression.
+Each removed pair has a unique coarse intermediate state. The removed pairs are therefore partitioned
+by s, and summing their counts gives |Jq \ Jq′| = P
+s ∆s.
+For any fixed sequence (ℓ1, . . . , ℓn) with n ≥2 and
+ω+
+ℓi = ω−
+ℓi+1
+for every i = 1, . . . , n −1,
+every adjacent pair lies in W and hence in Jq′. Such a fixed occurrence chain remains connected
+after refinement. Conversely, every chain connected by Jq′ is also connected by Jq, by applying the
+other inclusion to each adjacent pair. This result characterizes connectivity within the fixed historical
+occurrence pool.
+Equation 23 counts cross-subclass pairs of historical occurrences whose shared abstract endpoint is
+separated by refinement.
+Historical reassignment also determines where a previously learned method can retain its evidence.
+For an old method-bearing transition e, let supp(e) be its finite set of supporting realizations. After a
+schema revision, let ψ(ω) be the retained state identity assigned to boundary ω, or ⊥if the occurrence
+is excluded. This reassignment need not be a refinement. Recall the complete projected support set
+from Equation 13,
+Πb(e) = {(ψ(ω−
+ℓ), ψ(ω+
+ℓ)) : ℓ∈supp(e)}.
+The method can retain its entire nonempty support association at a single valid state pair if and only if
+Πb(e) = {(u, v)},
+u, v̸ = ⊥,
+u̸ = v.
+For necessity, retaining the entire nonempty association at one pair means that every supporting
+realization has the same projected source u and target v. The complete set of projected pairs must
+therefore be the displayed singleton. The pair must have nonexcluded, distinct endpoints because
+these are required for a retained transition. For sufficiency, a singleton with valid endpoints assigns
+every supporting realization to the common pair, so attaching the method to that pair preserves the
+entire support association. Empty support, any excluded endpoint, or a coincident-endpoint singleton
+cannot satisfy this criterion. In particular, removing invalid pairs before forming the set would no
+longer test preservation of the entire support.
+If support separates into multiple pairs, direct migration cannot preserve the entire association at one
+pair. The learner must reassess the evidence at its supported pairs. Support at (u0, v0) and (u1, v1),
+with all four endpoints distinct, supplies no association at the cross-pairs (u0, v1) and (u1, v0). The
+criterion specifies where a method’s historical evidence is retained after reassignment.
+32

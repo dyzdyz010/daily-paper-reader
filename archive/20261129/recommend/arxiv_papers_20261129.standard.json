@@ -1,0 +1,387 @@
+{
+  "mode": "standard",
+  "generated_at": "2026-11-29T00:23:04.215057+00:00",
+  "stats": {
+    "mode": "standard",
+    "tag_count": 1,
+    "deep_divecandidates": 5,
+    "deep_cap": 6,
+    "deep_selected": 5,
+    "quick_candidates": 4,
+    "quick_skim_target": 11,
+    "quick_selected": 4
+  },
+  "deep_dive": [
+    {
+      "id": "2611.32081v1",
+      "source": "arxiv",
+      "title": "KeyMemVLA: Subtask-Guided Key Memory for Long-Horizon Robotic Manipulation",
+      "abstract": "Memory-dependent long-horizon manipulation requires vision-language-action (VLA) policies to infer task progress and recall evidence absent from current observations. Under a limited memory budget, the challenge is to retain history that resolves stage ambiguity and supports subsequent decisions. We present KeyMemVLA, a subtask-guided key memory framework based on progress indication and decision-evidence retention. A two-level annotation process selects subtasks satisfying either criterion and labels their final frames as keyframes to supervise online memory writes. A shared vision-language backbone jointly learns subtask, action, and keyframe prediction. At inference, the policy first predicts the current subtask from the instruction, visual context, and memory, then uses this semantic condition to predict actions and future memory-write positions. Actual observations are retained at the selected times during execution. We introduce KMBench to evaluate active memory retention for decisions across subtasks. Evaluations on RMBench-$M(n)$, RoboTwin-MeM, KMBench, and real-world manipulation tasks show higher average success rates than the compared baselines. Ablation studies and representation analysis support the roles of key memory and explicit task-progress semantics. These results highlight the value of coupling sparse key memory with online progress inference for history-dependent control.",
+      "authors": [
+        "Yongwei Zhang",
+        "Tao Chen",
+        "Sicheng Ma",
+        "Yuanzhe Xing",
+        "Pengwei Zhang",
+        "Yongen Zhao",
+        "Yaoqing Hu",
+        "Zhikun She",
+        "Ce Hao"
+      ],
+      "primary_category": "cs.RO",
+      "categories": [
+        "cs.RO"
+      ],
+      "published": "2026-11-24T07:03:55+00:00",
+      "link": "https://arxiv.org/pdf/2611.32081v1",
+      "tags": [
+        "keyword:agent-memory",
+        "query:agent-memory"
+      ],
+      "llm_score": 10.0,
+      "llm_evidence_en": "Subtask-guided key memory for VLA policies",
+      "llm_evidence_cn": "任务引导的关键记忆用于视觉-语言-动作策略",
+      "llm_evidence": "任务引导的关键记忆用于视觉-语言-动作策略",
+      "canonical_evidence": "任务引导的关键记忆用于视觉-语言-动作策略",
+      "llm_tldr_en": "Proposes a key memory framework for VLA policies that retains history via subtask-guided keyframes to support long-horizon manipulation.",
+      "llm_tldr_cn": "针对长时程机器人操作中记忆依赖的难点，提出KeyMemVLA框架，通过子任务引导的关键记忆保留关键历史帧。该方法利用两级标注选择关键帧并监督在线记忆写入，共享视觉-语言主干联合学习子任务、动作与关键帧预测。实验表明在有限记忆预算下能有效解决阶段歧义并支持后续决策。该工作为视觉-语言-动作策略的记忆设计提供了新方案。",
+      "llm_tldr": "针对长时程机器人操作中记忆依赖的难点，提出KeyMemVLA框架，通过子任务引导的关键记忆保留关键历史帧。该方法利用两级标注选择关键帧并监督在线记忆写入，共享视觉-语言主干联合学习子任务、动作与关键帧预测。实验表明在有限记忆预算下能有效解决阶段歧义并支持后续决策。该工作为视觉-语言-动作策略的记忆设计提供了新方案。",
+      "llm_tags": [
+        "query:agent-memory"
+      ],
+      "matched_query_tag": "query:agent-memory",
+      "matched_query_text": "agent memory system design",
+      "matched_requirement_id": "req-4",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2611.27689v2",
+      "source": "arxiv",
+      "title": "Embodied-Harness: Towards Recursive Self-Improvement for Robotic Manipulation",
+      "abstract": "Vision-language model (VLM)-based agents offer a promising approach to robotic manipulation, yet remain limited by inadequate memory organization, uncertain failure attribution, and limited reuse of execution experience. We propose Embodied-Harness, a dual-agent framework that improves manipulation by refining the execution harness without updating model parameters. The Actor interacts with the environment through a robot-control interface, while the Reflector converts execution evidence into reusable operational guidance. Hierarchical Memory Architecture maintains short-term execution context and long-term experiential knowledge to support execution and reflection. Evidence-based Experience Reflection grounds failure diagnosis in observed interactions, while Recursive Harness Self-Improvement refines operational guidance across successive attempts. Experiments on RoboTwin 2.0, RoboSPA, and RMBench demonstrate the effectiveness of Embodied-Harness in generalization under environmental variations, spatial reasoning, long-horizon planning, and memory-dependent manipulation. Our method achieves success rates of 82.4%, 76.7%, and 94.4% on the three benchmarks, respectively. Real-world evaluation further yields an average success rate of 96.7% across three manipulation tasks. These results highlight the potential of Embodied-Harness to improve robotic manipulation through experience-driven harness self-improvement.",
+      "authors": [
+        "Zhenxuan Fan",
+        "Zhuoya Wang",
+        "Yuqian Yuan",
+        "Wenqiao Zhang",
+        "Juncheng Li",
+        "Jun Xiao",
+        "Siliang Tang",
+        "Yueting Zhuang"
+      ],
+      "primary_category": "cs.RO",
+      "categories": [
+        "cs.RO",
+        "cs.AI",
+        "cs.CV",
+        "cs.MA"
+      ],
+      "published": "2026-11-20T14:55:07+00:00",
+      "link": "https://arxiv.org/pdf/2611.27689v2",
+      "tags": [
+        "keyword:agent-memory",
+        "query:agent-memory"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "Proposes a hierarchical memory architecture for robotic manipulation agents",
+      "llm_evidence_cn": "为机器人操作智能体提出分层记忆架构",
+      "llm_evidence": "为机器人操作智能体提出分层记忆架构",
+      "canonical_evidence": "为机器人操作智能体提出分层记忆架构",
+      "llm_tldr_en": "Proposes Embodied-Harness, a dual-agent framework with a hierarchical memory architecture that maintains short-term execution context and long-term experiential knowledge to enable recursive self-improvement in robotic manipulation.",
+      "llm_tldr_cn": "针对VLM机器人智能体记忆组织不足、失败归因不确定和经验复用有限的问题，提出Embodied-Harness双智能体框架。该框架引入分层记忆架构，分别维护短期执行上下文和长期经验知识，支持执行与反思。基于证据的经验反思将失败诊断锚定于观察到的交互，实验表明该框架能提升机器人操作性能并实现递归自我改进。",
+      "llm_tldr": "针对VLM机器人智能体记忆组织不足、失败归因不确定和经验复用有限的问题，提出Embodied-Harness双智能体框架。该框架引入分层记忆架构，分别维护短期执行上下文和长期经验知识，支持执行与反思。基于证据的经验反思将失败诊断锚定于观察到的交互，实验表明该框架能提升机器人操作性能并实现递归自我改进。",
+      "llm_tags": [
+        "query:agent-memory"
+      ],
+      "matched_query_tag": "query:agent-memory",
+      "matched_query_text": "memory architecture for AI agents",
+      "matched_requirement_id": "req-3",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2611.33822v1",
+      "source": "arxiv",
+      "title": "MetaDecomp: Adaptive Task Decomposition via Meta-Learned Procedural Memory",
+      "abstract": "Reusing past experience in long-horizon tasks requires more than storing successful procedures: Language agents must distinguish which procedures apply and what work remains as execution progresses. We introduce MetaDecomp, an in-context meta-learning framework for adaptive task decomposition that jointly learns a task-relative state space and reusable procedures. Its outer loop builds procedural memory from successful training executions, representing task progress as abstract states and procedures between states as directed acyclic graphs of operations and dependencies. As new progress distinctions are learned, MetaDecomp revisits historical execution evidence to reassess state assignments and reorganize the procedures they support. With memory fixed at test time, the inner loop refines an initial decomposition and revises it from environmental feedback, combining applicable procedure fragments with task-specific steps missing from memory. Evaluated on ALFWorld and ScienceWorld over three seeds, MetaDecomp achieves the highest mean performance among the compared methods in four of five settings, for example, an 86.3% success rate on ALFWorld with Qwen3-4B. Fixing the initial schema or omitting historical reprojection reduces performance in component ablations. MetaDecomp also uses fewer inference tokens than ReAct and AutoRefine in all five settings. Cross-benchmark analysis identifies a low-performance area where partial coverage degrades success relative to hidden memory; high coverage improves success, while low coverage changes little. Code will be released upon acceptance.",
+      "authors": [
+        "Ziyi Wang",
+        "Yixiao He",
+        "Yichen Wu",
+        "Ruite Lu",
+        "Jiayu Wang",
+        "Ying Wei"
+      ],
+      "primary_category": "cs.AI",
+      "categories": [
+        "cs.AI",
+        "cs.LG"
+      ],
+      "published": "2026-11-25T05:50:46+00:00",
+      "link": "https://arxiv.org/pdf/2611.33822v1",
+      "tags": [
+        "keyword:agent-memory",
+        "query:agent-memory"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "procedural memory, meta-learned framework, directed acyclic graphs",
+      "llm_evidence_cn": "程序性记忆、元学习框架、有向无环图",
+      "llm_evidence": "程序性记忆、元学习框架、有向无环图",
+      "canonical_evidence": "程序性记忆、元学习框架、有向无环图",
+      "llm_tldr_en": "MetaDecomp is an in-context meta-learning framework that builds procedural memory for adaptive task decomposition, representing progress as abstract states and procedures as DAGs.",
+      "llm_tldr_cn": "针对语言智能体在长时任务中重用经验时难以区分适用过程和剩余工作的问题，MetaDecomp提出上下文元学习框架，从成功执行中构建程序性记忆，将任务进展表示为抽象状态，过程表示为操作与依赖的有向无环图。实验表明该框架能自适应分解任务，改进记忆组织，提升长时任务性能。",
+      "llm_tldr": "针对语言智能体在长时任务中重用经验时难以区分适用过程和剩余工作的问题，MetaDecomp提出上下文元学习框架，从成功执行中构建程序性记忆，将任务进展表示为抽象状态，过程表示为操作与依赖的有向无环图。实验表明该框架能自适应分解任务，改进记忆组织，提升长时任务性能。",
+      "llm_tags": [
+        "query:agent-memory"
+      ],
+      "matched_query_tag": "query:agent-memory",
+      "matched_query_text": "memory architecture for AI agents",
+      "matched_requirement_id": "req-3",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2611.34915v1",
+      "source": "arxiv",
+      "title": "Memory Is Not Ground Truth: Revising Navigation Authority under Unreliable VLM Evidence for Persistent Semantic Navigation",
+      "abstract": "Vision-language models (VLMs) enable robots to reason about semantic and spatio-temporal context, verify task-relevant objects, and guide sensing and navigation. Persistent memory can reduce redundant search for field robots, but when should a memory continue to guide behavior? Repeated misses may suggest that a memory is stale. Our experiments show why this evidence can remain ambiguous under VLM-based perception. Using a Boston Dynamics Spot with four fixed cameras and a persistent spatio-temporal visual memory, we measure negative-verification behavior across targets, viewpoints, language queries, and repeated revisits. False-negative rates vary substantially across objects, nearby revisits often reproduce the same detector outcome, and some matched target-present and target-removed experiments yield identical miss histories. This ambiguity persists under changed observation geometry, identity-preserving query reformulation, and conditioning on a previously verified target image. These findings raise two questions: is the object still there, and is this memory still useful for navigation? We introduce a dependence-aware, reversible memory-update mechanism that avoids double-counting correlated misses and stops using unsupported memories as direct navigation goals without claiming that the object is absent. Later positive evidence can restore a memory's use for navigation. One resident onboard VLM is shared across memory verification, semantic frontier reasoning, and in-motion perception. In three matched real-robot decision contexts, an episode-local baseline selected a stale memory as its navigation objective in every case, whereas our method selected semantic frontiers in all three. A complementary trial re-verified the target during motion and promoted fresh memory. These results support revising memory actionability rather than interpreting failed detection as object absence.",
+      "authors": [
+        "Sumukh Shrote",
+        "Shenbagaraj Kannapiran",
+        "Eric Eaton",
+        "Camillo Jose Taylor"
+      ],
+      "primary_category": "cs.RO",
+      "categories": [
+        "cs.RO"
+      ],
+      "published": "2026-11-25T18:57:52+00:00",
+      "link": "https://arxiv.org/pdf/2611.34915v1",
+      "tags": [
+        "keyword:agent-memory",
+        "query:agent-memory"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "persistent spatio-temporal visual memory for robot navigation",
+      "llm_evidence_cn": "机器人导航中的持久时空视觉记忆",
+      "llm_evidence": "机器人导航中的持久时空视觉记忆",
+      "canonical_evidence": "机器人导航中的持久时空视觉记忆",
+      "llm_tldr_en": "Examines when persistent visual memory should guide robot navigation given unreliable VLM perception, using a Spot robot to measure negative-verification behavior and showing false-negative rates vary, leading to revised navigation authority.",
+      "llm_tldr_cn": "该论文针对持久记忆在视觉语言模型感知不可靠时能否继续指导机器人导航的问题，使用波士顿动力Spot机器人和持久时空视觉记忆，系统测量了不同目标、视角和语言查询下的负验证行为。实验发现物体间假阴性率差异显著，邻近重访可能导致记忆失效。研究为持久语义导航中记忆权威性的动态调整提供了实证依据，有助于设计更鲁棒的机器人记忆系统。",
+      "llm_tldr": "该论文针对持久记忆在视觉语言模型感知不可靠时能否继续指导机器人导航的问题，使用波士顿动力Spot机器人和持久时空视觉记忆，系统测量了不同目标、视角和语言查询下的负验证行为。实验发现物体间假阴性率差异显著，邻近重访可能导致记忆失效。研究为持久语义导航中记忆权威性的动态调整提供了实证依据，有助于设计更鲁棒的机器人记忆系统。",
+      "llm_tags": [
+        "query:agent-memory"
+      ],
+      "matched_query_tag": "query:agent-memory",
+      "matched_query_text": "long-term memory in AI agents",
+      "matched_requirement_id": "req-5",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2611.32564v1",
+      "source": "arxiv",
+      "title": "MXI-MemICL: Towards In-Context Robot Manipulation through Self-Retrieved Interaction Memory",
+      "abstract": "In-context learning (ICL) offers robots a way to acquire new skills from a single demonstration without parameter updates. However, existing robotic ICL methods either rely on large-scale pretraining constrained by scarce, costly robot interaction data or require additional annotations yet struggle to generalize across tasks. To bridge this gap, we propose MXI-MemICL, a framework for memory-guided ICL in vision-language-action (VLA) models. By treating demonstrations as retrievable memory, MXI-MemICL enables in-context manipulation without additional large-scale pretraining or specialized annotations. Specifically, a visual-action causal encoder turns actions and their observed effects in demonstrations and completed interactions into reusable memory to guide execution. To retrieve experience suited to upcoming execution, an intention predictor forecasts the next stage's intent and uses it to query memory. The retrieved experience conditions the language backbone through experience-token prefixes and gated cross-attention, guiding action generation with a learned gate that regulates its influence. MXI-MemICL improves success over the baseline by +8.2% and +14.4% on RoboCasa365 and RoboTwin 2.0. Real-robot experiments show a +9.0% gain, with demonstrations adding +5.0% on seen and +16.7% on unseen tasks. The code will be made publicly available.",
+      "authors": [
+        "Jialong Peng",
+        "Shihao Zhou",
+        "Feng Yan",
+        "Wen Xiao",
+        "Haozheng Wang",
+        "Wenqi Ren",
+        "Wenyuan Sheng",
+        "Jian Qiao",
+        "Jiaxu Miao",
+        "Lin Ma",
+        "Chao Yang"
+      ],
+      "primary_category": "cs.RO",
+      "categories": [
+        "cs.RO",
+        "cs.AI"
+      ],
+      "published": "2026-11-24T13:12:01+00:00",
+      "link": "https://arxiv.org/pdf/2611.32564v1",
+      "tags": [
+        "keyword:agent-memory",
+        "query:agent-memory"
+      ],
+      "llm_score": 8.0,
+      "llm_evidence_en": "Treats demonstrations as retrievable memory for in-context robot manipulation",
+      "llm_evidence_cn": "将演示作为可检索记忆用于机器人上下文操作",
+      "llm_evidence": "将演示作为可检索记忆用于机器人上下文操作",
+      "canonical_evidence": "将演示作为可检索记忆用于机器人上下文操作",
+      "llm_tldr_en": "Proposes MXI-MemICL, a memory-guided in-context learning framework that treats demonstrations as retrievable memory, enabling robots to learn new manipulation skills without extra pretraining or annotations.",
+      "llm_tldr_cn": "针对机器人上下文学习依赖大规模预训练或标注且泛化难的问题，提出将演示视为可检索记忆的MXI-MemICL框架。该框架利用视觉-动作因果编码器构建记忆，实现无需额外预训练和标注的上下文操作。实验表明该记忆引导方法能有效支持机器人从单次演示学习新技能，为机器人智能体的记忆系统设计提供了新思路。",
+      "llm_tldr": "针对机器人上下文学习依赖大规模预训练或标注且泛化难的问题，提出将演示视为可检索记忆的MXI-MemICL框架。该框架利用视觉-动作因果编码器构建记忆，实现无需额外预训练和标注的上下文操作。实验表明该记忆引导方法能有效支持机器人从单次演示学习新技能，为机器人智能体的记忆系统设计提供了新思路。",
+      "llm_tags": [
+        "query:agent-memory"
+      ],
+      "matched_query_tag": "query:agent-memory",
+      "matched_query_text": "agent memory system design",
+      "matched_requirement_id": "req-4",
+      "selection_source": "fresh_fetch"
+    }
+  ],
+  "quick_skim": [
+    {
+      "id": "2611.34584v1",
+      "source": "arxiv",
+      "title": "Routing and Cache Retention for Multi-Turn LLM Inference: Theory and Implementation",
+      "abstract": "Multi-turn AI agents execute iterative loops of large language model (LLM) inference and external tool calls, transforming cluster serving into a dynamic resource-allocation problem where routing and key-value (KV) cache retention jointly govern prefix reuse across inter-turn delays. We formulate a fluid approximation of this system and show that optimal admission, routing, and eviction are governed by endpoint-specific shadow prices for computation and memory together with session continuation values. Building on this structure, we propose an asymptotically optimal buffer-reserve policy that absorbs stochastic fluctuations using a vanishing share of capacity. To handle asynchronous arrivals, delayed load reports, and engine-local memory management in production clusters, we translate these principles into a practical controller named PARK, which pairs online projected subgradient price updates and one-turn migration lookahead with a local KV retention index ranked by expected reuse value per byte-epoch. In real GPU cluster experiments serving a 197-billion-parameter mixture-of-experts model on multi-turn software-engineering agent benchmarks (SWE and Terminal-Bench), PARK outperforms all five load-balancing and prefix-aware baselines across contrasting traffic regimes. On 16 H200 GPUs, PARK raises output throughput by $24.2\\%$ over the strongest baseline ($336.9\\%$ over round robin) on turn-intensive SWE trajectories and by $40.0\\%$ over the strongest baseline ($63.3\\%$ over round robin) on generation-intensive Terminal-Bench trajectories. Controlled single-replica ablations show that our retention index alone cuts prior-prefix token loss from $13.26\\%$ to $2.17\\%$ and increases throughput by $36.7\\%$ over least-recently-used (LRU) eviction, while 128-GPU scale-up experiments sustain 50,789 to 67,363 output tokens/s across 16~replicas with prefix cache hit rates of $91.3\\%$ to $97.4\\%$.",
+      "authors": [
+        "Sentao Miao",
+        "Tianjiao Nie",
+        "Yuan Zhou",
+        "Song Yuan",
+        "Yuanwei Lu",
+        "Yibo Zhu"
+      ],
+      "primary_category": "math.OC",
+      "categories": [
+        "math.OC"
+      ],
+      "published": "2026-11-25T15:45:44+00:00",
+      "link": "https://arxiv.org/pdf/2611.34584v1",
+      "tags": [
+        "keyword:agent-memory",
+        "query:agent-memory"
+      ],
+      "llm_score": 7.0,
+      "llm_evidence_en": "Optimal routing and KV cache retention policy for multi-turn LLM inference in agents",
+      "llm_evidence_cn": "多轮LLM智能体推理中的路由与KV缓存保留策略",
+      "llm_evidence": "多轮LLM智能体推理中的路由与KV缓存保留策略",
+      "canonical_evidence": "多轮LLM智能体推理中的路由与KV缓存保留策略",
+      "llm_tldr_en": "The paper formulates multi-turn LLM agent serving as a fluid approximation and derives optimal admission, routing, and eviction based on shadow prices, proposing an asymptotically optimal buffer-reserve policy.",
+      "llm_tldr_cn": "论文将多轮LLM智能体推理服务建模为流体近似，推导出基于影子价格的最优准入、路由和驱逐策略，并提出渐近最优的缓冲保留策略。该策略能有效吸收随机波动，优化跨轮次延迟下的前缀复用。这项工作为智能体服务中的内存与计算资源分配提供了理论框架。",
+      "llm_tldr": "论文将多轮LLM智能体推理服务建模为流体近似，推导出基于影子价格的最优准入、路由和驱逐策略，并提出渐近最优的缓冲保留策略。该策略能有效吸收随机波动，优化跨轮次延迟下的前缀复用。这项工作为智能体服务中的内存与计算资源分配提供了理论框架。",
+      "llm_tags": [
+        "query:agent-memory"
+      ],
+      "matched_query_tag": "query:agent-memory",
+      "matched_query_text": "memory architecture for AI agents",
+      "matched_requirement_id": "req-3",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "7"
+    },
+    {
+      "id": "2611.27285v1",
+      "source": "arxiv",
+      "title": "SIR-Agent: Skill-Augmented Image Restoration Agent with Recursive Self-Improvement",
+      "abstract": "Agents for Image Restoration (IR) aim to leverage Multimodal Large Language Models (MLLMs) to autonomously perceive image degradation and invoke IR tools. However, existing IR agents typically rely on fine-tuning MLLM parameters to adapt to new IR tasks, leading to catastrophic forgetting of IR knowledge. To address this limitation, we propose a skill-augmented IR agent, dubbed SIR-Agent, that maintains IR knowledge in a scalable skill library and uses Recursive Self-Improvement (RSI) to facilitate efficient skill-library evolution. Specifically, we design a Chain Feedback-driven Skill Revision (CFSR) to evolve the skill library. The CFSR analyzes restoration chains to identify and revise weak operations in existing skills. The compatibility of a revised skill with known tasks decides if it replaces the original skill or is appended independently. Furthermore, to advance CFSR's skill-library evolution, we present an RSI-driven skill meta-learning mechanism, which identifies CFSR's inefficient operations and autonomously refines its revision strategy. Extensive experiments across 14 IR benchmarks, covering 6 single-degradation and 8 mixed-degradation scenarios, demonstrate SIR-Agent's superior IR performance. Further evaluation on 7 unseen tasks validates SIR-Agent's generalization to new IR tasks.",
+      "authors": [
+        "Yijian Wang",
+        "Qingsen Yan",
+        "Weiyu Zhou",
+        "Mingde Zhang",
+        "Axi Niu",
+        "Haokui Zhang",
+        "Jiantao Zhou"
+      ],
+      "primary_category": "cs.CV",
+      "categories": [
+        "cs.CV"
+      ],
+      "published": "2026-11-20T08:24:50+00:00",
+      "link": "https://arxiv.org/pdf/2611.27285v1",
+      "tags": [
+        "keyword:agent-memory",
+        "query:agent-memory"
+      ],
+      "llm_score": 6.0,
+      "llm_evidence_en": "scalable skill library acts as memory to avoid catastrophic forgetting",
+      "llm_evidence_cn": "可扩展技能库作为记忆以避免灾难性遗忘",
+      "llm_evidence": "可扩展技能库作为记忆以避免灾难性遗忘",
+      "canonical_evidence": "可扩展技能库作为记忆以避免灾难性遗忘",
+      "llm_tldr_en": "Proposes SIR-Agent, which maintains image restoration knowledge in a scalable skill library and uses recursive self-improvement for skill evolution.",
+      "llm_tldr_cn": "针对图像恢复智能体微调导致的灾难性遗忘问题，提出SIR-Agent。该智能体将图像恢复知识存储在可扩展技能库中，并通过递归自改进和链式反馈驱动技能修订来进化技能库。实验表明SIR-Agent能有效保持并提升图像恢复能力，展示了技能库作为智能体外部记忆的潜力。",
+      "llm_tldr": "针对图像恢复智能体微调导致的灾难性遗忘问题，提出SIR-Agent。该智能体将图像恢复知识存储在可扩展技能库中，并通过递归自改进和链式反馈驱动技能修订来进化技能库。实验表明SIR-Agent能有效保持并提升图像恢复能力，展示了技能库作为智能体外部记忆的潜力。",
+      "llm_tags": [
+        "query:agent-memory"
+      ],
+      "matched_query_tag": "query:agent-memory",
+      "matched_query_text": "agent memory system design",
+      "matched_requirement_id": "req-4",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "6"
+    },
+    {
+      "id": "2611.29255v1",
+      "source": "arxiv",
+      "title": "NoeVera: Can Knowledge Guide Experiments and Experiments Refine Knowledge?",
+      "abstract": "With the growing demand for large language model (LLM) services, optimizing LLM serving systems is becoming increasingly complex, and the bottleneck is no longer predicting how a given configuration will perform. The harder problem is deciding what to investigate: which mechanisms matter for a workload, which configurations are worth testing, and what evidence a decision still needs. In this work, we present NoeVera, an agentic Second Brain that goes beyond just one-shot retrieval by turning papers, code, benchmarks, and experimental results into a persistent, provenance-preserving knowledge base with three planes: source evidence, reusable synthesis, and agent memory. Decision-aware retrieval assembles compact evidence packs, role-specific agents reason over them and invoke a simulator (Vidur or GAUSS) whenever quantitative support is needed, and every finding is written back as a scoped evidence record, so knowledge guides experiments and experiments refine knowledge. In configuration search over four serving scenarios, NoeVera comes within 5% of the optimum in a median of 6-7 simulator calls, versus 9 for Bayesian optimization and 15 for a knowledge-free agent with the same tools; on A100 GPUs, its representative configurations deliver ~1.30x vLLM-default throughput and meet every scenario's latency objective. When reused, provenance-preserving evidence records over-generalize on only 8% of applicability traps, versus 28% for a general-purpose agent memory. On the held-out 48-task split of a 72-task benchmark, NoeVera scores 29% higher than an equally equipped agent and 36% higher than its single-call retrieval counterpart (0.80 vs. 0.62 and 0.59), and even when baselines receive NoeVera's own prompts, a statistically significant part of its evidence-evolution advantage remains.",
+      "authors": [
+        "Pinaki Prasad Guha Neogi",
+        "Spyros Mastorakis",
+        "Ankur Mallick",
+        "Saravan Rajmohan",
+        "Victor Rühle"
+      ],
+      "primary_category": "cs.AI",
+      "categories": [
+        "cs.AI",
+        "cs.CL",
+        "cs.DC",
+        "cs.IR",
+        "cs.LG"
+      ],
+      "published": "2026-11-22T05:49:43+00:00",
+      "link": "https://arxiv.org/pdf/2611.29255v1",
+      "tags": [
+        "keyword:agent-memory",
+        "query:agent-memory"
+      ],
+      "llm_score": 6.0,
+      "llm_evidence_en": "Persistent knowledge base with agent memory plane",
+      "llm_evidence_cn": "带有智能体记忆平面的持久知识库",
+      "llm_evidence": "带有智能体记忆平面的持久知识库",
+      "canonical_evidence": "带有智能体记忆平面的持久知识库",
+      "llm_tldr_en": "Presents NoeVera, an agentic Second Brain that combines source evidence, reusable synthesis, and agent memory to guide LLM serving optimization experiments.",
+      "llm_tldr_cn": "针对LLM服务优化中实验决策复杂的问题，提出智能体第二大脑NoeVera，将论文、代码、基准与实验结果转化为持久且可溯源的记忆知识库。该系统包含源证据、可重用综合与智能体记忆三个平面，并通过决策感知检索为不同角色智能体提供证据包。结果表明该框架能指导实验并精炼知识。该工作为智能体记忆在知识管理中的应用提供了实例。",
+      "llm_tldr": "针对LLM服务优化中实验决策复杂的问题，提出智能体第二大脑NoeVera，将论文、代码、基准与实验结果转化为持久且可溯源的记忆知识库。该系统包含源证据、可重用综合与智能体记忆三个平面，并通过决策感知检索为不同角色智能体提供证据包。结果表明该框架能指导实验并精炼知识。该工作为智能体记忆在知识管理中的应用提供了实例。",
+      "llm_tags": [
+        "query:agent-memory"
+      ],
+      "matched_query_tag": "query:agent-memory",
+      "matched_query_text": "agent memory system design",
+      "matched_requirement_id": "req-4",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "6"
+    },
+    {
+      "id": "2611.29901v1",
+      "source": "arxiv",
+      "title": "Synapse: An HBM-Coordinated HBF Near-Memory Computing Architecture for Pipelined Agentic AI Execution",
+      "abstract": "During multi-agent video reasoning, model weights and per-agent key-value caches can exceed high-bandwidth memory (HBM) capacity. High-bandwidth flash (HBF) adds capacity, but agents still wait for GPU execution. Synapse, an HBM-coordinated near-memory computing architecture, overlaps HBF attention and expert execution with GPU computation across agents. It also reduces dispatch delays and unnecessary refreshes. Across three models, Synapse achieves 48.92-66.60% lower end-to-end latency, up to $2.98\\times$ throughput, and up to 64.48% lower modeled energy per output token than GPU execution with passive HBF. Wear simulations project 46% longer HBF lifetime than block-wide refresh at equal workload rates.",
+      "authors": [
+        "Juhyeong Jin",
+        "Hyunjun Cho",
+        "Joo-Young Kim"
+      ],
+      "primary_category": "cs.AR",
+      "categories": [
+        "cs.AR"
+      ],
+      "published": "2026-11-23T01:57:33+00:00",
+      "link": "https://arxiv.org/pdf/2611.29901v1",
+      "tags": [
+        "keyword:agent-memory",
+        "query:agent-memory"
+      ],
+      "llm_score": 6.0,
+      "llm_evidence_en": "Hardware architecture managing KV caches for multi-agent video reasoning",
+      "llm_evidence_cn": "面向多智能体视频推理的KV缓存硬件架构",
+      "llm_evidence": "面向多智能体视频推理的KV缓存硬件架构",
+      "canonical_evidence": "面向多智能体视频推理的KV缓存硬件架构",
+      "llm_tldr_en": "Synapse proposes an HBM-coordinated HBF near-memory computing architecture to overlap HBF attention and expert execution with GPU computation for multi-agent video reasoning, reducing end-to-end latency by 48.92-66.60% and improving HBF lifetime.",
+      "llm_tldr_cn": "针对多智能体视频推理中模型权重和KV缓存超出HBM容量的问题，Synapse提出HBM协调的HBF近存计算架构，将HBF注意力和专家执行与GPU计算重叠。在三个模型上，Synapse将端到端延迟降低48.92-66.60%，吞吐量提升至2.98倍，并延长HBF寿命46%。该工作为智能体工作负载提供了高效的内存层次管理方案。",
+      "llm_tldr": "针对多智能体视频推理中模型权重和KV缓存超出HBM容量的问题，Synapse提出HBM协调的HBF近存计算架构，将HBF注意力和专家执行与GPU计算重叠。在三个模型上，Synapse将端到端延迟降低48.92-66.60%，吞吐量提升至2.98倍，并延长HBF寿命46%。该工作为智能体工作负载提供了高效的内存层次管理方案。",
+      "llm_tags": [
+        "query:agent-memory"
+      ],
+      "matched_query_tag": "query:agent-memory",
+      "matched_query_text": "memory architecture for AI agents",
+      "matched_requirement_id": "req-3",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "6"
+    }
+  ]
+}
