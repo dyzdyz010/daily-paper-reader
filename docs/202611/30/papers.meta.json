@@ -1,0 +1,39 @@
+{
+  "label": "2026-11-30",
+  "date": "2026-11-30",
+  "generated_at": "2026-11-30T01:16:39",
+  "count": 2,
+  "papers": [
+    {
+      "paper_id": "202611/30/2611.30047v1-robolivemem-is-robot-memory-solved-when-the-world-does-not-wait",
+      "section": "deep",
+      "title_en": "RoboLiveMem: Is Robot Memory Solved When the World Does Not Wait?",
+      "authors": "Yunbei Zhang, Yuyou Zhang, Janet Wang, Ming Liu, Yijiang Li, Yikai Wang, Weirui Ye, Ding Zhao, Jihun Hamm",
+      "date": "2026-11-23",
+      "pdf": "https://arxiv.org/pdf/2611.30047v1",
+      "score": "9.0",
+      "evidence": "针对动态环境下机器人记忆的基准测试，评估具身智能体的长期记忆",
+      "tldr": "现有机器人记忆基准在模型决策时暂停模拟器，导致动态环境中的记忆失效被掩盖。RoboLiveMem 对同一任务分别在世界暂停和持续运行两种条件下评测，包含29个任务家族、真实变化与相似干扰，区分遗忘与行动延迟。测试16个模型、34176个事件发现，8个Claude与GPT模型在暂停时平均成功97%，而世界运行时仅50%，且并非速度问题，模型常基于过时相机帧行动。该基准揭示机器人记忆在真实动态场景中的关键短板，推动更现实的评估。",
+      "tags": "query:agent-memory",
+      "abstract_en": "Robot agents built on frontier vision-language models now solve most robot memory benchmarks. Does this mean they can remember what they need in a home, where people and machines keep moving things? Existing memory benchmarks cannot answer this question, because they pause the simulator while the model thinks: nothing can change during a decision, so whatever the robot remembers is still true when it acts. We introduce RoboLiveMem, a benchmark that runs the same memory tasks twice, once with the world paused while the model thinks and once with the world running. It contains 29 task families in three tiers, from 16 realistic BEHAVIOR-1K scenes of homes, workshops and a restaurant to controlled ManiSkill tasks. Every task mixes real changes with harmless look-alikes and runs without any change, so that no fixed strategy succeeds, and most tasks have a twin that keeps the change in view, which separates forgetting from acting too late. Testing 16 models on 34,176 episodes, we find three surprises. (1) Paused results hide the problem: when a remembered object changes in a realistic scene, the 8 Claude and GPT models succeed in 97% of episodes on average with the world paused, but in only 50% with the world running, and their ranking changes: Claude Opus 5.5, which never fails when paused, succeeds in 44%. (2) Speed is not the fix: slower models do no worse, and models given only 2 s per decision still fall at least 36 points below their paused success. (3) Models see the change but act on camera frames from before it ended. Looking again just before acting closes most of the realistic gap, yet when identical objects are swapped several times, all nine models we test still lose points to memory.",
+      "source": "arxiv",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "paper_id": "202611/30/2611.29372v1-emotion-aware-and-context-grounded-dialogue-agents-for-personalized-video-game-interactions",
+      "section": "quick",
+      "title_en": "Emotion-Aware and Context-Grounded Dialogue Agents for Personalized Video Game Interactions",
+      "authors": "Michael Adjeisah, Jin Zhang, Pierluigi Vito Amadori, Ryan Spick, Eshani Kawshika Fernando, Kwame Omono Asamoah, Huiwen Zhao, Jian Jun Zhang, Guy Moss, Jian Chang",
+      "date": "2026-11-22",
+      "pdf": "https://arxiv.org/pdf/2611.29372v1",
+      "score": "6.0",
+      "evidence": "在NPC对话代理中集成记忆能力",
+      "tldr": "针对游戏中NPC对话缺乏情感感知与上下文一致性的问题，提出ChatNPC同伴，实时根据玩家情绪变化个性化响应。该方法整合序列数据，利用LLM工具调用提取记忆与约束，并采用游戏哨兵智能体、记忆模块和聊天规划工具进行推理。实验显示ChatNPC能捕捉情绪变化，生成自然带停顿叹息的回应，且忠实于游戏上下文。该工作提升了玩家沉浸感与叙事连续性。",
+      "tags": "query:agent-memory",
+      "abstract_en": "We present ChatNPC, a game companion that dynamically personalizes its responses in real time based on players' emotional shifts to enhance user immersion. The model integrates sequential data, leveraging the dynamic nature of streams to benefit from player information, spoken lines, and in-game context. We leverage recent progress in LLMs' tool-calling capabilities to extract vital information from memory and recognize potential constraints for accurate reasoning, thereby tackling the complexity of NPC conversation scenarios. The task is divided into a game sentinel-guided agent (SeGent), a memory capability, and a chat planning tool for reasoning instantiation. The approach uses a lightweight game template as an information framework, with relevant details and a thorough reasoning layout. We conduct extensive experiments on a newly developed game dataset for in-game context NPC dialogue and demonstrate that ChatNPC sequentially captures players' emotional shifts over time; responses are more naturalistic and human-like with appropriate conversational cues, pauses, and sighs; and utterances remain faithful to the dynamics of in-game context and player actions, supporting narrative continuity.",
+      "source": "arxiv",
+      "selection_source": "fresh_fetch"
+    }
+  ],
+  "errors": []
+}

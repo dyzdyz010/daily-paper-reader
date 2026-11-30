@@ -1,0 +1,96 @@
+{
+  "version": 2,
+  "extractor": "papercropper",
+  "figures": [
+    {
+      "url": "assets/figures/arxiv/2611.30047v1/fig-001.webp",
+      "caption": "",
+      "page": 0,
+      "index": 1,
+      "width": 1770,
+      "height": 558,
+      "label": "Figure"
+    },
+    {
+      "url": "assets/figures/arxiv/2611.30047v1/fig-002.webp",
+      "caption": "",
+      "page": 0,
+      "index": 2,
+      "width": 1807,
+      "height": 405,
+      "label": "Figure"
+    },
+    {
+      "url": "assets/figures/arxiv/2611.30047v1/fig-003.webp",
+      "caption": "",
+      "page": 0,
+      "index": 3,
+      "width": 751,
+      "height": 484,
+      "label": "Figure"
+    },
+    {
+      "url": "assets/figures/arxiv/2611.30047v1/fig-004.webp",
+      "caption": "",
+      "page": 0,
+      "index": 4,
+      "width": 855,
+      "height": 574,
+      "label": "Figure"
+    },
+    {
+      "url": "assets/figures/arxiv/2611.30047v1/fig-005.webp",
+      "caption": "",
+      "page": 0,
+      "index": 5,
+      "width": 829,
+      "height": 390,
+      "label": "Figure"
+    },
+    {
+      "url": "assets/figures/arxiv/2611.30047v1/fig-006.webp",
+      "caption": "",
+      "page": 0,
+      "index": 6,
+      "width": 1820,
+      "height": 570,
+      "label": "Figure"
+    },
+    {
+      "url": "assets/figures/arxiv/2611.30047v1/fig-007.webp",
+      "caption": "",
+      "page": 0,
+      "index": 7,
+      "width": 843,
+      "height": 466,
+      "label": "Figure"
+    },
+    {
+      "url": "assets/figures/arxiv/2611.30047v1/fig-008.webp",
+      "caption": "",
+      "page": 0,
+      "index": 8,
+      "width": 1788,
+      "height": 421,
+      "label": "Figure"
+    },
+    {
+      "url": "assets/figures/arxiv/2611.30047v1/fig-009.webp",
+      "caption": "",
+      "page": 0,
+      "index": 9,
+      "width": 819,
+      "height": 917,
+      "label": "Figure"
+    },
+    {
+      "url": "assets/figures/arxiv/2611.30047v1/fig-010.webp",
+      "caption": "",
+      "page": 0,
+      "index": 10,
+      "width": 864,
+      "height": 733,
+      "label": "Figure"
+    }
+  ]
+}
