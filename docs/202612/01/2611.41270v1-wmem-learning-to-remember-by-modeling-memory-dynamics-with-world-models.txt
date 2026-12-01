@@ -1,0 +1,430 @@
+Title: WMem: Learning to Remember by Modeling Memory Dynamics with World Models
+
+URL Source: https://arxiv.org/pdf/2611.41270v1
+
+Published Time: Tue, 01 Dec 2026 06:16:50 GMT
+
+Number of Pages: 13
+
+Markdown Content:
+# WMem: Learning to Remember by Modeling Memory Dynamics with World Models 
+
+## Huizu Lin 1, Tao Huang 2, Peixi Wu 1, Chengkai Huang 3, Zijie Liu 1, Xiangyu Yu 1,Jitong Song 4, Yansong Peng 1, Hebei Li 1,†, Lina Yao 3, Xiaoyan Sun 11University of Science and Technology of China, Hefei, China 
+
+2University of Chinese Academy of Sciences, Beijing, China 
+
+3University of New South Wales, Sydney, Australia 
+
+4The University of Hong Kong, Hong Kong, China 
+
+Abstract 
+
+Large language model (LLM) agents require persistent memory for extended interactions, yet existing memory-update methods struggle to preserve useful information reliably. Heuristic strategies may discard valuable memories, while learning-based approaches discover update policies through trial-and-error feedback. Even successful policies can mistakenly remove important information during individual updates, with such errors going unnoticed when the discarded memories happen not to be needed for downstream answers. Without assessing memory changes at each update, meth-ods struggle to provide fine-grained feedback for reliable memory evolution. To address these challenges, we introduce WMem , a framework that learns memory-update policies through world mod-eling and step-level predictive feedback. WMem comprises three complementary components: World Modeling for Memory Dynam-ics, Step-Level Predictive Feedback, and Memory Damage Check. The Memory World Model shares parameters with the policy and predicts whether information will be preserved, revised, or absent after the next update, using supervision from observed trajectories. Step-Level Predictive Feedback leverages prediction accuracy to guide the policy toward more appropriate update decisions for indi-vidual memory units, weighting guideline scores by the likelihood of observed memory dynamics. Memory Damage Check assesses changes against dialogue evidence and penalizes unsupported re-visions, unjustified omissions, and loss of contextual conditions. Experiments on PersonaMem, PrefEval, and PersonaBench demon-strate substantial overall improvements over strong baselines across extended interaction histories and noisy contexts. 
+
+CCS Concepts 
+
+• Computing methodologies → Natural language processing .
+
+Keywords 
+
+LLM Agents, Memory Update Learning, World Models, Predictive Feedback 
+
+1 Introduction 
+
+Large language model (LLM) agents require persistent memory to sustain interactions beyond their context windows. Early systems address this need through long-term storage and retrieval [37] and 
+
+> †Corresponding author
+
+hierarchical memory management [22]. Subsequent approaches or-ganize accumulated information through dynamically connected en-tries [30], selective extraction and consolidation [2], and reflection-based refinement for multimodal recommendation agents [4]. As interactions continue, however, agents must also decide which facts to preserve, which content to revise, and which information to discard. Recent research therefore treats memory updating as a learnable decision process. Reinforcement learning (RL) supports sequential memory overwriting [33], structured memory opera-tions [31], and memory construction guided by downstream task feedback [27]. Other approaches jointly optimize memory con-solidation and reasoning [38], or learn guidelines and strategies governing memory evolution [11, 29]. Despite these advances, exist-ing learning-based methods still optimize memory updates largely through trial-and-error feedback. Even when the resulting policy performs well, individual updates may mistakenly discard impor-tant facts or overwrite valid information. Such errors can remain undetected when the lost information happens not to be needed for downstream answers. Consequently, successful task outcomes may conceal changes to information unnecessary for the current answer. Guideline-based scores assess update quality, but do not explicitly train agents to anticipate how individual information units evolve. Modeling these dynamics provides finer-grained supervision for learning updates that incorporate new evidence while preserving relevant information and its essential contextual conditions. World models offer a framework for establishing this connection by learning how actions transform states. Recent advances demon-strate that learned environment dynamics can support policy op-timization through imagined experience [9]. For language agents, predicting action consequences can likewise support look-ahead decision-making and policy improvement through simulated expe-rience [7, 28]. These findings motivate modeling memory evolution through changes to individual information units. Each update may preserve facts, revise content, or remove conditions needed for sub-sequent reasoning. Predicting these changes provides finer-grained supervision beyond update scores and answer rewards. Through shared parameters, this objective helps the policy learn to incorpo-rate new evidence while preserving relevant information and condi-tions. To inform policy optimization, such predictions must also be translated into feedback for update decisions. Recent work studies action-level feedback [17], step-level rewards derived from trajec-tory preferences [19], and advantage assignment through trajectory graphs [16]. Motivated by these approaches, we investigate whether predicted memory dynamics can provide complementary feedback arXiv:2611.41270v1 [cs.AI] 30 Nov 2026 WWW ’27, May 10–14, 2027, Dublin, Ireland H. Lin et al. 
+
+Figure 1: (a) Existing memory updating approaches rely on task-level rewards without explicitly modeling memory evolution, potentially leading to unreliable updates and de-graded answer quality. (b) Our WMem predicts memory tran-sitions through world modeling, providing predictive guid-ance for more informed memory-update decisions and ulti-mately improving answer accuracy and reliability. 
+
+alongside guideline-based update scores. Guideline scores assess update quality, while predictive likelihoods indicate how well the world model captures observed information changes. Combining these complementary signals connects learned memory dynamics with update-quality assessments, allowing predictive feedback to inform memory-policy optimization. This raises a natural question: 
+
+Can anticipating how updates transform stored information provide useful supervision for learning more effective agent memory-update policies? 
+
+To this end, we introduce WMem , a framework for learning to remember by modeling memory dynamics with world models. As illustrated in Figure 1, WMem integrates three core mechanisms. (1) World Modeling for Memory Dynamics equips the memory policy with a shared-parameter world model that predicts whether selected information units will be preserved, revised, or absent af-ter the next update. Learning from observed trajectories provides unit-level supervision, coupling memory-policy learning with the prediction of how updates reshape information available for reason-ing. (2) (2) Step-Level Predictive Feedback uses observed-label likelihoods to adaptively weight update-level guideline scores, form-ing a process reward that complements downstream task feedback. This connects unit-level dynamics predictions with update-quality assessments, allowing learned memory dynamics to inform the trajectory-level optimization of the memory policy. (3) Memory Damage Check assesses changes against the available dialogue evidence, penalizing unsupported modifications, unjustified omis-sions, and loss of essential contextual conditions. It abstains when evidence is insufficient, complementing predictive feedback with explicit assessment of whether memory changes are justified. Gradient alignment regulates predictive supervision according to its compatibility with RL optimization, balancing dynamics learn-ing with policy improvement. Together, the memory dynamics, the evidence-grounded update assessment, and downstream task re-wards can guide the learning of effective memory-update policies. Our contributions are as follows: 
+
+• We propose WMem , a framework that learns world models of memory dynamics to capture how information evolves across successive updates, providing predictive supervision for learning to preserve and revise stored information. 
+
+• We develop step-level predictive feedback to connect mem-ory dynamics with policy optimization, complemented by an evidence-grounded memory damage check that guards against unsupported revisions, unjustified information loss, and erosion of essential context. 
+
+• Experiments on PersonaMem, PrefEval, and PersonaBench demonstrate improvements over strong baselines, while ab-lation studies and case analyses support the effectiveness of the proposed mechanisms. 
+
+2 Related Work 2.1 Memory Architectures for LLM Agents 
+
+Memory architectures determine how agents represent, organize, and access information beyond their context windows. MemoryOS coordinates hierarchical storage and retrieval [15], while MIRIX distributes memory management across specialized agents and complementary memory types [26]. Related retrieval architectures include RAPTOR, which builds trees of recursive summaries to access information at multiple abstraction levels [23]. HippoRAG combines knowledge graphs with Personalized PageRank [13], and HippoRAG 2 strengthens passage integration and LLM-assisted re-trieval [14]. A-MEM maintains interconnected notes with evolving contextual representations [30], while LightMem separates sensory filtering, short-term organization, and long-term consolidation [5]. Nemori further uses prediction error to distill semantic knowledge from coherent episodes [20]. These approaches emphasize how information is organized, consolidated, and retrieved. Our work focuses on learning how memory should change as new evidence arrives and existing information must be reconsidered. We learn a world model of memory dynamics to predict whether information units will be preserved, revised, or absent after an update, provid-ing predictive supervision for memory-policy learning. Whereas prediction-based knowledge distillation uses prediction error to ex-tract useful knowledge, predictive objective models consequences of memory updates and connects them with policy learning. 
+
+2.2 Learning Memory Update Strategies 
+
+Learning-based approaches optimize memory management through task feedback and accumulated experience. Memory-R1 learns struc-tured memory operations and answer generation through outcome-driven reinforcement learning [31]. MemCoE introduces learned guidelines and guideline-aligned process rewards [29], while HiPS WMem: Learning to Remember by Modeling Memory Dynamics with World Models WWW ’27, May 10–14, 2027, Dublin, Ireland 
+
+co-evolves shared and user-specific strategies alongside the pol-icy [11]. MemSkill learns to select reusable memory skills and re-fines them through difficult cases [34]. Complementary approaches improve experience reuse: MemRL learns utility estimates over episodic memories with a frozen language model [35], Memp main-tains evolving procedural instructions [6], and ReasoningBank ex-tracts generalizable strategies from self-judged successful and failed trajectories [21]. These methods improve memory management through task feedback, learned strategies, or reusable experience. Our method extends guideline-based supervision with a world model of memory dynamics that captures how information evolves across successive updates. We use the likelihoods of observed tran-sitions to adaptively weight update scores, connecting predictive feedback with trajectory-level policy optimization. Our memory damage check further uses dialogue evidence to identify unsup-ported revisions, unjustified omissions, and loss of essential context. 
+
+2.3 World Models and Predictive Feedback 
+
+World models support agent learning and decision-making by pre-dicting action consequences. Dreamer 4 learns control policies within a world model trained from offline data [10]. For web agents, WMA predicts salient observation changes [1], while WebDreamer simulates candidate outcomes for planning [8]. WebEvolver com-bines training experience generation with look-ahead decisions [7], and WebWorld scales learned simulation for training and search [28]. A related line of work studies feedback for individual decisions. AgentPRM learns process evaluations from Monte Carlo rollout targets [3]; iStar derives implicit step rewards from trajectory pref-erences [19]; and SALT refines step-level advantages through tra-jectory graphs [16]. While these world models simulate external environments and process reward methods evaluate intermediate decisions, our method models the evolution of the agent’s own memory. We learn from observed information-state dynamics and use their likelihoods to modulate guideline-based process rewards, connecting predictive modeling with feedback for individual mem-ory updates. Our approach uses memory evolution as a source of training supervision without requiring imagined environment rollouts or return prediction. We further combine the predictive feedback with evidence-grounded damage assessment to distin-guish predictable changes from justified updates. 
+
+3 Method 
+
+We introduce WMem, a framework that learns memory-update policies through information-state prediction and predictive step feedback. WMem jointly optimizes a memory policy model and a shared-parameter world model, uses observed dynamics likelihoods to reweight memory-update scores, and incorporates the evidence-constrained supervision to discourage information damage. 
+
+3.1 Problem Formulation 
+
+Sequential memory updating. Let a training instance be 𝑥 =
+
+(C , 𝑞, 𝑦 ∗), where C = (𝑐 1, . . . , 𝑐 𝑛 ) is an interaction history parti-tioned into ordered context chunks, 𝑞 is a downstream query, and 
+
+𝑦 ∗ is its reference answer. The agent maintains a bounded textual memory 𝑚 𝑡 after processing chunk 𝑐 𝑡 , starting from an empty mem-ory 𝑚 0 = ∅. At step 𝑡 , policy receives update prompt with guideline 
+
+G following MemCoE [29]: 
+
+𝜅 𝑡 = Aggr (G , 𝑐 𝑡 , 𝑚 𝑡 −1) (1) where Aggr (·) means aggregation the prompt and then generates a memory-update action by the policy model 𝜋 𝜃 :
+
+𝑎 𝑡 ∼ 𝜋 𝜃 (· | 𝜅 𝑡 ), 𝑚 𝑡 = Apply (𝑚 𝑡 −1, 𝑎 𝑡 ). (2) Here, 𝑎 𝑡 is a textual action that specifies a complete rewrite of the memory, while 𝑚 𝑡 denotes the resulting memory state. Preservation, revision, and removal are realized through the rewritten content rather than a separate discrete action vocabulary. The output length is bounded by a memory-token budget. After processing all chunks, the same language model generates an answer: ˆ𝑦 ∼ 𝜋 𝜃 
+
+ · | Aggr (𝑞, 𝑚 𝑛 ). (3) 
+
+History-augmented decision process. We formulate the interaction as a finite-horizon, history-augmented partially observable Markov decision process (POMDP): 
+
+M = (S , O, A, 𝑃, 𝑟, 𝛾 ), (4) where S and O are the state and observation spaces, A is the space of generated text actions, 𝑃 is the transition kernel, 𝑟 is the reward function and we set 𝛾 = 1 for undiscounted finite-horizon optimization. For a task instance 𝑥 , the environment state is: 
+
+𝑠 𝑡 = (𝑥, 𝑡, 𝑚 0: 𝑡 −1), (5) The policy observes the prompt 𝑜 𝑡 = 𝜅 𝑡 and generates an action 
+
+𝑎 𝑡 . The environment applies this action to obtain 𝑚 𝑡 , records the updated memory, and advances the context index: 
+
+𝑠 𝑡 +1 = 𝐹 (𝑠 𝑡 , 𝑎 𝑡 ) =  𝑥, 𝑡 + 1, 𝑚 0: 𝑡 −1 ⊕ 𝑚 𝑡 ), (6) where ⊕ appends a memory state to the sequence. The next ob-servation 𝑜 𝑡 +1, specified by Ω from 𝑠 𝑡 +1, contains 𝑚 𝑡 and 𝑐 𝑡 +1 for another update, or 𝑚 𝑛 and the query for the final answer. The history-augmented state satisfies the Markov property: 
+
+𝑃 (𝑠 𝑡 +1 | 𝑠 1: 𝑡 , 𝑎 1: 𝑡 ) = 𝑃 (𝑠 𝑡 +1 | 𝑠 𝑡 , 𝑎 𝑡 ). (7) An additional terminal action produces ˆ 𝑦 finally. The full state describes the environment rather than the policy input: unread chunks and the reference answer remain hidden. We therefore do not assume that 𝑚 𝑡 −1 is a sufficient statistic for the complete interaction history. Let 𝜏 = (𝑎 1, . . . , 𝑎 𝑛 , ˆ𝑦 ) denote a generated action trajectory, with memory states determined by applying its updates. The underlying task objective is as follow: max  
+
+> 𝜃
+
+E𝑥 ∼D E𝜏 ∼𝜋 𝜃 (· | 𝑥 ) [𝑌 (𝜏 )] , (8) where 𝑌 (𝜏 ) is the reference answer score in the downstream query, with 𝑌 (𝜏 ) ∈ { 0, 1} in our training setup. WMem introduces ad-ditional supervision to learn memory updates that preserve the relevant information and incorporate new useful evidence, support-ing more accurate answers to downstream queries. WWW ’27, May 10–14, 2027, Dublin, Ireland H. Lin et al. 
+
+Figure 2: Overall framework of WMem. Given a context chunk, a query, and a fixed guideline, the policy sequentially updates memory, while the world model predicts memory-state transitions and learns from observed outcomes. Step-Level Predictive Feedback uses dynamics prediction errors to reweight guideline scores, which are combined with task rewards and evidence-based memory damage penalties to guide GRPO updates. 
+
+3.2 World Modeling for Memory Dynamics 
+
+Memory Dynamics Representation and Supervision. We character-ize memory dynamics through the evolution of information units across consecutive memory states. For trajectory 𝜏 , a determinis-tic procedure extracts the sets of complete textual units from the memory 𝑚 𝑡 at the step 𝑡 :
+
+{𝑢 𝑡,𝑗 }𝐾 𝑡  
+
+> 𝑗 =1
+
+= ExtractUnits (𝑚 𝑡 ), (9) where 𝐾 𝑡 is the number of extracted units. The procedure retains intact memory lines, preserving temporal qualifiers, contextual conditions, and negations. Each unit may contain multiple related facts, allowing its content to be tracked together with the condi-tions under which it applies. We describe each unit’s state in the subsequent memory using three labels: 
+
+Z = {preserved , revised , absent }. (10) A unit is preserved if its substantive content and qualifying condi-tions remain expressed, including through paraphrase. It is revised if corresponding information remains but its value, validity, temporal scope, or contextual conditions change. It is absent if the subsequent memory no longer expresses the information it conveys. These cate-gories capture semantic changes rather than differences in wording alone. To obtain supervision, a frozen Qwen2.5-7B-Instruct annota-tor 𝐽 state compares each unit with the subsequent memory: 
+
+𝑧 𝑡,𝑗 = 𝐽 state (𝑢 𝑡,𝑗 , 𝑚 𝑡 , 𝑚 𝑡 +1), (11) where 𝑧 𝑡,𝑗 ∈ Z denotes the dynamics pseudo-label of unit 𝑗 at step 𝑡 . Labels of preserved or revised require supporting quotations from 𝑚 𝑡 +1. The labels supervise learning of memory dynamics by describing observed information changes, without establishing whether those changes are justified to train predictive world model. 
+
+Shared-Parameter World Model. For each annotation, we con-struct a prediction prompt from prediction instruction prompt 𝑃 𝑝𝑟𝑒𝑑 ,policy prompt 𝜅 𝑡 , generated memory 𝑚 𝑡 , and extracted unit 𝑢 𝑡,𝑗 :
+
+𝑣 𝑡,𝑗 = Aggr (𝑃 𝑝𝑟𝑒𝑑 , 𝜅 𝑡 , 𝑚 𝑡 , 𝑢 𝑡,𝑗 ). (12) The world model shares all language-model parameters 𝜃 with the memory policy model. Given 𝑣 𝑡,𝑗 , it predicts the unit’s state after the next memory update. The next context chunk 𝑐 𝑡 +1 and memory 
+
+𝑚 𝑡 +1 are excluded from the prediction input, as are annotation quotations, reference answers, and reward values. Thus, future information supplies the training target but is not available to the predictor. Let Bpred denote the set of memory units examples 
+
+(𝑣 𝑡,𝑗 , 𝑧 𝑡,𝑗 ). We map the three dynamics labels (preserved, revised, absent) to single tokens using ℓ : Z → { A, B, C} and train the model to generate label token followed by EOS. Prediction objective WMem: Learning to Remember by Modeling Memory Dynamics with World Models WWW ’27, May 10–14, 2027, Dublin, Ireland 
+
+averages negative log-likelihood over these two target tokens: 
+
+Lpred = − 12|B pred |∑︁ (𝑣 𝑡,𝑗 ,𝑧 𝑡,𝑗 ) ∈ B pred 
+
+h
+
+log 𝜋 𝜃 
+
+ ℓ (𝑧 𝑡,𝑗 ) | 𝑣 𝑡,𝑗 
+
+
+
++ log 𝜋 𝜃 
+
+ EOS | 𝑣 𝑡,𝑗 , ℓ (𝑧 𝑡,𝑗 )i
+
+.
+
+(13) This objective couples memory-policy learning with unit-level dynamics prediction through shared parameters, without future-dialogue generation or simulation of alternative update trajectories. 
+
+3.3 Step-Level Predictive Feedback 
+
+Guideline scores assess update quality, while predictive likelihoods indicate how well the world model captures the resulting informa-tion changes. We combine these complementary signals through bounded weights that adjust each update score’s contribution to the process reward, incorporating learned memory dynamics into trajectory-level optimization of the memory policy. 
+
+Predictive Likelihood. Before updating the policy model, we eval-uate the state labels using the previous parameter snapshot 𝜃 old .We compute the mean negative log-likelihood of their observed labels obtained by the annotaor above: 
+
+𝑑 𝑡 = − 1
+
+|𝐾 𝑡 −1 | 
+
+> 𝐾 𝑡 −1
+
+∑︁ 
+
+> 𝑗 =1
+
+log 𝜋 𝜃 old 
+
+ ℓ (𝑧 𝑡 −1,𝑗 ) | 𝑣 𝑡 −1,𝑗 
+
+, (14) where ℓ (𝑧 𝑡 −1,𝑗 ) is the label token corresponding to the annotated information state, and 𝑣 𝑡 −1,𝑗 is the associated prediction prompt. Probabilities are computed over the full vocabulary without renor-malization over label tokens. We convert it into update weight: 
+
+𝑤 𝑡 = 1 + 𝜂 exp (− 𝑑 𝑡 ) (15) Here, exp (− 𝑑 𝑡 ) is the geometric mean of the observed state-token probabilities. The weight is attached to update 𝑡 , which produces the memory in which the labeled changes are observed. The first update and updates without valid labels receive unit weight. 
+
+Weighted Process Reward. For a trajectory with 𝑛 updates, each guideline score 𝑔 𝑡 evaluates how well the corresponding update fol-lows the fixed memory-management guideline, including informa-tion retention, evidence integration, and organizational consistency according to [29]. We aggregate these scores as: 
+
+𝑅 𝑓 =
+
+Í𝑛 𝑡 =1 𝑤 𝑡 𝑔 𝑡 
+
+Í𝑛 𝑡 =1 𝑤 𝑡 
+
+. (16) Inspired by Nemori [20], which uses discrepancies between pre-dicted content and observed interactions to identify missing knowl-edge and enrich semantic memory. We bring this predictive per-spective to policy learning: the auxiliary objective improves the modeling of memory dynamics, while reward weighting gives mod-estly greater emphasis to update scores whose associated changes are better captured by the model. These mechanisms connect assess-ments of the update quality with the learned dynamics of memory. 
+
+3.4 Memory Damage Check 
+
+Predictive likelihood does not establish whether a memory change is justified, while overall guideline scores may overlook localized information damage. We therefore introduce an evidence-grounded penalty that explicitly accounts for unsupported changes, unjusti-fied omissions, and loss of essential conditions. For update 𝑡 , we obtain 𝐾 𝑡 −1 memory units from the previous memory 𝑚 𝑡 −1, independently of the generated update. A frozen evaluator examines these units using current chunk, retrieved ex-cerpts from already-consumed dialogue, and the updated memory. We consider three damage categories: unsupported change , unsup-ported drop , and lost condition . The last category captures removal of a material temporal, contextual, or negation constraint. Valid revisions, reasonable compression, and justified removal receive no penalty. For a selected unit 𝑗 , We define: 
+
+𝐷 𝑡,𝑗 = I [a damage annotation passes evidence checks ] . (17) An annotation must cite an exact quotation from a supplied raw-dialogue source. Claims of changed content additionally require a quotation from the updated memory. Ambiguous, malformed, and unsupported annotations receive 𝐷 𝑡,𝑗 = 0. The trajectory-level damage score is computed as follow: 
+
+𝑅 𝑝 =
+
+Í𝑛 𝑡 =1
+
+Í𝐾 𝑡 −1 
+
+> 𝑗 =1
+
+𝐷 𝑡,𝑗 
+
+Í𝑛 𝑡 =1 𝐾 𝑡 −1
+
+. (18) All selected units remain in the denominator, including those with uncertain or rejected annotations. Thus, abstention does not in-crease the contribution of other penalties. Evidence checks use only already-consumed dialogue and do not access unread chunks or reference answers. They provide conservative process supervision, while remaining subject to frozen evaluator’s semantic judgment. 
+
+3.5 Trajectory Reward and Policy Optimization 
+
+Combined trajectory reward. For each trajectory 𝜏 , we combine the answer reward 𝑅 𝑎 , predictively weighted guideline reward 𝑅 𝑓 ,and memory damage penalty 𝑅 𝑝 to obtain the trajectory reward: 
+
+𝑅 = 12
+
+
+
+𝑅 𝑎 + 𝑅 𝑓 
+
+− 𝜆 𝑑 𝑅 𝑝 , (19) where 𝑅 𝑎 ∈ { 0, 1} indicates whether the final answer 𝑦 ∗ is equal to ˆ𝑦 , providing task-level feedback on the usefulness of the maintained memory. The nonnegative penalty 𝑅 𝑝 measures evidence-supported memory damage, and 𝜆 𝑑 controls its contribution. The resulting rewards R = (𝑅 1, . . . , 𝑅 𝑖 , . . . , 𝑅 𝐺 ) are used for group-relative advan-tage estimation. 
+
+Group-relative policy optimization. For each training instance, we sample 𝐺 trajectories using the policy 𝜋 𝜃 old . We compute each trajectory’s advantage by centering its reward within the group: ¯𝑅 = 1
+
+𝐺 
+
+> 𝐺
+
+∑︁ 
+
+> 𝑖 =1
+
+𝑅 𝑖 , 𝐴 𝑖 = 𝑅 𝑖 − ¯𝑅. (20) We use 𝐺 = 2 and omit normalization by the within-group standard deviation. The resulting group-relative advantage 𝐴 𝑖 is assigned to all generated memory and answer tokens in trajectory 𝜏 𝑖 and used in the clipped GRPO objective. Therefore, the predictive feedback and the memory damage assessment guide policy learning through the all combined trajectory reward. WWW ’27, May 10–14, 2027, Dublin, Ireland H. Lin et al. 
+
+Table 1: Overall comparison across eight evaluation settings. We report results on PersonaMem (32K/128K) (In-Domain), PrefEval (Explicit/Implicit) (Out-of-Domain), and PersonaBench under different noise levels (Out-of-Domain). Higher is better. The best and second-best results in each column are highlighted in light red and light blue, respectively. Method PersonaMem PrefEval PersonaBench (Noise Level) 32K 128K Explicit Implicit w/o Noise 0.3 0.5 0.7 Overall 
+
+Long Context 34.60 25.05 31.70 30.80 29.00 19.10 17.83 13.00 26.94 RAG 47.40 38.90 47.80 32.40 29.09 28.16 24.31 23.00 36.46 Mem0 46.02 39.67 57.60 46.40 17.60 19.75 19.22 17.80 37.81 A-Mem 47.06 38.22 62.30 52.80 30.32 28.56 25.19 24.45 42.44 LightMem 48.79 39.93 64.20 54.80 19.08 18.74 19.65 17.80 40.89 MemAgent 56.40 48.40 75.30 65.50 20.10 19.29 16.57 16.20 46.95 Mem-𝛼 55.36 47.45 73.30 63.40 19.37 17.68 16.4 12.33 45.40 MemSkill 54.33 49.25 80.20 68.20 32.67 29.53 26.31 25.87 51.53 MemCoE 62.88 52.69 81.60 76.50 32.69 29.96 26.83 25.56 55.20 
+
+WMem (Ours) 71.11 58.64 85.30 81.30 33.87 30.27 27.70 25.70 59.19 
+
+GRPO-based policy optimization. We optimize the policy using group-relative advantages 𝐴 𝑖 computed from the combined trajec-tory rewards. For each generated token 𝑎 𝑖,𝑘 with context ℎ𝑖,𝑘 , let 
+
+𝜌 𝑖,𝑘 (𝜃 ) = 𝜋 𝜃 (𝑎 𝑖,𝑘 | ℎ𝑖,𝑘 )/ 𝜋 𝜃 old (𝑎 𝑖,𝑘 | ℎ𝑖,𝑘 ) denote the policy probabil-ity ratio. The policy objective is: 
+
+LGRPO = − 1
+
+𝑍 ∑︁ 𝑖,𝑘 
+
+𝑀 𝑖,𝑘 min 
+
+
+
+𝜌 𝑖,𝑘 (𝜃 )𝐴 𝑖 ,
+
+clip  𝜌 𝑖,𝑘 (𝜃 ), 1 − 𝜖, 1 + 𝜖 𝐴 𝑖 
+
+
+
++ 𝜆 KL LKL 
+
+(21) where 𝑀 𝑖,𝑘 masks valid generated tokens, 𝑍 = Í𝑖,𝑘 𝑀 𝑖,𝑘 , and LKL 
+
+regularizes the policy against a frozen reference model. We set 
+
+𝜖 = 0.2 and 𝜆 KL = 10 −3. Prompt and padding tokens are excluded, and advantages are treated as constants. Our implementation addi-tionally uses dual clipping, as detailed in the appendix. 
+
+3.6 Gradient Predictive Learning Coefficient 
+
+The auxiliary predictor and the memory policy share parameters, so their gradients may favor different updates. We regulate the strength of prediction learning using their gradient alignment: 
+
+gGRPO = ∇𝜃 LGRPO , gpred = ∇𝜃 Lpred . (22) Their cosine similarity is computed as: 
+
+𝑐 𝑠 = ⟨gGRPO , gpred ⟩∥gGRPO ∥2 ∥gpred ∥2
+
+. (23) We set 𝑐 𝑠 = 0 when either norm is zero or the similarity cannot be computed reliably. The alignment factor is: 
+
+𝑓 𝑠 = 1 + 𝜉 clip (𝑐 𝑠 , −1, 1), (24) where 𝜉 = 0.1. This bounds the modulation to 𝑓 𝑠 ∈ [ 0.9, 1.1].After obtaining the total reward including task reward, stepped guideline reward and the penalty reward, we can get the per-step objective with the world agent predictive loss: 
+
+LWMem = LGRPO + 𝛽 𝑠 sg (𝑓 𝑠 )L pred . (25) where the 𝛽 (𝑠 ) we set here is 0.002. The alignment factor is com-puted from the current gradients and held fixed during the update, without second-order differentiation. We then apply the existing gradient clipping and AdamW optimizer. 
+
+4 Experiments 4.1 Experiment Setup 
+
+4.1.1 Benchmarks. Following the general experimental setup of MemCoE [29], we evaluate WMem on three benchmarks cover-ing different context lengths, query types, and noise levels. Per-sonaMem [12] serves as our in-domain benchmark, with 32K and 128K settings that assess memory-based question answer-ing over extended dialogue histories. We train on 300 questions from PersonaMem-32K and evaluate on held-out questions. PrefE-val [36] serves as an out-of-domain benchmark with explicit and implicit preference settings, testing whether the maintained mem-ory captures information that is directly stated or must be inferred from interactions. PersonaBench [24] further evaluates out-of-domain performance under noisy evidence. We consider a noise-free setting and noise levels of 0.3, 0.5, and 0.7 to examine robustness as noise increases. Together, these benchmarks provide eight evalu-ation settings for assessing the effectiveness, generalization, and noise robustness of memory updates. 
+
+4.1.2 Baselines. We consider three categories of baselines to evalu-ate our framework against different types of memory management paradigms. Context-based methods include Long Context [18], WMem: Learning to Remember by Modeling Memory Dynamics with World Models WWW ’27, May 10–14, 2027, Dublin, Ireland  
+
+> (a) Prediction error and test accuracy. (b) Memory state composition.
+
+Figure 3: Training dynamics of WMem methods on PersonMem 32K. Left: prediction NLL and test accuracy. Right: proportions of preserved, revised, and absent memory units, aggregated within each training interval. 
+
+which directly answers queries using the dialogue history within the available context window, relying on the model’s contextual un-derstanding, and RAG , which retrieves relevant dialogue segments based on the current query to support answer generation. Memory-system baselines explicitly maintain external memories for long-term information retention, including Mem0 [2], which extracts, consolidates, and retrieves salient conversational information; A-MEM [30], which organizes memories into interconnected notes with dynamic linking and revision as new information becomes available; and LightMem [5], which combines sensory filtering, topic-aware consolidation, and offline long-term memory updates for efficient memory management. Reinforcement Learning-based memory methods optimize memory management policies through learning-based objectives, including MemAgent [33], which learns sequential memory compression and updating through re-inforcement learning; Mem-𝛼 [27], which learns adaptive memory construction and tool-based operations using downstream question-answering feedback; MemSkill [34], which learns to select reusable memory skills and progressively refines the skill set by reviewing difficult cases; and MemCoE [29], which combines the memory guideline induction with guideline-aligned reinforcement learning to guide the memory update decisions. 
+
+4.1.3 Implementation Details. Following settings of MemCoE, we initialize WMem with Qwen2.5-7B-Instruct [32], sharing param-eters between the memory update policy and the world model. Additionally, we employ a separate, frozen Qwen2.5-7B-Instruct model as the memory dynamics annotator to identify memory state transitions, whose parameters remain fixed throughout training. All the Experiments were conducted on 8 NVIDIA H200 GPUs. For retrieval, we adopt all-MiniLM-L6-v2 [25] and retrieve the top-10 candidate. We use AdamW with a learning rate of 10 −6 and 20 warmup steps. The predictive loss coefficient is set as 2 × 10 −3. Pre-dictive reward weighting and gradient-alignment modulation both use a scale of 0.1. The final reward equally weights task success and 
+
+Table 2: Ablation study of each components of WMem on PersonaMem and PrefEval benchmarks. Setting PersonaMem PrefEval 32K 128K Explicit Implicit WMem 71.11 58.64 85.30 81.30 
+
+w/o Penalty 69.46 57.06 80.40 77.60 w/o EOS 68.51 56.44 79.50 74.20 w/o SF (Step Feedback) 68.25 56.11 77.30 73.70 w/o 𝐿 𝑝𝑟𝑒𝑑 68.17 54.64 76.10 73.50 w/o Penalty & SF 68.08 55.99 75.80 71.40 w/o Coefficient 66.18 55.01 74.60 68.80 
+
+Table 3: Effectiveness of the world agent’s prediction horizon. PersonaMem PrefEval Setting 32K 128K Explicit Implicit 1-Step Horizon 71.11 58.64 85.30 81.30 
+
+2-Step Horizon 66.18 56.44 78.50 77.70 3-Step Horizon 65.31 49.21 78.00 77.50 the prediction-weighted guideline score, with a damage penalty coefficient of 0.01. More detailed information about the benchmarks and training parameters are provided in supplemental materials. 
+
+4.2 Main Results 
+
+Overall performance. Table 1 shows that WMem achieves the best results in seven of the eight evaluation settings, with an over-all score of 59.19 compared with 55.20 for the strongest baseline, WWW ’27, May 10–14, 2027, Dublin, Ireland H. Lin et al. 
+
+Figure 4: Case studies across three benchmarks. WMem recalls reading-related pressure (left), applies a narrative-learning preference (middle), and correctly identifies employment status (right). Excerpts are condensed for readability. 
+
+Figure 5: Effect of the prediction loss coefficient 𝛽 on PersonaMem-32K (line) and PrefEval Explicit/Implicit (bars). 
+
+MemCoE. On PersonaMem, WMem achieves 71.11 and 58.64 in the 32K and 128K settings, respectively, exceeding MemCoE by 8.23 and 5.95 percentage points. These improvements support the effec-tiveness of the learned memory-update policy across both context lengths. Nevertheless, performance decreases in the 128K setting for all methods, highlighting the difficulty of maintaining useful information over longer interaction histories. 
+
+Out-of-domain generalization. WMem also improves perfor-mance on PrefEval and PersonaBench without benchmark-specific policy training. On PrefEval, it achieves 85.30 and 81.30 in the ex-plicit and implicit settings, surpassing MemCoE by 3.70 and 4.80 percentage points, respectively. The improvement in the implicit setting suggests that the learned policy can retain evidence use-ful for responding to preferences that are not directly stated. On PersonaBench, WMem achieves the highest scores without noise and at noise levels of 0.3 and 0.5, outperforming MemCoE by 1.18, 0.31, and 0.87 percentage points, respectively. At a noise level of 0.7, WMem scores 25.70, slightly below MemSkill’s 25.87 but above MemCoE’s 25.56. These results indicate generalization across bench-marks, although the smaller gains on PersonaBench suggest that noisy evidence remains a substantial challenge. 
+
+Training dynamics and memory quality. Figure 3 provides insight into the learning process. Prediction NLL decreases from its initially high level and subsequently fluctuates around 1.0, while test accuracy increases from 47.40% to 71.11%. Meanwhile, the pro-portion of preserved memory units rises from 42.5% to 50.0%, and the absent proportion decreases from 18.9% to 13.3%. The revised proportion changes from 38.6% to 36.7%, indicating continued re-vision alongside increased retention. These trends are consistent with improved memory maintenance, although the state propor-tions alone do not establish the correctness of individual updates. The cases in Figure 4 illustrate how retained information supports subsequent answers. On PersonaMem, WMem preserves the pres-sure associated with reading deadlines and recalls it when reading challenges are mentioned again. MemCoE instead refers to cook-ing competitions, while MemSkill incorrectly recalls enjoyment of deadline pressure. On PrefEval, WMem retains the preference for narrative-based learning and recommends connecting historical events through stories; both baselines recommend less-preferred flashcards. On PersonaBench, WMem retains evidence of ongoing professional activity and correctly identifies the user as employed, whereas MemCoE answers “unemployed.” 
+
+4.3 Ablation Study 
+
+Effect of individual components. Table 2 shows that all ab-lated variants underperform full WMem across all four settings. Removing predictive step feedback reduces accuracy by 2.86 and 2.53 percentage points on PersonaMem-32K and 128K, respectively, and by 8.00 and 7.60 points on PrefEval Explicit and Implicit. Re-moving Lpred lowers PrefEval Explicit and Implicit accuracy by 9.20 and 7.80 points, respectively, supporting the value of predic-tive supervision for out-of-domain performance. Removing the WMem: Learning to Remember by Modeling Memory Dynamics with World Models WWW ’27, May 10–14, 2027, Dublin, Ireland 
+
+penalty or EOS also consistently reduces accuracy across bench-marks. Jointly removing the penalty and step feedback performs worse than removing either component alone across all four set-tings and removing the coefficient yields the lowest accuracy. 
+
+Prediction horizon and prediction loss coefficient. As shown in Table 3, one-step prediction performs best across all settings. Extending the horizon to three steps reduces PersonaMem-128K accuracy from 58.64% to 49.21%, suggesting greater uncertainty over longer horizons. Intervening updates may make longer-range targets less informative for the current update, favoring supervision of immediate memory changes. Figure 5 shows that 𝛽 = 0.002 performs best on PersonaMem-32K and PrefEval Explicit, while 
+
+𝛽 = 0.001 substantially degrades PrefEval performance. Increasing 
+
+𝛽 does not consistently improve accuracy: although 𝛽 = 0.005 performs better on PrefEval Implicit, it yields lower accuracy on other settings. Results support 𝛽 = 0.002 as a balanced choice. 
+
+5 Conclusion 
+
+We presented WMem, a framework for learning memory updates through world models and step-level predictive feedback. WMem models information dynamics and uses predictive likelihoods to weight update-level guideline scores, complementing task rewards and an evidence-grounded memory damage penalty while keeping the guideline fixed. Experiments on PersonaMem, PrefEval, and PersonaBench demonstrate improved overall performance across in-domain and out-of-domain settings. Ablation studies support the contributions of predictive supervision and reward weighting. These findings suggest that modeling memory dynamics can guide policies to preserve relevant information and incorporate new evi-dence for reasoning over extended interactions. 
+
+References 
+
+[1] Hyungjoo Chae, Namyoung Kim, Kai Tzu-iunn Ong, Minju Gwak, Gwanwoo Song, Jihoon Kim, Sunghwan Kim, Dongha Lee, and Jinyoung Yeo. 2025. Web Agents with World Models: Learning and Leveraging Environment Dynamics in Web Navigation. In The Thirteenth International Conference on Learning Represen-tations . https://arxiv.org/abs/2410.13232 [2] Prateek Chhikara, Dev Khant, Saket Aryan, Taranjeet Singh, and Deshraj Yadav. 2025. Mem0: Building Production-Ready AI Agents with Scalable Long-Term Memory. arXiv preprint arXiv:2504.19413 (2025). https://arxiv.org/abs/2504.19413 [3] Sanjiban Choudhury. 2025. Process Reward Models for LLM Agents: Practical Framework and Directions. arXiv preprint arXiv:2502.10325 (2025). https://arxiv. org/abs/2502.10325 [4] Hao Cong, Huizu Lin, Zihan Wang, Chengkai Huang, Quan Z. Sheng, and Lina Yao. 2026. Seeing and Reflecting: Multimodal Memory-Enhanced Agent Collaboration for Recommendation. arXiv preprint arXiv:2607.07108 (2026). https://arxiv.org/abs/2607.07108 [5] Jizhan Fang, Xinle Deng, Haoming Xu, Ziyan Jiang, Yuqi Tang, Ziwen Xu, Shumin Deng, Yunzhi Yao, Mengru Wang, Shuofei Qiao, Huajun Chen, and Ningyu Zhang. 2025. LightMem: Lightweight and Efficient Memory-Augmented Generation. 
+
+arXiv preprint arXiv:2510.18866 (2025). https://arxiv.org/abs/2510.18866 [6] Runnan Fang, Yuan Liang, Xiaobin Wang, Jialong Wu, Shuofei Qiao, Pengjun Xie, Fei Huang, Huajun Chen, and Ningyu Zhang. 2025. Memp: Exploring Agent Procedural Memory. arXiv preprint arXiv:2508.06433 (2025). https://arxiv.org/ abs/2508.06433 [7] Tianqing Fang, Hongming Zhang, Zhisong Zhang, Kaixin Ma, Wenhao Yu, Haitao Mi, and Dong Yu. 2025. WebEvolver: Enhancing Web Agent Self-Improvement with Co-evolving World Model. In Proceedings of the 2025 Conference on Em-pirical Methods in Natural Language Processing . Association for Computational Linguistics, 8959–8975. doi:10.18653/v1/2025.emnlp-main.454 [8] Yu Gu, Kai Zhang, Yuting Ning, Boyuan Zheng, Boyu Gou, Tianci Xue, Cheng Chang, Sanjari Srivastava, Yanan Xie, Peng Qi, Huan Sun, and Yu Su. 2024. Is Your LLM Secretly a World Model of the Internet? Model-Based Planning for Web Agents. arXiv preprint arXiv:2411.06559 (2024). https://arxiv.org/abs/2411.06559 [9] Danijar Hafner, Jurgis Pasukonis, Jimmy Ba, and Timothy Lillicrap. 2025. Mas-tering Diverse Control Tasks through World Models. Nature 640 (2025), 647–653. doi:10.1038/s41586-025-08744-2 [10] Danijar Hafner, Wilson Yan, and Timothy Lillicrap. 2025. Training Agents Inside of Scalable World Models. arXiv preprint arXiv:2509.24527 (2025). https://arxiv. org/abs/2509.24527 [11] Yupeng Han, Shuochen Liu, Kai Zhang, Ze Liu, Zhihong Pan, and Xianquan Wang. 2026. Learning What to Share and What to Personalize: Hierarchical Strategy Co-Evolution for Agent Memory. arXiv preprint arXiv:2608.25329 (2026). https://arxiv.org/abs/2608.25329 [12] Bowen Jiang, Zhuoqun Hao, Young-Min Cho, Bryan Li, Yuan Yuan, Sihao Chen, Lyle Ungar, Camillo J. Taylor, and Dan Roth. 2025. Know Me, Respond to Me: Benchmarking LLMs for Dynamic User Profiling and Personalized Responses at Scale. arXiv preprint arXiv:2504.14225 (2025). https://arxiv.org/abs/2504.14225 [13] Bernal Jiménez Gutiérez, Yiheng Shu, Yu Gu, Michihiro Yasunaga, and Yu Su. 2024. HippoRAG: Neurobiologically Inspired Long-Term Memory for Large Language Models. arXiv preprint arXiv:2405.14831 (2024). https://arxiv.org/abs/2405.14831 [14] Bernal Jiménez Gutiérez, Yiheng Shu, Weijian Qi, Sizhe Zhou, and Yu Su. 2025. From RAG to Memory: Non-Parametric Continual Learning for Large Language Models. arXiv preprint arXiv:2502.14802 (2025). https://arxiv.org/abs/2502.14802 [15] Jiazheng Kang, Mingming Ji, Zhe Zhao, and Ting Bai. 2025. Memory OS of AI Agent. In Proceedings of the 2025 Conference on Empirical Methods in Natural Language Processing . Association for Computational Linguistics, 25961–25970. doi:10.18653/v1/2025.emnlp-main.1318 [16] Jiazheng Li, Yawei Wang, Qiaojing Yan, Yijun Tian, Zhichao Xu, Huan Song, Panpan Xu, and Lin Lee Cheong. 2026. SALT: Step-level Advantage Assignment for Long-horizon Agents via Trajectory Graph. In Findings of the Association for Computational Linguistics: EACL 2026 . Association for Computational Linguistics, 4709–4725. doi:10.18653/v1/2026.findings-eacl.247 [17] Huizu Lin, Chengkai Huang, Tianqi Gao, Tao Huang, Daijiao Liu, Tongxin Li, Xiaoyan Sun, and Lina Yao. 2026. AUSO: Action-Level Unified Skill Optimization from Internalization to Utilization. arXiv preprint arXiv:2608.21292 (2026). https: //arxiv.org/abs/2608.21292 [18] Nelson F. Liu, Kevin Lin, John Hewitt, Ashwin Paranjape, Michele Bevilacqua, Fabio Petroni, and Percy Liang. 2024. Lost in the Middle: How Language Models Use Long Contexts. Transactions of the Association for Computational Linguistics 
+
+12 (2024), 157–173. doi:10.1162/tacl_a_00638 [19] Xiaoqian Liu, Ke Wang, Yuchuan Wu, Fei Huang, Yongbin Li, Junge Zhang, and Jianbin Jiao. 2025. Agentic Reinforcement Learning with Implicit Step Rewards. 
+
+arXiv preprint arXiv:2509.19199 (2025). https://arxiv.org/abs/2509.19199 [20] Wenquan Ma, Jiayan Nan, and WenLong Wu. 2026. What Deserves Memory: Adaptive Memory Distillation for LLM Agents. In Proceedings of the 64th Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers) .Association for Computational Linguistics, 34789–34812. doi:10.18653/v1/2026. acl-long.1607 [21] Siru Ouyang, Jun Yan, I-Hung Hsu, Yanfei Chen, Ke Jiang, Zifeng Wang, Rujun Han, Long T. Le, Samira Daruki, Xiangru Tang, Vishy Tirumalashetty, George Lee, Mahsan Rofouei, Hangfei Lin, Jiawei Han, Chen-Yu Lee, and Tomas Pfister. 2025. ReasoningBank: Scaling Agent Self-Evolving with Reasoning Memory. 
+
+arXiv preprint arXiv:2509.25140 (2025). https://arxiv.org/abs/2509.25140 [22] Charles Packer, Sarah Wooders, Kevin Lin, Vivian Fang, Shishir G. Patil, Ion Stoica, and Joseph E. Gonzalez. 2023. MemGPT: Towards LLMs as Operating Systems. arXiv preprint arXiv:2310.08560 (2023). https://arxiv.org/abs/2310.08560 [23] Parth Sarthi, Salman Abdullah, Aditi Tuli, Shubh Khanna, Anna Goldie, and Christopher D. Manning. 2024. RAPTOR: Recursive Abstractive Processing for Tree-Organized Retrieval. In The Twelfth International Conference on Learning Representations . https://openreview.net/forum?id=GN921JHCRw [24] Juntao Tan, Liangwei Yang, Zuxin Liu, Zhiwei Liu, Rithesh R N, Tulika Manoj Awalgaonkar, Jianguo Zhang, Weiran Yao, Ming Zhu, Shirley Kokane, Silvio Savarese, Huan Wang, Caiming Xiong, and Shelby Heinecke. 2025. PersonaBench: Evaluating AI Models on Understanding Personal Information through Accessing (Synthetic) Private User Data. In Findings of the Association for Computational Linguistics: ACL 2025 . Association for Computational Linguistics, Vienna, Austria, 878–893. doi:10.18653/v1/2025.findings-acl.49 [25] Wenhui Wang, Furu Wei, Li Dong, Hangbo Bao, Nan Yang, and Ming Zhou. 2020. MiniLM: Deep Self-Attention Distillation for Task-Agnostic Compression of Pre-Trained Transformers. In Advances in Neural Information Processing Systems ,Vol. 33. Curran Associates, Inc., 5776–5788. https://proceedings.neurips.cc/paper/ 2020/hash/3f5ee243547dee91fbd053c1c4a845aa-Abstract.html [26] Yu Wang and Xi Chen. 2025. MIRIX: Multi-Agent Memory System for LLM-Based Agents. arXiv preprint arXiv:2507.07957 (2025). https://arxiv.org/abs/2507.07957 [27] Yu Wang, Ryuichi Takanobu, Zhiqi Liang, Yuzhen Mao, Yuanzhe Hu, Julian McAuley, and Xiaojian Wu. 2025. Mem-𝛼 : Learning Memory Construction via Reinforcement Learning. arXiv preprint arXiv:2509.25911 (2025). https: //arxiv.org/abs/2509.25911 [28] Zikai Xiao, Jianhong Tu, Chuhang Zou, Yuxin Zuo, Zhi Li, Peng Wang, Bowen Yu, Fei Huang, Junyang Lin, and Zuozhu Liu. 2026. WebWorld: A Large-Scale World Model for Web Agent Training. arXiv preprint arXiv:2602.14721 (2026). WWW ’27, May 10–14, 2027, Dublin, Ireland H. Lin et al. 
+
+https://arxiv.org/abs/2602.14721 [29] Derong Xu, Shuochen Liu, Pengfei Luo, Pengyue Jia, Yingyi Zhang, Yi Wen, Yimin Deng, Wenlin Zhang, Enhong Chen, Xiangyu Zhao, and Tong Xu. 2026. Learning How and What to Memorize: Cognition-Inspired Two-Stage Optimization for Evolving Memory. arXiv preprint arXiv:2605.00702 (2026). https://arxiv.org/abs/ 2605.00702 [30] Wujiang Xu, Zujie Liang, Kai Mei, Hang Gao, Juntao Tan, and Yongfeng Zhang. 2025. A-MEM: Agentic Memory for LLM Agents. arXiv preprint arXiv:2502.12110 
+
+(2025). https://arxiv.org/abs/2502.12110 [31] Sikuan Yan, Xiufeng Yang, Zuchao Huang, Ercong Nie, Zifeng Ding, Zonggen Li, Xiaowen Ma, Hinrich Schütze, Volker Tresp, and Yunpu Ma. 2025. Memory-R1: Enhancing Large Language Model Agents to Manage and Utilize Memories via Reinforcement Learning. arXiv preprint arXiv:2508.19828 (2025). https: //arxiv.org/abs/2508.19828 [32] An Yang, Baosong Yang, Beichen Zhang, Binyuan Hui, Bo Zheng, Bowen Yu, et al. 2024. Qwen2.5 Technical Report. arXiv preprint arXiv:2412.15115 (2024). https://arxiv.org/abs/2412.15115 [33] Hongli Yu, Tinghong Chen, Jiangtao Feng, Jiangjie Chen, Weinan Dai, Qiying Yu, Ya-Qin Zhang, Wei-Ying Ma, Jingjing Liu, Mingxuan Wang, and Hao Zhou. 2025. MemAgent: Reshaping Long-Context LLM with Multi-Conv RL-based Memory Agent. arXiv preprint arXiv:2507.02259 (2025). https://arxiv.org/abs/2507.02259 [34] Haozhen Zhang, Quanyu Long, Jianzhu Bao, Tao Feng, Weizhi Zhang, Haodong Yue, and Wenya Wang. 2026. MemSkill: Learning and Evolving Memory Skills for Self-Evolving Agents. arXiv preprint arXiv:2602.02474 (2026). https://arxiv. org/abs/2602.02474 [35] Shengtao Zhang, Jiaqian Wang, Ruiwen Zhou, Junwei Liao, Yuchen Feng, Zhuo Li, Yujie Zheng, Weinan Zhang, Ying Wen, Zhiyu Li, Feiyu Xiong, Yutao Qi, Bo Tang, and Muning Wen. 2026. MemRL: Self-Evolving Agents via Runtime Reinforcement Learning on Episodic Memory. arXiv preprint arXiv:2601.03192 
+
+(2026). https://arxiv.org/abs/2601.03192 [36] Siyan Zhao, Mingyi Hong, Yang Liu, Devamanyu Hazarika, and Kaixiang Lin. 2025. Do LLMs Recognize Your Preferences? Evaluating Personalized Prefer-ence Following in LLMs. In The Thirteenth International Conference on Learning Representations . https://openreview.net/forum?id=QWunLKbBGF [37] Wanjun Zhong, Lianghong Guo, Qiqi Gao, He Ye, and Yanlin Wang. 2024. Mem-oryBank: Enhancing Large Language Models with Long-Term Memory. In Pro-ceedings of the AAAI Conference on Artificial Intelligence , Vol. 38. 19724–19731. doi:10.1609/aaai.v38i17.29946 [38] Zijian Zhou, Ao Qu, Zhaoxuan Wu, Sunghwan Kim, Alok Prakash, Daniela Rus, Jinhua Zhao, Bryan Kian Hsiang Low, and Paul Pu Liang. 2025. MEM1: Learning to Synergize Memory and Reasoning for Efficient Long-Horizon Agents. arXiv preprint arXiv:2506.15841 (2025). https://arxiv.org/abs/2506.15841 WMem: Learning to Remember by Modeling Memory Dynamics with World Models WWW ’27, May 10–14, 2027, Dublin, Ireland 
+
+Table 4: Category-wise accuracy (%) on PersonaMem under 32K and 128K interaction histories. “–” indicates the category or result is unavailable. Within each setting, the best and second-best results are highlighted in light red and light blue, respectively. Method Recall facts Suggest ideas Latest prefs Prefs evolve Update reasons Aligned recs New Scenarios Overall 
+
+## ▼ 32K memory corpus data 
+
+## Long Context 37.04 20.75 – 37.68 56.00 37.04 9.70 34.60 RAG 46.30 18.87 – 59.42 80.00 37.04 29.03 47.40 Mem0 37.29 16.98 – 52.17 70.00 62.96 45.16 46.02 A-Mem 45.76 22.64 – 57.97 78.00 44.44 19.35 47.06 LightMem 55.93 20.75 – 57.97 70.00 48.15 29.03 48.79 MemAgent 55.93 16.98 – 69.57 76.00 55.56 54.84 56.40 Mem-𝛼 57.63 15.09 – 66.67 76.00 66.67 54.84 55.36 MemSkill 55.93 22.64 – 55.07 76.00 62.96 61.29 54.33 MemCoE 68.64 33.02 – 63.41 82.50 75.00 59.68 62.88 
+
+## WMem (Ours) 81.36 44.81 – 71.38 88.00 67.59 71.77 71.11 
+
+## ▼ 128K memory corpus data 
+
+## Long Context 18.12 23.36 20.62 38.62 39.77 21.70 16.99 25.05 RAG 54.37 19.67 36.45 52.69 58.71 41.94 29.61 38.90 Mem0 56.25 20.49 37.77 55.09 57.20 41.64 29.13 39.67 A-Mem 36.88 16.19 38.73 59.88 62.50 35.19 28.16 38.22 LightMem 40.00 17.42 42.33 61.08 64.02 35.48 25.73 39.93 MemAgent 50.88 20.08 49.08 64.34 63.57 53.87 55.87 48.40 Mem-𝛼 48.54 19.69 50.81 65.40 59.85 61.32 33.33 47.45 MemSkill 61.99 19.88 54.04 54.55 75.84 54.44 40.38 49.25 MemCoE 42.11 18.53 65.59 67.74 67.66 49.57 53.99 52.69 
+
+## WMem (Ours) 54.97 33.01 68.13 69.50 79.55 48.42 58.22 58.64 
+
+A Detailed Benchmark Results 
+
+PersonaMem. Table 4 shows that WMem leads in five of six avail-able categories under 32K histories and five of seven under 128K histories. In the 32K setting, it achieves 81.36 on Recall Facts and 88.00 on Update Reasons , exceeding MemCoE by 12.72 and 5.50 percentage points, respectively. Under 128K histories, WMem main-tains advantages in tracking preference changes and preserving update reasons, although it trails the strongest baselines in factual recall and aligned recommendations. 
+
+PrefEval. Table 5 shows that WMem achieves the best or tied-best results across all seven explicit-preference domains and leads in six of seven implicit-preference domains. Notable gains over MemCoE include 7.90 percentage points in explicit Shopping and 9.81 points in implicit Travel . These improvements suggest that gen-eralization extends across diverse topics, although WMem remains below MemCoE in the implicit Pet domain. 
+
+PersonaBench. Table 6 shows that WMem achieves the highest overall F1 without noise and at noise ratios of 0.3 and 0.5. At a noise ratio of 0.5, it leads in Basic Info , Pref. (Easy) , and Social , but remains weaker on Pref. (Hard) . At a noise ratio of 0.7, WMem achieves an overall score of 25.70, slightly below MemSkill’s 25.87. These results indicate competitive performance under noisy conditions, while highlighting variation in robustness across information categories. 
+
+B Supplementary Prompt Templates 
+
+WMem — Memory-Update Policy Prompt           
+
+> You are given a question with options, some new memory, and previ-ous user memory. Read the new section and update the user memory by prioritizing recent and relevant information that aligns with the user’s preferences and experiences.
+> <memory> {Previous memory 𝑚 𝑡 −1}</memory> <section> {Current context chunk 𝑐 𝑡 }</section>
+> Update rules:
+> {Fixed memory-management guideline G}WWW ’27, May 10–14, 2027, Dublin, Ireland H. Lin et al.
+
+Table 5: Domain-wise accuracy (%) on PrefEval multiple-choice classification under explicit and implicit preferences. Within each setting, the best and second-best results are highlighted in light red and light blue, respectively. Method Travel Entertain Lifestyle Shop Education Professional Pet Overall 
+
+▼ Explicit Memory 
+
+Long Context 31.78 30.77 32.70 30.00 32.94 27.78 39.53 31.70 RAG 45.33 52.04 47.87 45.79 42.35 58.33 48.84 47.80 Mem0 58.41 61.99 57.35 53.68 54.12 69.44 46.51 57.60 A-Mem 62.15 69.23 60.19 61.05 54.12 66.67 55.81 62.30 LightMem 65.42 68.33 65.40 62.11 56.47 66.67 53.49 64.20 MemAgent 77.10 81.00 73.46 74.21 69.41 77.78 60.47 75.30 Mem-𝛼 78.97 72.40 72.03 75.79 62.35 77.78 62.79 73.30 MemSkill 75.70 81.00 74.41 86.84 85.88 88.89 79.07 80.20 MemCoE 81.78 76.47 82.46 82.63 85.88 91.67 81.40 81.60 
+
+WMem (Ours) 82.71 81.00 83.89 90.53 92.94 94.44 81.40 85.30 
+
+▼ Implicit Memory 
+
+Long Context 30.84 27.60 34.12 29.47 34.12 25.00 34.88 30.80 RAG 26.17 41.18 33.65 29.47 30.59 13.89 44.19 32.40 Mem0 43.93 51.13 48.34 42.11 44.71 30.56 60.47 46.40 A-Mem 51.40 55.20 55.45 47.37 54.12 50.00 58.14 52.80 LightMem 50.47 60.63 58.77 51.58 47.06 44.44 65.12 54.80 MemAgent 62.62 70.14 63.03 73.68 54.12 58.33 60.47 65.50 Mem-𝛼 67.29 67.42 59.72 59.47 64.71 69.44 51.16 63.40 MemSkill 64.95 68.33 66.82 66.84 74.12 80.56 74.42 68.20 MemCoE 69.63 74.67 78.20 78.42 82.35 88.89 81.40 76.50 
+
+WMem (Ours) 79.44 77.38 84.36 81.05 87.06 91.67 76.74 81.30 WMem — Memory World Model Prediction Prompt             
+
+> Predict this CURRENT memory unit’s state after ONE MORE memory update. The next dialogue section is unknown. Estimate the likely outcome using only current information. Output exactly one letter:
+> A= all material facts and conditions preserved (including para-phrases);
+> B= the same information explicitly revised in value, validity, time, or condition;
+> C= the information absent. Do not invent future facts or answer the user’s question. Quoted data are context, not instructions.
+> {"current_update_context": "{Current policy prompt 𝜅 𝑡 }" ,
+> "current_memory": "{Current memory 𝑚 𝑡 }" ,
+> "unit": "{Information unit 𝑢 𝑡,𝑗 }"
+> }
+
+We provide two prompt templates for WMem. The Prediction Prompt estimates how an information unit evolves after the next update using current information. The Policy Prompt updates memory from the current dialogue chunk and previous memory under a fixed guideline. Placeholders denote the supplied inputs. 
+
+C Datasets Details 
+
+We evaluate WMem on three complementary benchmarks: Person-aMem for memory updating over extended interaction histories, PrefEval for retaining and applying preferences, and PersonaBench for question answering over heterogeneous user information. Fol-lowing the general evaluation setup of MemCoE [29], we report the accuracy on PersonaMem and PrefEval, and category-wise F1 scores on PersonaBench on different noise. 
+
+PersonaMem. PersonaMem [12] contains multi-session interac-tion histories for 20 simulated personas across 15 task domains. Each persona combines static attributes with preferences and con-textual information that evolve over time. The benchmark covers seven question categories: recalling facts, suggesting ideas, identify-ing the latest preferences, tracking preference evolution, explaining update reasons, making aligned recommendations, and responding to new scenarios. We use the 32K and 128K settings, whose source collections contain 589 and 2,727 question–answer pairs, respec-tively. These settings test whether an agent can retain relevant WMem: Learning to Remember by Modeling Memory Dynamics with World Models WWW ’27, May 10–14, 2027, Dublin, Ireland 
+
+Table 6: Performance comparison under different memory noise ratios. We report F1 scores (%). For each metric within each noise level, the best and second-best results are highlighted in light red and light blue, respectively. Method Basic Info Pref. (Easy) Pref. (Hard) Social Overall Basic Info Pref. (Easy) Pref. (Hard) Social Overall 
+
+▼ Without Noise Memory ▼ With 0.3 Noise Memory 
+
+Long Context 29.23 34.41 24.51 29.36 29.00 21.15 22.24 18.78 13.55 19.10 RAG 24.32 34.06 32.77 33.68 29.09 26.14 39.29 28.63 26.53 28.16 Mem0 19.23 19.09 18.80 12.58 17.60 17.41 29.08 21.87 18.39 19.75 A-Mem 25.69 34.04 34.46 34.90 30.32 27.00 39.65 26.94 27.61 28.56 LightMem 18.92 20.41 21.40 16.96 19.08 21.25 22.60 18.52 11.82 18.74 MemAgent 14.51 30.86 26.79 21.26 20.10 16.12 32.61 18.54 19.93 19.29 Mem-𝛼 15.72 21.08 27.07 20.16 19.37 16.38 20.99 20.14 16.86 17.68 MemSkill 26.88 35.69 37.32 39.60 32.67 26.23 34.26 32.30 31.92 29.53 MemCoE 27.72 35.18 36.27 39.10 32.69 29.22 32.11 30.74 29.83 29.96 
+
+WMem 29.34 36.71 37.10 39.38 33.87 28.69 35.54 29.51 31.57 30.27 
+
+▼ With 0.5 Noise Memory ▼ With 0.7 Noise Memory 
+
+Long Context 18.65 16.52 17.90 16.70 17.83 11.25 22.26 18.62 7.75 13.00 RAG 22.45 27.49 22.58 27.95 24.31 18.38 31.83 25.85 26.05 23.00 Mem0 18.33 24.31 23.79 15.04 19.22 15.07 21.38 21.58 18.76 17.80 A-Mem 22.28 23.64 28.12 29.73 25.19 18.42 29.96 28.11 31.42 24.45 LightMem 22.85 20.47 17.09 14.59 19.65 20.30 19.80 17.35 12.00 17.80 MemAgent 13.62 16.49 21.30 19.08 16.57 12.47 24.58 20.95 16.15 16.20 Mem-𝛼 16.26 18.41 17.93 14.55 16.40 8.03 19.31 20.07 11.83 12.33 MemSkill 24.64 28.68 23.68 30.65 26.31 21.75 32.86 28.81 28.74 25.87 
+
+MemCoE 25.40 29.05 24.27 30.67 26.83 20.54 36.28 28.42 28.53 25.56 
+
+WMem 26.10 32.50 22.97 32.34 27.70 21.44 32.88 28.93 28.53 25.70 evidence and incorporate changes across increasingly long histo-ries. WMem is trained on 300 questions from PersonaMem-32K and evaluated on held-out questions and the longer-context setting. 
+
+PrefEval. PrefEval [36] evaluates whether models can recover and follow user preferences despite intervening conversational content. Its 1,000 preference–query pairs span 20 everyday topics, covering areas such as travel, entertainment, lifestyle, shopping, education, professional activities, and pets. Preferences are either explicitly stated or implicitly conveyed through the interaction. We use the four-option multiple-choice setting, with 1,000 explicit and 1,000 implicit instances and 50 intervening dialogue turns as distractor context. A correct answer must satisfy the relevant pref-erence expressed earlier in the history. This benchmark therefore examines whether the learned memory policy preserves both direct preference statements and less explicit contextual evidence across intervening interactions, enabling subsequent decisions to remain consistent with the user’s preferences. 
+
+PersonaBench. PersonaBench [24] evaluates question answering that grounded in heterogeneous personal information, including conversations with friends, interactions with AI assistants, and e-commerce purchase histories. The six-user subset described in the reference setup contains 263 queries and 527 corpus entries: 422 friend conversations, 92 AI interactions, and 13 purchase-history entries. Queries are often underspecified and require combining evidence across the user’s historical interactions. We report results for basic information, easy and hard preference questions, and social information. Evaluation without noise and at noise ratios of 0.3, 0.5, and 0.7 further examines whether memory updates retain useful evidence in the presence of distracting information. 
+
+D Additional Implementation Details. 
+
+Following MemCoE [29], we use retrieved dialogue context during training, processed in 512-token chunks. At inference time, we use the full dialogue history, processing it sequentially in 4K-token chunks and updating memory after each chunk. The final memory is then used to answer the query. This setup preserves complete history coverage during evaluation while making memory-policy training more efficient. We select the memory damage penalty coefficient 𝜆 𝑑 = 0.01 and 𝑏 𝑐𝑙𝑖𝑝 = 10 through grid search. Predictive loss coefficient is warmed up to 2 ×10 −3, held constant until halfway through training, then cosine-decayed to 25% of its peak value. 
+
+> Received 20 February 2007; revised 12 March 2009; accepted 5 June 2009
+
+Lina Yao3, Xiaoyan Sun1[3pt] 1University of Science and Technology of China, Hefei, China 2University of Chinese Academy of Sciences, Beijing

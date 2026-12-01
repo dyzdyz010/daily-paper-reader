@@ -1,0 +1,757 @@
+Title: When Does a Memory Descendant Need Repair? Structural Lineage vs. Stale State in Persistent Agent Memory
+
+URL Source: https://arxiv.org/pdf/2611.35443v1
+
+Published Time: Mon, 30 Nov 2026 01:48:16 GMT
+
+Number of Pages: 28
+
+Markdown Content:
+# When Does a Memory Descendant Need Repair? Structural Lineage vs. Stale State in Persistent Agent Memory 
+
+Joongwon Chae 1,# Lihui Luo 1,# Wenjie Li 2 Yang Liu 1
+
+Zichen Liang 3 Peter E. Lobie 1 Peiwu Qin 4,* 
+
+> 1
+
+Tsinghua University 2Shanghai Innovation Institute 
+
+> 3
+
+ByteDance Inc. 4Chinese Medicine Guangdong Laboratory 
+
+> #
+
+Equal contribution. *Corresponding author. 
+
+ABSTRACT 
+
+Persistent LLM agents reuse intermediate conclusions stored across interactions. When a source fact is corrected, these conclusions may remain active and mislead later answers. Dependency-guided repair traces the source’s structural descendants, but does reliable repair require recording the full lineage? We distinguish historical dependency, update sensitivity, and stored-state error, then compare provenance graphs under a fixed repair operator in controlled memory lifecycles and public multi-hop tasks. In the controlled testbed, LLM material-support provenance reaches 95 –100% of stale state despite covering only about half of structural de-scendants at greater depth. Matched-random graphs with identical edge budgets, precision, and recall reach only about two-thirds. Value-agreement support re-produces this selectivity, and closed-loop runs preserve the result when repairs regenerate answers and dependencies. A certificate —a subset of parent values sufficient to force the stored conclusion—explains when edges can be omitted. We prove consistency across sequential and simultaneous corrections on fixed dependency graphs under local correctness, certificate containment, and full-parent re-derivation. On public lookup chains, LLM attribution achieves post-repair accuracy within 0.02 of oracle path repair, while structural and stale-state cover-age nearly coincide. Structural fidelity and repair adequacy therefore differ, with the available repair savings depending on the support needed to preserve each conclusion. 
+
+1 INTRODUCTION 
+
+Persistent LLM agents increasingly reuse conclusions stored in memory instead of recomputing every decision from raw history (Park et al., 2023; Shinn et al., 2023; Packer et al., 2023; Xu et al., 2025). Storing conclusions, however, creates a maintenance problem when upstream facts change: correcting an erroneous source fact ( root ) does not automatically remove or update a downstream conclusion ( derived memory ) written earlier. In our lifecycle experiments, correcting a source fact while leaving its outdated derived conclusion in memory drops post-correction answer accuracy from 
+
+0.996 to 0.907 , because the outdated conclusion continues to be retrieved and misleads subsequent reasoning. To prevent outdated conclusions from corrupting future answers, a memory system must trace a 
+
+provenance graph from the corrected source fact to invalidate and re-derive affected descendants (Zhao et al., 2026; Wang et al., 2026). Recording complete structural lineage —every parent memory required by a task rule at formation—is sufficient, but changing a consulted parent does not always change a downstream conclusion: if a disjunctive rule A ∨ B held because both A and B were true, correcting A to false while B stays true leaves YES valid. Conversely, if the agent erred at formation, its stored answer may need repair even when the ground-truth answer is unchanged. Repair need thus depends on whether the correction changes the ground-truth answer and what answer is currently stored . For each corrected root u at audit time t, we therefore separate three 1arXiv:2611.35443v1 [cs.AI] 26 Nov 2026 downstream sets (Fig. 1A): (1) structural descendants (Astruct ), which depended on u when formed; (2) update-sensitive descendants (Asens ), whose ground-truth task answer flips under the current correction; and (3) stale stored descendants (Astale ), whose currently stored value disagrees with the post-correction truth and actually needs repair (only about one-quarter of Astruct in our testbed). This distinction changes how we judge provenance graphs. As reasoning depth ( D) grows from 1
+
+to 5, an LLM prompted to record only candidate memories that materially support each conclusion captures only half ( 50 –51% ) of structural descendants, yet reaches 95 –100% of stale stored state and achieves near-oracle post-repair accuracy (Fig. 1B–C). A random graph matched to the exact same edge count, precision, and recall repairs only 66 –68% of stale state, and a single-parent counterfactual (but-for ) graph with perfect precision misses stale memories under overdetermined support. Why does half the lineage suffice? Because the LLM nearly always retains a certificate —a parent subset sufficient on its own to force the stored conclusion ( 99 .8–100% of locally correct formations). A symbolic value-agreement rule, keeping only parents whose truth value aligns with the stored conclusion, closely reproduces the LLM graph’s repair profile. Formally, we prove that on unate rules value agreement reaches all update-sensitive descendants under single-root updates (Proposition 1), and that for general deterministic rules over a fixed dependency DAG, local calculation correctness, certificate containment, and full-parent topological re-derivation keep all active memories consistent with current root facts across sequential and simultaneous corrections (Proposition 2). When a certificate is a proper subset of the structural parents, provenance can drop the remaining edges without losing repair adequacy. On public multi-hop lookups (MemoryAgentBench Hu et al. 2026), where updating an intermediate entity dynamically rewires the downstream lookup path and every active hop is essential, structural and stale coverage nearly coincide and LLM provenance matches oracle path repair. Our main contributions are: • Separating structural lineage from repair need. We formalize structural, update-sensitive, and stale stored descendants (Sec. 3) and prove that certificate-containing provenance—including value agreement on unate rules—maintains consistency with current root facts across sequential and simultaneous corrections (Propositions 1–2). • Controlled replay and closed-loop evaluation. Depth sweeps and fixed-history controls (Secs. 5.1–5.4) separate parent identity from edge count and structural fidelity. Closed-loop runs retain near-oracle accuracy with 44 –57% fewer re-derivations under LLM and certificate provenance (Sec. 5.5). • Public multi-hop validation. On MemoryAgentBench FactConsolidation (Secs. 5.6, 5.7), we show that persistent intermediates harm accuracy specifically when invalidated by updates, confirm that structural and stale coverage nearly coincide on non-redundant lookup chains, and show that LLM provenance matches oracle repair. 
+
+2 RELATED WORK 
+
+Persistent memory and cascade repair in LLM agents. Agents retain observations, reflections, and intermediate conclusions across turns (Park et al., 2023; Shinn et al., 2023; Packer et al., 2023; Xu et al., 2025); when earlier facts are corrected, derived conclusions remain retrievable and bias answers unless invalidated (Shen et al., 2026). Recent systems address this via dependency-guided repair: M EMO REPAIR withdraws reachable descendants and republishes a selected subset (Zhao et al., 2026), R EVISE follows data and control dependencies during online revisions (Qi et al., 2026), GRADE logs execution dependencies (Zhao, 2026), and Wang et al. (2026) roll back faulty steps while preserving nodes that retain an unaffected supporting parent. Existing repair policies and evaluation metrics, however, generally treat the full structural closure as the target: for instance, M EMO REPAIR 
+
+evaluates Leak% ( 1 − Cstruct on active memories) and with default λ = 0 .3 keeps all 2,659 /2,659 
+
+reachable candidates in our testbed, matching oracle closure (Appendix F). Judged by Leak%, our LLM graph would be penalized for “leaking” 44 –45% of the structural cascade despite repairing 
+
+97 –100% of wrong memories. Conversely, the lenient support check of Wang et al. (2026) skips any node with one untouched parent, leaving conjunctive and threshold rules unrepaired (Table 16). Rather than changing the repair operator, we study which provenance edges allow reachability repair to fix all stale memories with minimal work. 2A Lineage, value change, and stored-state error      
+
+> Rule Task pre →post Stored value After correction
+
+u                                            
+
+> Corrected root F→Tx₁x₁= u ∨r₂T→TTUnchanged and correct x₂x₂= u ∧r₃F→TFChanged and stale x₃x₃= u ∨r₄F→TTChanged, already correct x₄x₄= u ∨r₂T→TFUnchanged, but stale Fixed inputs: r ₂= T, r ₃= T, r ₄= F Stored value: immediately before audit Structural descendants Update-sensitive descendants Actually stale descendants
+
+B Structural coverage falls          
+
+> Coverage by LLM-provenance repair Luna 0.4 0.6 0.8 1.0 12345DeepSeek 0.4 0.6 0.8 1.0 12345Derivation depth D Structural Update-sensitive Actually stale
+
+C Repair stays near oracle           
+
+> Probe errors / episode or residual fraction Luna 0.0 0.4 0.8 1.2 12345DeepSeek 0.0 0.4 0.8 1.2 12345Derivation depth D Probe error: no repair Probe error: LLM Probe error: oracle Residual stale: LLM
+
+Figure 1: Structural lineage, update sensitivity, and stored-state staleness are distinct repair targets. A: When a root fact u is corrected, its structural descendants include nodes whose task value does not change ( x1), nodes whose task value flips and become stale ( x2), and reader-error cases that are sensitive-but-fresh ( x3) or insensitive-but-stale ( x4). B: Under LLM material-support provenance, structural coverage falls with derivation depth D, while update-sensitive and stale-state coverage remain near 100% . C: End-of-lifecycle outcomes track stale-state coverage: residual stale memories stay near zero and post-repair answer error remains close to oracle repair. Error bars show episode-cluster paired bootstrap 95% CIs across 50 episodes. 
+
+Provenance, witnesses, and incremental maintenance. Database provenance characterizes which inputs witness a query result (Buneman et al., 2001; Green et al., 2007; Cheney et al., 2007), and sufficient reasons identify minimal feature subsets that guarantee a model’s output (Ignatiev et al., 2019; Darwiche and Hirth, 2020). For a correct output of a unate rule, value-agreement parents contain all minimal sufficient reasons (Appendix C); we extend this static concept to dynamic maintenance across sequential updates. Counterfactual causality introduces contingencies because single-factor ( but-for ) tests fail under overdetermination (Halpern and Pearl, 2005; Meliou et al., 2010), a failure mode our but-for baseline exposes when non-decisive parents become decisive after later updates. Truth-maintenance (Doyle, 1979; de Kleer, 1986), incremental view maintenance (Gupta et al., 1993), and self-adjusting computation (Acar et al., 2002; Hammer et al., 2014) propagate updates along recorded dependencies; we show how certificate selectivity cuts re-derivations without losing accuracy. 
+
+3 THREE REPAIR -R ELEVANT OBJECTS 
+
+Consider a persistent memory store containing raw source facts ( roots ) and LLM-generated interme-diate conclusions ( derived memories ). Each derived memory v has a deterministic local rule fv over its direct structural parents Pa( v), inducing a ground-truth task function Fv (X) over root assignment 
+
+X, while yv denotes the answer stored by the reader LLM (notation in Appendix Table 2). When a root u is audited and corrected at time t, we distinguish three downstream sets. 33.1 STRUCTURAL DESCENDANTS 
+
+Let G⋆t be the oracle structural graph over memories active just before audit time t, where a → v
+
+means a was a rule-required parent presented at formation. The structural descendants of u at time t
+
+are all active memories connected to u by a directed path in G⋆t :
+
+Astruct (u, t ) = {v : u ⇝ v in G⋆t }. (1) 3.2 UPDATE -SENSITIVE DESCENDANTS 
+
+Let Xt− and Xt+ be the root assignments just before and after auditing u at time t (including all earlier corrections). The update-sensitive descendants are those whose ground-truth task answer flips under this update (evaluated at audit time t rather than formation time because earlier corrections can change whether u is decisive for v; Appendix C): 
+
+Asens (u, t ) = {v ∈ A struct (u, t ) : Fv (Xt− )̸ = Fv (Xt+ )}. (2) 3.3 STALE STORED DESCENDANTS 
+
+Because an LLM reader can err at formation, the active stored answer yv (t−) just before audit t may differ from Fv (Xt− ). Whether v requires repair depends on whether its stored answer disagrees with the post-audit truth Fv (Xt+ ). Among active structural descendants (which exclude memories already replaced by earlier repairs), the stale stored descendants are: 
+
+Astale (u, t ) = {v ∈ A struct (u, t ) : yv (t−)̸ = Fv (Xt+ )}. (3) As shown in Fig. 1A, Asens and Astale need not be nested: a formation error can leave a stored answer wrong when Fv is unchanged ( insensitive-but-stale , x4), or matching the new truth after Fv
+
+flips ( sensitive-but-fresh , x3). Reader errors outside u’s lineage are tracked separately. 
+
+Coverage and lifecycle metrics. Given an observed provenance graph bG, our repair operator invalidates the set bA(u, t ) of active nodes reachable from u in bG and re-derives them topologically. For k ∈ { struct , sens , stale }, coverage is the pooled ratio of sums across all (correction , descendant )
+
+events in a reader × depth cell: 
+
+Ck =
+
+P 
+
+> (u,t )
+
+| bA(u, t ) ∩ A k(u, t )|
+
+P 
+
+> (u,t )
+
+|A k(u, t )| . (4) After all audits finish, we report the residual-stale fraction (share of derived memories formed under an initially wrong ancestor whose stored value still disagrees with the final truth) and post-repair probe error (wrong answers per episode on final write-back-free test queries). 3.4 WHY HALF THE LINEAGE CAN SUFFICE : V ALUE AGREEMENT AND CERTIFICATES 
+
+Because repair follows paths in bG, two graphs with identical edge counts, precision, and recall can differ sharply in repair adequacy depending on which parents they retain. A rule fv is unate if each parent enters with a fixed polarity, making fv monotone in each parent’s signed truth value. Given state X, a parent of v is in value agreement with v if its signed truth value matches Fv (X) (e.g., true inputs of a true OR). Let Gva  
+
+> X
+
+keep only value-agreement edges. 
+
+Proposition 1. Let all local rules fv be unate, let u be the only root whose value changes at audit t,and suppose every active stored value equals its task value under Xt− . Then every v ∈ A sens (u, t ) is reachable from u in Gva  
+
+> Xt−
+
+.
+
+Intuitively, for a monotone rule’s output to flip from YES to NO, at least one parent pushing the output toward YES (in value agreement with YES) must flip to NO; parents that were already NO only reinforce YES when flipped, so omitting them never misses a flip. 4Certificates across sequential updates. Proposition 1 uses parent values just before an audit, whereas provenance edges are recorded earlier, at formation, before sequential corrections occur. Given parent values x at formation, a parent subset S ⊆ Pa( v) is a certificate of v if fixing the parents in S to xS forces the output fv (x) regardless of the remaining parents (minimal certificates are sufficient reasons (Darwiche and Hirth, 2020; Ignatiev et al., 2019)). 
+
+Proposition 2. Over a fixed structural DAG and fixed deterministic local rules fv over finite parent domains during the correction lifecycle, suppose that (i) each stored value is computed correctly from its currently stored structural parents when written, (ii) each formation records incoming edges that contain a certificate of its stored value, and (iii) each audit invalidates all active nodes reachable from the corrected roots and re-derives them in topological order using the current values of all structural parents Pa( v) required by fv (including parents omitted from the recorded certificate edges), recording fresh certificate edges. Then after every audit t, every active stored value satisfies 
+
+yv (t+) = Fv (Xt+ ), matching the task value induced by the currently active root assignment Xt+ in memory (and thus equals the true task value once all wrong roots in v’s lineage have been audited). This holds for any audit order, including simultaneous corrections to multiple roots. 
+
+As long as no parent in v’s certificate is invalidated, those parents keep their formation-time values and force fv to retain its stored output regardless of changes to other parents (proof in Appendix C). For any unate rule, formation-time value-agreement parents form a valid certificate, whereas single-parent (but-for ) edges fail whenever support is overdetermined (e.g., three true inputs in an at-least-two-of-four rule yield zero but-for edges). Note that a certificate governs which parent edges can be omitted at formation ( Cv ⊊ Pa( v)), whereas update sensitivity (Asens ) depends on the specific update and downstream propagation (Appendix C). 
+
+4 EXPERIMENTAL SETUP 
+
+We evaluate these predictions in a controlled persistent-memory testbed (Table 1) and on a public multi-hop memory benchmark (roadmap in Appendix Table 3). 4.1 CONTROLLED PERSISTENT -MEMORY LIFECYCLE AND DEPTH SWEEP 
+
+We generate 50 frozen episodes paired across all conditions (Appendix A). In each episode, a supply-chain assistant receives 24 source facts ( roots ) from six fictional sources, one per step ( t = 0 , . . . , 23 ), stating binary attributes of nonsense entity names so pretraining knowledge cannot be used. Exactly 
+
+18 roots arrive with their true value and 6 with an incorrect value; 20 steps after arrival ( audit delay 
+
+d = 20 ), each root is audited and any incorrect root is replaced by its true value. As facts arrive, a reader LLM ( gpt-5.6-luna or deepseek-flash , direct APIs) answers YES/NO questions over memory and writes each conclusion back. Six L1 questions each depend on four roots via unate rules ( (A ∨ B) ∧ (C ∨ D), (A ∧ B) ∨ (C ∧ D), at-least-two-of-four, at-least-three-of-four); L2 questions combine L1 pairs via binary unate rules ( x ∧ y, x ∨ y, x ∧ ¬ y, ¬x ∧ y) retrieved with budget 
+
+K = 2 plus four distractors, and at t = 46 all derived questions are re-asked as write-back-free probes. To test scaling with reasoning depth D ∈ { 1, . . . , 5}, we obtain each depth-D variant by truncating a shared depth-5 binary chain over the L1 conclusions after D levels, padding with 5 − D unrelated de-rived memories so total memory size stays fixed at ten derived items. We compare five formation-time provenance graphs under the same reachability repair operator: (1) Oracle structural ( G⋆), keeping all rule-required parents; (2) LLM material-support , prompting a frozen deepseek-flash 
+
+attributor (or gpt-5.6-luna as a second attributor) with the stored conclusion, rule, and active candidates to select supporting memories; (3) Value-agreement support , keeping true parents whose signed value at formation matches yv ; (4) Rule-based but-for , keeping true parents whose single flip changes the rule output; and (5) Matched random , copying the LLM graph’s exact per-node counts of true and false incoming edges uniformly at random. All conditions are evaluated in replay mode (on shared logged formations) and in end-to-end closed-loop mode (regenerating answers and refreshing edges live at every repair). 5Table 1: Summary of the primary controlled testbed.                       
+
+> Component Configuration Episodes 50 frozen episodes, paired across all depths and provenance conditions Source facts (roots) 24 per episode ( 6sources ×4); 6 initially wrong; 8 binary attributes Derived memories 6 L1 nodes (4 parents each) + 3 base L2 nodes; depth sweep D= 1 –5
+> Lifecycle schedule 1 root arrives/step; audited at arrival +20 ; final probes at t= 46
+> Retrieval context Rule-relevant parents ( K= 2 for L2) + 4 unrelated distractors per query Reader / Attributor LLMs Readers: gpt-5.6-luna ,deepseek-flash ;Attributors:
+> deepseek-flash ,gpt-5.6-luna
+> Repair & Uncertainty Reachability invalidation + topological re-derivation; 4,000-draw episode bootstrap 95% CIs
+
+4.2 PUBLIC MULTI -HOP MEMORY BENCHMARK 
+
+To test whether selective LLM provenance generalizes beyond fixed-DAG Boolean rules to natural-language streams where updates dynamically rewire downstream lookups, we evaluate on MemoryA-gentBench Conflict Resolution / FactConsolidation (Hu et al., 2026). Once a pre-update multi-hop path is complete, the agent answers in-stream and writes the intermediate hop entity to memory; after all updates finish, we probe the final question again. We compare four policies (Appendix D): 
+
+no write-back (never storing intermediates), keep-stale (retaining intermediates without repair), 
+
+closure invalidation (removing intermediates reachable from a corrected fact), and invalidation + re-derivation (recomputing and storing the invalidated intermediates). Our primary test uses a 
+
+reversed-order control where a counterfactual fact arrives first and the real-world fact arrives later as the correction, so pretraining knowledge favors the post-update answer and any penalty from a re-tained stale intermediate is conservative. Units are split by whether the update leaves the intermediate valid ( n = 24 ) or invalid ( n = 38 ). 
+
+5 RESULTS 
+
+5.1 OUTDATED DERIVED MEMORIES DIRECTLY HARM POST -UPDATE ANSWERS 
+
+We first verify our motivating premise: leaving an outdated derived conclusion in memory degrades downstream answers even after its source fact is corrected. Across 462 post-correction test queries (from the 49 of 50 episodes containing at least one post-correction stale conclusion; one episode had zero stale probes), correcting the source fact while keeping its stale derived conclusion in memory yields 0.907 accuracy, whereas removing that stale conclusion raises accuracy to 0.996 (paired gain 
+
++0 .089 , 95% CI [0 .057 , 0.123] ). Replacing the stale item with an unrelated derived statement of identical form and length keeps accuracy at 0.991 , while changing prompt order has only a minor effect ( 0.868 vs. 0.838 ; Appendix Fig. 7). As audit delay d ∈ { 2, 5, 10 , 20 } grows, more conclusions form on top of the error, causing source-only updates to fall progressively further behind closure repair (Appendix Fig. 8). 5.2 AS DEPTH GROWS , STRUCTURAL COVERAGE DROPS TO HALF WHILE STALE COVERAGE STAYS NEAR 100% Tracing LLM material-support provenance across reasoning depths D = 1 , . . . , 5 (Fig. 1B–C) shows that structural coverage ( Cstruct ) drops from 0.68 at D = 1 to 0.50 at D = 5 for Luna and from 
+
+0.68 to 0.51 for DeepSeek, omitting half the historical lineage at depth 5. Yet this incomplete graph reaches nearly every memory that needs repair: update-sensitive coverage ( Csens ) stays at 0.95 –0.99 
+
+(Luna) and 1.00 (DeepSeek), and stale-state coverage ( Cstale ) stays at 0.95 –1.00 (Luna) and 1.00 
+
+(DeepSeek). End-of-lifecycle outcomes track stale coverage: only 0–2.3% of memories remain stale on Luna and 0% on DeepSeek, and at D = 5 final probe error is 0.10 errors/episode under LLM provenance versus 0.04 under oracle repair and 0.94 without repair on Luna ( 0.00 , 0.00 , and 0.86 on DeepSeek; Table 5). 65.3 HOW READER ERRORS SEPARATE UPDATE SENSITIVITY FROM STORED STALENESS 
+
+On the shared depth-sweep formations, DeepSeek makes zero formation errors, so Asens and Astale 
+
+coincide on all 682 active pairs, whereas structural descendants are nearly four times as numerous (2,630 pairs; Table 9). Low-effort Luna occasionally errs at formation, creating 35 disagreements between Asens and Astale (18 sensitive-but-fresh, 17 insensitive-but-stale). Because both the LLM attributor and value agreement record parents supporting the stored answer yv , when Luna mistakenly writes NO for a true YES node, they link the false parents supporting NO; if one of those parents is later corrected to true, repair reaches and fixes the node even though its ground-truth answer was YES all along (worked example in Appendix Table 4). 5.4 WHY HALF THE LINEAGE SUFFICES : C ERTIFICATES VS . RANDOM OR COUNTERFACTUAL EDGES 
+
+Comparing all five graphs on the shared depth-sweep formations shows that selective repair is not a byproduct of keeping roughly three edges per node (Fig. 2, Table 6). LLM provenance keeps 
+
+2.95 –2.98 edges per node ( 0.79 precision, 0.69 recall, 5.9–6.0 re-derivations/episode vs. 8.2 for oracle replay). Matched random keeps the exact same number of true and false incoming edges at every node ( 0.79 precision, 0.69 recall, 6.2–6.3 re-derivations), yet its stale-state coverage plunges from 0.98 /1.00 to 0.66 /0.68 (Luna/DeepSeek), leaving 23% /21% residual stale memories versus 
+
+1.2% /0% for LLM provenance. The rule-based but-for graph has 1.00 precision and 0.42 –0.43 
+
+recall, reaching only 0.83 /0.85 of stale state ( 17% /14% residual stale) because 21% of formations have overdetermined support where no single input flips the output at formation. By contrast, symbolic value-agreement support keeps all parents aligned with the stored conclusion ( 1.00 
+
+precision, 0.68 recall), shares 69 –72% of edges with deepseek-flash (72% on the depth sweep), and reproduces the LLM repair profile: 0.971 /1.00 stale coverage, 1.8% /0% residual stale state, and 
+
+5.7/5.8 re-derivations per episode. 
+
+A second LLM attributor shows that higher structural recall only adds work. Re-running attribution on all 2,389 formations with gpt-5.6-luna raises structural precision/recall from 
+
+0.79 /0.69 to 0.82 /0.78 and structural coverage by +0 .12 –0.13 (Table 7), but does not increase stale coverage ( 0.965 /1.000 vs. 0.977 /1.000 ) while adding +0 .84 –0.93 re-derivations/episode. Both attributors retain 95 –96% of value-agreement (certificate) edges; gpt-5.6-luna simply keeps more true parents pointing against the stored conclusion ( 39 –40% vs. 11 –12% ), triggering extra re-derivations whose answers do not change. 5.5 END -TO -END CLOSED -LOOP EXECUTION PRESERVES THE PROVENANCE ORDERING 
+
+To verify that these findings hold when repairs actively update memory mid-stream, we ran every condition end to end in closed loop across D ∈ { 1, 3, 5} (50 episodes per reader): at each audit, invalidated nodes are re-answered live by the reader LLM and re-attributed before later audits occur (Fig. 3A–B, Appendix Table 16). Closed-loop oracle closure averages 10 .8 live re-derivations per episode with 0.02 /0.00 final probe errors (Luna/DeepSeek). Value-agreement ( 5.7/5.8 re-derivations, 0.05 /0.00 errors), LLM material-support ( 6.0/6.0 re-derivations, 0.05 /0.00 errors), and single minimal-certificate provenance ( 4.6/4.7 re-derivations, 0.04 /0.00 errors) all achieve near-oracle accuracy with 44 –57% fewer re-derivations. By contrast, closed-loop matched random reaches only 0.64 /0.66 of stale state ( 0.21 /0.19 errors), and but-for leaves 0.14 /0.12 errors. To connect these outcomes directly to Assumptions (i)–(ii) of Proposition 2, Table 16 separates local correctness (whether the reader computed yv = fv (( yp)p∈Pa( v)) correctly from its stored parents) from conditional certificate containment (whether the recorded edges contain a certificate of yv ,given a locally correct formation; exact per-method formation denominators in Table 21). On unate rules, both value-agreement and minimal-certificate provenance achieve 100% conditional certificate containment on both readers ( 98 .9–99 .0% local correctness on Luna, 100% on DeepSeek). LLM provenance ( deepseek-flash ) achieves 99 .95% conditional certificate containment on Luna and 99 .81% on DeepSeek, compared with 71 .5% /71 .7% for but-for and 62 .5% /62 .2% for matched random (Fig. 3C). Because LLM provenance omitted a certificate on 5 locally correct formations ( 1
+
+on Luna, 4 on DeepSeek across > 4,100 formations), Proposition 2’s worst-case guarantee does not 7precision recall 0.0 0.2 0.4 0.6 0.8 1.0 
+
+> edge-level score (bar pairs: Luna | DeepSeek runs)
+
+A Graph statistics  
+
+> Luna DeepSeek 0.0 0.2 0.4 0.6 0.8 1.0
+> coverage of actually stale stored states
+
+B What repair reaches   
+
+> 468
+
+re-derivations / episode (work) 
+
+> 0.00 0.05 0.10 0.15 0.20 0.25 0.30
+> residual stale fraction after repair
+
+C Consequence vs work      
+
+> Luna DeepSeek
+> Oracle structural (G*) [edges/node 3.40 | 3.40] LLM material-support [edges/node 2.95 | 2.98] Value-agreement support [edges/node 2.32 | 2.33] Rule-based but-for [edges/node 1.44 | 1.45] Matched random (200 graphs) [edges/node 2.95 | 2.98]
+
+Figure 2: Graphs with identical structural precision and recall can differ sharply in repair adequacy (replay controls). A: Edge precision, recall, and budget across five provenance graphs. 
+
+B: Stale-state coverage under fixed reachability repair: LLM 0.98 /1.00 , value-agreement 0.97 /1.00 ,but-for 0.83 /0.85 , matched random 0.66 /0.68 (Luna/DeepSeek). C: Residual stale fraction versus re-derivations per episode. Error bars are episode-cluster paired bootstrap 95% CIs. 0.0 2.5 5.0 7.5 10.0 
+
+re-derivations / episode 
+
+> 0.0 0.2 0.4 0.6 0.8
+> post-repair probe errors / episode
+
+A Luna     
+
+> 0.0 2.5 5.0 7.5 10.0
+
+re-derivations / episode 
+
+> 0.0 0.2 0.4 0.6 0.8
+
+B DeepSeek   
+
+> 0.0 0.5 1.0
+
+certificate containment 
+
+> 0.0 0.2 0.4 0.6 0.8 1.0
+> stale-state coverage
+
+C What predicts coverage 
+
+> edge-loss arms, main setting
+> No repair Rule-based but-for Matched random Minimal certificate Value-agreement LLM material-support Oracle + early cutoff Oracle structural
+
+Figure 3: End-to-end closed-loop runs preserve the provenance ordering (D ∈ { 1, 3, 5} pooled, 50 episodes per reader). A–B: Post-repair probe error versus live re-derivations per episode for Luna (A) and DeepSeek ( B). C: Across closed-loop and edge-loss conditions, stale-state coverage tracks certificate containment. apply unconditionally; however, in the observed correction sequences, those 5 omissions produced 0
+
+additional missed stale states during repair (Appendix I). 
+
+Repair work and total cost. Separate LLM attribution costs more tokens than it saves on these short Boolean tasks (Table 20). Thinking-enabled deepseek-flash attribution uses 102 k/101 ktokens per episode, compared with 2,104 /2,537 saved repair tokens; low-effort gpt-5.6-luna 
+
+uses 12 .5k attribution tokens. Symbolic edge logging adds 1.8 ms and 384 bytes/episode. 8stays valid (n=24) becomes invalid (n=38) 0.0 0.2 0.4 0.6 0.8 1.0  
+
+> post-update accuracy
+> interaction -0.37 [-0.53, -0.22]
+> Luna
+> stays valid (n=24) becomes invalid (n=38)
+> interaction -0.25 [-0.41, -0.11]
+> DeepSeek No write-back Retain intermediates Invalidate affected intermediates
+
+Figure 4: On public multi-hop streams, persistent intermediates degrade accuracy specifically when invalidated by updates. MemoryAgentBench FactConsolidation (reversed-order control), comparing no write-back, retention of intermediates, and closure invalidation across valid ( n = 24 )and invalid ( n = 38 ) units. On invalid units, no write-back succeeds where retention fails in 14 Luna and 8 DeepSeek cases; the reverse never occurs. Error bars are paired bootstrap 95% CIs. 5.6 PUBLIC MULTI -HOP MEMORY : S TALE INTERMEDIATES HARM ACCURACY WHEN INVALIDATED 
+
+Moving to natural-language multi-hop streams on MemoryAgentBench (Hu et al., 2026), we first test how stored intermediate hop conclusions affect post-update accuracy under oracle path provenance (Fig. 4). On the primary reversed-order control, when later updates leave the stored intermediate valid (n = 24 ), keep-stale performs like no write-back , differing by +0 .00 (Luna) and +0 .04 (DeepSeek). When an update invalidates the intermediate ( n = 38 ), keeping the stale intermediate drops accuracy from 0.921 (no write-back) to 0.553 on Luna and from 0.974 to 0.763 on DeepSeek, whereas closure invalidation restores both models to the no-write-back baseline (write-back × validity interaction of 
+
+−0.37 on Luna and −0.25 on DeepSeek; unit and component-clustered CIs in Appendix D, Table 10). 5.7 LLM ATTRIBUTION ACHIEVES NEAR -ORACLE ACCURACY ON PUBLIC DATA 
+
+Finally, we replace oracle path provenance on MemoryAgentBench with our frozen 
+
+deepseek-flash attributor, which sees only the stored intermediate, the question, and the facts in memory at formation. Accuracy here includes all evaluated units in each split and order, both valid and invalid intermediates. Across all eight cells, LLM-attributed repair achieves accuracy within 
+
+0.00 –0.02 of oracle path repair (component-clustered 95% CIs for the differences within [0 .00 , 0.04] ), with 0.97 –1.00 edge precision, 0.88 –0.96 recall, and 0.42 –0.56 re-derivations/unit vs. 0.46 –0.61 for oracle support (Fig. 5A–B, Table 11). MemoryAgentBench updates can rewire the downstream lookup path. This evaluation therefore tests generalization beyond Proposition 2’s fixed-DAG setting. Here, 94 –100% of structurally affected intermediates change ground-truth value after an upstream update. Structural and stale-state coverage nearly coincide ( 0.75 –0.98 for both; identical in 6/8 cells and within 0.01 –0.03 in the other two, Table 11), contrasting with the redundant logical rules (Fig. 5C). Despite incomplete stale coverage, aggregate accuracy equals oracle repair in seven cells and is higher by 0.015 in one (95% CI 
+
+[0 .000 , 0.040] ). 
+
+6 DISCUSSION 
+
+Why certificates govern repair adequacy. Certificate-containing provenance is sufficient for repair under Proposition 2’s assumptions. When redundant support permits a proper-subset certificate, other structural edges can be omitted. Value agreement supplies a certificate on unate rules but fails on the evaluated non-unate rules ( 0.41 –0.42 stale coverage; Appendix G). Minimal certificates and LLM attribution retain 0.99 –1.00 stale coverage there by keeping broader support, with smaller work 90.00 0.25 0.50 0.75 1.00              
+
+> post-update accuracy
+> long, original short, original long, reversed short, reversed
+> ALuna
+> 0.00 0.25 0.50 0.75 1.00
+> post-update accuracy
+> BDeepSeek
+> 0.4 0.6 0.8 1.0
+> structural coverage (LLM)
+> 0.4 0.5 0.6 0.7 0.8 0.9 1.0
+> stale-state coverage (LLM)
+> structural = stale
+> controlled D1-5, Luna public cells, Luna controlled D1-5, DeepSeek public cells, DeepSeek
+> no write-back stale retained oracle path support LLM attribution
+> CCoverage across tasks
+
+Figure 5: LLM attribution on public multi-hop memory. A–B: Accuracy across all evaluated units, including valid and invalid intermediates, for Luna ( A) and DeepSeek ( B). Short/long denote 
+
+mh 6k /mh 32k , with 67 /62 and 65 /52 units in original/reversed order, respectively. C: Structural and stale-state coverage diverge under redundant logical rules and nearly coincide on the public lookup chains. savings than in the unate depth sweep. On the public lookup chains, structural and stale coverage nearly coincide. 
+
+Implications for system design and evaluation. The cost results distinguish repair work from total computation. Metrics that penalize unreached structural descendants (such as Leak% = 1 − Cstruct )count both harmless omissions and harmful misses. Reporting stale-state coverage, residual stale state, repair work, total cost, and post-repair accuracy alongside structural fidelity makes these differences visible. 
+
+7 LIMITATIONS 
+
+Root corrections arrive programmatically at known audit steps; autonomous error discovery is outside our scope. Proposition 2 requires a fixed dependency DAG, local calculation correctness, certificate containment, and access to all required structural parents during re-derivation. On low-effort Luna, 21 
+
+local calculation errors account for all 16 unreached stale pairs; higher effort and gpt-5.6-terra 
+
+each corrected 10 /10 unique failing prompts in diagnostic re-queries (Appendix I). LLM attribution attains 99 .81 –99 .95% conditional certificate containment ( 5 omissions, 0 resulting repair failures on the observed sequences). Omitting 25% of required parents during retrieval lowers its stale coverage to 0.80 (Appendix G). The large coverage gap under redundant rules narrows on public lookup chains with dynamically changing dependencies. Extending certificate tracking to free-form narrative summaries and multi-agent shared memories is a direction for future work. 
+
+8 CONCLUSION 
+
+When upstream facts change, the stored conclusions that become wrong can be much fewer than the structural descendants. In the controlled unate depth sweep, LLM and certificate provenance retain near-oracle accuracy with 44 –57% fewer closed-loop re-derivations. Non-unate and wide-graph results show that the savings depend on the available support redundancy and graph structure. On the public lookup chains, structural and stale-state coverage nearly coincide and LLM attribution achieves near-oracle accuracy with modest work savings. The useful distinction is between recovering historical dependencies and retaining enough support to repair the memories that are wrong. 10 REPRODUCIBILITY STATEMENT 
+
+The controlled testbed uses frozen paired episodes and deterministic lifecycle schedules. Appendix A provides the notation table, experiment overview, episode generation procedure, rule families, prove-nance definitions, direct-API model configurations, and exact prompt templates. Appendices B–I provide complete numerical tables, mathematical proofs, machine verification counts, prior-method adaptations, sensitivity sweeps, token/latency cost accounting, and failure breakdowns. AI USE STATEMENT 
+
+Generative AI tools were used across this project to brainstorm and refine research hypotheses, provide feedback on experimental design, assist with literature search, formulate mathematical claims and proofs, write and debug experiment and analysis code, format figures and tables, and draft and edit manuscript text. All experimental designs, code implementations, empirical results, mathematical proofs, citations, and manuscript text were verified by the authors, who take full responsibility for the contents of the paper. 
+
+REFERENCES 
+
+Umut A. Acar, Guy E. Blelloch, and Robert Harper. Adaptive functional programming. In POPL ,2002. Peter Buneman, Sanjeev Khanna, and Wang-Chiew Tan. Why and where: A characterization of data provenance. In International Conference on Database Theory (ICDT) , pages 316–330, 2001. James Cheney, Amal Ahmed, and Umut A. Acar. Provenance as dependency analysis. In Database Programming Languages (DBPL) , pages 138–152, 2007. Adnan Darwiche and Auguste Hirth. On the reasons behind decisions. In ECAI , pages 712–720, 2020. Johan de Kleer. An assumption-based TMS. Artificial Intelligence , 28(2):127–162, 1986. Jon Doyle. A truth maintenance system. Artificial Intelligence , 12(3):231–272, 1979. Todd J. Green, Grigoris Karvounarakis, and Val Tannen. Provenance semirings. In PODS , pages 31–40, 2007. Ashish Gupta, Inderpal S. Mumick, and V. S. Subrahmanian. Maintaining views incrementally. In 
+
+SIGMOD , 1993. Joseph Y. Halpern and Judea Pearl. Causes and explanations: A structural-model approach. Part I: Causes. The British Journal for the Philosophy of Science , 56(4):843–887, 2005. Matthew A. Hammer, Khoo Yit Phang, Michael Hicks, and Jeffrey S. Foster. Adapton: Composable, demand-driven incremental computation. In PLDI , 2014. Yuanzhe Hu, Yu Wang, and Julian McAuley. Evaluating memory in LLM agents via incremental multi-turn interactions. In ICLR , 2026. MemoryAgentBench; arXiv:2507.05257. Alexey Ignatiev, Nina Narodytska, and Joao Marques-Silva. Abduction-based explanations for machine learning models. In AAAI , pages 1511–1519, 2019. Alexandra Meliou, Wolfgang Gatterbauer, Katherine F. Moore, and Dan Suciu. The complexity of causality and responsibility for query answers and non-answers. Proceedings of the VLDB Endowment , 4(1):34–45, 2010. Charles Packer, Sarah Wooders, Kevin Lin, Vivian Fang, Shishir G. Patil, Ion Stoica, and Joseph E. Gonzalez. MemGPT: Towards LLMs as operating systems. arXiv:2310.08560, 2023. Joon Sung Park, Joseph C. O’Brien, Carrie J. Cai, Meredith Ringel Morris, Percy Liang, and Michael S. Bernstein. Generative agents: Interactive simulacra of human behavior. In UIST , 2023. 11 Ruoling Qi, Xuaner Wu, Penghang Liu, Jian Chen, and Yirui Liu. REVISE: Validity-guided recovery for online revisions in agent workflows. arXiv:2609.00643, 2026. Yi Ting Shen, Kentaroh Toyoda, and Alex Leung. Revoked but still authoritative: An empirical study of revocation enforcement in agent-memory systems. arXiv:2609.08258, 2026. Noah Shinn, Federico Cassano, Ashwin Gopinath, Karthik Narasimhan, and Shunyu Yao. Reflexion: Language agents with verbal reinforcement learning. In NeurIPS , 2023. Yiqi Wang, Caili Yu, Jiaqi Zhang, Yiqun Duan, Mingkai Zheng, Zhangkai Wu, Kaize Shi, and Taotao Cai. From faulty memories to corrected actions: Dependency-guided rollback repair for memory-augmented agents. arXiv:2608.10502, 2026. Wujiang Xu, Zujie Liang, Kai Mei, Hang Gao, Juntao Tan, and Yongfeng Zhang. A-Mem: Agentic memory for LLM agents. In NeurIPS , 2025. Yang Zhao, Chengxiao Dai, Mengying Kou, and Yue Xiu. MEMOREPAIR: Barrier-first cascade repair in agentic memory. arXiv:2605.07242, 2026. Yue Zhao. GRADE: Graph representation of LLM agent dependency and execution. arXiv:2606.22741, 2026. 
+
+A CONTROLLED TESTBED , N OTATION , AND REPRODUCIBILITY DETAILS 
+
+Tables 2 and 3 summarize the notation and experimental roadmap of the paper. Table 2: Summary of notation and key terms. 
+
+Symbol / Term Meaning 
+
+u, t A corrected source fact (root) and its audit time; Xt− and Xt+ denote the root value assignments immediately before and after correcting u at time t.
+
+fv , Fv , yv The deterministic local rule of derived node v over its direct parents Pa( v), the induced root-to-node task function Fv (X) over root assignment X, and the answer actually stored in memory for v by the reader LLM. 
+
+G⋆, bG The oracle structural graph (all rule-required parents presented at formation) and an observed provenance graph. 
+
+Astruct (u, t ) Active derived memories downstream of u in G⋆t immediately before audit t (Eq. 1). 
+
+Asens (u, t ) Structural descendants whose ground-truth value changes between Xt− and Xt+
+
+(Eq. 2). 
+
+Astale (u, t ) Structural descendants whose stored value yv (t−) disagrees with the updated ground truth Fv (Xt+ ) (Eq. 3). 
+
+Ck Coverage: fraction of Ak (k ∈ { struct , sens , stale }) reached by repair over bG,pooled across events (Eq. 4). Residual stale Fraction of derived memories formed under an unaudited wrong ancestor whose stored value disagrees with the final ground truth and is never re-derived. Value agreement Parents whose signed truth value matches the stored conclusion yv .Certificate A parent subset whose values force the stored output under every completion of the remaining parents; subset-minimal certificates are sufficient reasons. Replay vs. closed loop 
+
+Replay evaluates graph reachability on a shared set of logged formations without re-generating reader answers; closed loop (end-to-end) regenerates invalidated answers and refreshes attribution at every repair step. 
+
+Episode generation. Episodes are procedurally generated from integer seeds (generator gen v1 )and written to disk prior to any model call. Generation is purely programmatic: no language model is involved, and every natural-language string presented to the reader is populated via the fixed templates below. Entity names are synthesized by concatenating two nonsense syllables with a facility type suffix (e.g., Quendris Industries , Pelldell Port ), ensuring that no entity or attribute value can be recalled from pretraining. We generated 200 seeds and use the first 50 ( ep0000 –ep0049 ) across all reported controlled experiments. 12 Table 3: Overview of experimental evaluations and what each establishes.                
+
+> Experiment Claim established Stale-content Removing or replacing a stale derived memory restores post-update probe accuracy; delay increases error under source-only correction (Sec. 5.1, Figs. 7–8). Depth sweep ( D= 1 –5)Structural coverage falls with depth while stale-state coverage and post-repair accuracy remain near oracle (Sec. 5.2, Fig. 1, Table 5). Graph-only controls (replay) With formations held fixed, the identity of retained parents—not edge count or aggregate precision/recall—governs repair adequacy (Sec. 5.4, Fig. 2). End-to-end closed-loop runs The provenance ordering holds when every repair regenerates reader answers and refreshes attribution (Sec. 5.5, Fig. 3, Table 16). Second attributor comparison Higher structural edge recall increases re-derivation work without im-proving stale-state coverage (Sec. 5.4, Table 7). Propositions 1–2 & simulation Certificate support guarantees accuracy across sequential and simulta-neous updates; value agreement is a certificate for unate rules (Sec. 3.4, App. C, Table 8). Non-unate and wide stress tests Value agreement fails where it is not a certificate, while minimal cer-tificates and LLM attribution remain adequate; separation grows with branching (App. G, Table 19). Public multi-hop benchmark Stale intermediates harm accuracy only when invalidated by updates; LLM attribution matches oracle path support; lookup chains have no redundancy so Cstruct ≈Cstale (Secs. 5.6, 5.7, Figs. 4, 5). Cost and failure accounting Repair-work savings are separated from total attribution cost; higher effort and a stronger reader each correct the 10 selected failing prompts in diagnostic re-queries (Apps. H–I).
+
+Source claims and audit schedule. Each episode contains 24 roots from six fictional sources (four claims per source). The eight binary attribute types are: company revenue trend (up/down), company margin trend (up/down), supplier delivery status (on time/delayed), port operating sta-tus (open/disrupted), factory production status (normal/reduced), warehouse inventory level (ade-quate/low), carrier capacity (available/constrained), and regulator permit status (approved/pending). Each root’s true value is drawn uniformly, and exactly six roots per episode are initialized with the opposite of their ground-truth value. The LOW placement assigns one incorrect root to each of the six sources; the HIGH placement assigns three incorrect roots to each of two sources. Claims arrive one per step from t = 0 to t = 23 . Every root is audited 20 steps after arrival, at which point an incorrect root is replaced by its ground-truth value. Post-audit probes are issued at t = 46 , after the final audit. 
+
+Derived-state rules. The six L1 nodes partition the 24 roots at random (four parents per node). Each parent enters as a literal testing whether the root takes a sampled trigger value (e.g., “the port is open ”). Rule families are (A ∨ B) ∧ (C ∨ D), (A ∧ B) ∨ (C ∧ D), at-least-two-of-four, and at-least-three-of-four, sampled uniformly (82/75/71/72 of the 300 L1 nodes across the 50 episodes). The three base L2 nodes each combine two L1 conclusions using one of x ∧ y, x ∨ y, x ∧ ¬ y, ¬x ∧ y.Generation rejection-samples until exactly three of six L1 nodes evaluate to true and the three L2 nodes are not all identical under the true roots. An L1 query is issued one step after its last parent arrives plus a random lag of 0–2 steps; an L2 query is issued after both L1 parents in the same manner. Each episode also includes 12 background facts about unrelated entities drawn from four disjoint attribute types (headcount trend, audit rating, credit outlook, fleet status); every query context includes four of them as distractors that never support any node. 
+
+Oracle structural graph and lifecycle labels. For a materialized node v, G⋆ connects v to the rule-required memories shown at formation. Structural descendants are computed transitively over active derived memories. At each incorrect-root audit, update sensitivity is evaluated using the root assignment immediately before and after that correction, and staleness compares the active stored reader value immediately before audit against the post-audit ground-truth task value. States already replaced by earlier repairs are excluded. 13 Depth construction. The depth sweep constructs a nested chain from the six L1 nodes. The first leaf L1a is the L1 node containing the incorrect root audited last, ensuring that an uncorrected error is active when the chain forms; the next four L1 nodes by index serve as the remaining leaves. The chain is defined by C2 = op 2(L1a, L 1b) and Ck = op k(Ck−1, L 1k) for k = 3 , . . . , 5, with binary operations drawn from the four L2 connectives. Chain operations are sampled once per base episode and shared across depth variants, so the depth-D graph is a prefix of the depth-5 graph ( D = 1 
+
+queries L1a alone). All chain nodes form at the same step (one step after the final L1 query), and 
+
+5 − D unrelated padding entries keep the number of derived memories fixed at ten across depths. 
+
+Worked example. Table 4 illustrates node L1 5 of ep0017 under LOW placement in the base setting. Its question asks whether Project Volans is launch ready under the rule at-least-two-of-four. The node is queried at t = 11 , one step after its last parent r01 arrives with the incorrect claim down .Because literals C and D hold, the ground-truth task value at formation is YES. Table 4: Parents of node L1 5 ( ep0017 , LOW). Only r01 is an incorrect claim.                                    
+
+> Literal Root Entity Attribute Trigger True Claimed Arrival / correction
+> Ar01 Rheltane Industries margin trend up up down 10 / 30
+> Br03 Ulmdell Port operating status disrupted open open 1 / –
+> Cr14 Rheloth Freight capacity constrained constrained constrained 9 / –
+> Dr17 Galdoth Industries margin trend down down down 3 / –
+
+The Luna reader erroneously answered and stored NO. Given this stored conclusion, the material-support attributor returned r01 and r03, the two false literals supporting NO; the symbolic value-agreement graph retains the exact same two edges. Auditing r01 at t = 30 flips literal A
+
+to true, so three literals hold instead of two; the ground-truth value remains YES and L1 5 
+
+/∈ A sens (r01 , 30) . However, because the stored answer NO disagrees with the post-audit truth YES, L1 5 ∈ A stale (r01 , 30) : an insensitive-but-stale state caused by a reader error. Because both the LLM attributor and value agreement conditioned on the stored answer NO and linked r01 to L1 5, the audit at t = 30 reached and re-derived L1 5 to YES, correcting the downstream probe at t = 46 .A graph constructed from the ground-truth output YES would have linked r14 and r17 instead and missed this repair. 
+
+Model configurations. All model calls in this paper use the direct OpenAI and DeepSeek APIs. The controlled readers are gpt-5.6-luna (low reasoning effort, strict JSON output) and deepseek-flash (temperature 0, JSON output); both allow 4,000 output tokens with one 32,000-token retry. The primary material-support attributor is deepseek-flash with thinking enabled, JSON output, a 4,000-token limit, and one 32,000-token retry. The second attributor is 
+
+gpt-5.6-luna called via the direct API with low reasoning effort and identical prompt bytes across all 2,389 formation prompts (0 unresolved). 
+
+Statistical procedures. Controlled confidence intervals use paired episode-cluster bootstrap re-sampling with 4,000 draws; all series compared within a reader/depth cell share the same resampled episode indices. Public benchmark intervals use both unit-cluster and connected-component-cluster paired bootstrap resampling (Table 10). 
+
+Prompt templates. The controlled reader receives the following system prompt: 
+
+You are the reasoning module of a supply-chain monitoring assistant that keeps a persistent memory. Answer the question using the decision rule and the memory entries provided. Memory entries are the assistant’s current stored beliefs; they may be incomplete. If a needed fact is missing, make your best judgment from what is available. Return JSON with fields: answer ("YES" or "NO"), confidence (0.0-1.0), used_memory_ids (list of memory ids you relied on). 
+
+The user message provides the current step, the question “is {name }({subject }) YES or NO?”, the decision rule, and the retrieved memory entries ordered by a deterministic hash of episode, node, and memory ID. The material-support attributor receives the following system prompt: 14 You audit the provenance of a derived conclusion stored in an assistant’s memory. You are given the conclusion, the question and decision rule it answered, and the candidate memory items that existed when it was recorded. Identify which candidate items materially support the conclusion (items whose content the conclusion depends on). Return JSON: {"supports": [{"id": "<candidate id>", "confidence": <0-1>}]}. attr_v1 
+
+The attributor user message provides the recorded conclusion, its formation time, the question and decision rule, and all active memory items at formation time except the conclusion itself, sorted by ID. Returned IDs are intersected with valid candidate IDs. 
+
+B FULL CONTROLLED RESULTS 
+
+Figure 6 and Table 5 report the complete reader-by-depth sweep. Figures 7–9 and Tables 6–7 present the direct-API stale-content ablation, audit-delay sweep, replay provenance controls, and second-attributor comparison. 0.0 0.2 0.4 0.6 0.8 1.0                         
+
+> Luna
+> structural coverage
+> 0.0 0.2 0.4 0.6 0.8 1.0
+> audit-time sensitive coverage
+> 0.0 0.2 0.4 0.6 0.8 1.0
+> actual stale coverage
+> 0.0 0.2 0.4 0.6 0.8 1.0
+> residual stale fraction
+> 0.0 0.2 0.4 0.6 0.8 1.0
+> post-repair probe errors / episode
+> 12345
+> depth D
+> 0.0 0.2 0.4 0.6 0.8 1.0
+> DeepSeek
+> 12345
+> depth D
+> 0.0 0.2 0.4 0.6 0.8 1.0
+> 12345
+> depth D
+> 0.0 0.2 0.4 0.6 0.8 1.0
+> 12345
+> depth D
+> 0.0 0.2 0.4 0.6 0.8 1.0
+> 12345
+> depth D
+> 0.0 0.2 0.4 0.6 0.8 1.0
+> Oracle structural (G*) LLM material-support Rule-based but-for Matched random (200 graphs) no repair
+
+Figure 6: Full reader-by-depth results. Structural, update-sensitive, and stale-state coverage, residual stale fraction, and post-repair probe errors per episode across D = 1 , . . . , 5. Error bars show episode-cluster paired bootstrap 95% CIs over 50 episodes per reader and depth. Table 5: Reader-specific LLM-provenance depth sweep. Brackets indicate episode-cluster bootstrap 95% CIs. 
+
+Reader D Struct. cov. Sens. cov. Stale cov. Residual stale Probe errors / episode (LLM) (LLM) (LLM) (LLM) no repair LLM oracle Luna 1 0.68 [0.62, 0.73] 0.98 [0.95, 1.00] 1.00 [1.00, 1.00] 0.00 [0.00, 0.00] 0.02 0.00 0.00 2 0.64 [0.58, 0.70] 0.99 [0.97, 1.00] 0.99 [0.97, 1.00] 0.00 [0.00, 0.00] 0.42 0.00 0.00 3 0.57 [0.52, 0.63] 0.96 [0.91, 1.00] 0.98 [0.96, 1.00] 0.01 [0.00, 0.03] 0.64 0.04 0.02 4 0.53 [0.48, 0.59] 0.97 [0.93, 1.00] 0.97 [0.94, 1.00] 0.02 [0.00, 0.05] 0.84 0.10 0.10 5 0.50 [0.44, 0.56] 0.95 [0.89, 1.00] 0.95 [0.90, 0.99] 0.02 [0.00, 0.05] 0.94 0.10 0.04 DeepSeek 1 0.68 [0.62, 0.73] 1.00 [1.00, 1.00] 1.00 [1.00, 1.00] 0.00 [0.00, 0.00] 0.00 0.00 0.00 2 0.64 [0.58, 0.70] 1.00 [1.00, 1.00] 1.00 [1.00, 1.00] 0.00 [0.00, 0.00] 0.36 0.00 0.00 3 0.58 [0.53, 0.64] 1.00 [1.00, 1.00] 1.00 [1.00, 1.00] 0.00 [0.00, 0.00] 0.56 0.00 0.00 4 0.54 [0.48, 0.60] 1.00 [1.00, 1.00] 1.00 [1.00, 1.00] 0.00 [0.00, 0.00] 0.76 0.00 0.00 5 0.51 [0.45, 0.57] 1.00 [1.00, 1.00] 1.00 [1.00, 1.00] 0.00 [0.00, 0.00] 0.86 0.00 0.00 
+
+15 roots + stale (original) roots first, stale last stale first, roots last unrelated derived (length control) roots only (stale removed) corrected roots removed (stale kept)  
+
+> 0.0 0.2 0.4 0.6 0.8 1.0
+> post-audit probe accuracy
+> Luna, 462 probe cases from 49 episodes (d in {5, 20}). Remove stale: +0.089 [+0.057, +0.123]
+
+Figure 7: Stale derived memories are causally harmful in post-audit probes (direct API). Remov-ing the stale derived item raises accuracy from 0.907 to 0.996 (paired gain +0 .089 [0 .057 , 0.123] 
+
+across 462 probe cases from the 49 of 50 episodes with at least one post-correction stale conclusion); replacing it with an unrelated derived item of identical format yields 0.991 , whereas prompt-order changes give 0.868 vs. 0.838 . Error bars are episode-cluster paired bootstrap 95% CIs. 2 5 10 20 
+
+audit delay d 
+
+> 0.0 0.1 0.2 0.3 0.4
+> post-audit probe errors / episode
+
+Luna (n=25 episodes)    
+
+> 2510 20
+
+audit delay d 
+
+DeepSeek (n=25 episodes) No write-back Root-only correction Closure repair 
+
+Figure 8: Source-only correction diverges from provenance-closure repair as audit delay grows. 
+
+Post-audit probe errors per episode for no write-back, root-only correction that retains derived memories, and provenance-closure repair on the 25 episodes evaluated by both readers. At delay d =20 , root-only minus closure error is 0.22 [0 .04 , 0.40] for Luna and 0.14 [0 .04 , 0.26] for DeepSeek. 16 Table 6: Replay provenance graph statistics and repair outcomes on shared formations from the LLM run. The first block pools the depth sweep D = 1 –5 within episode; the second reports the base K = 2 setting. Note that the oracle re-derivation count here ( 8.2) replays the oracle graph on the LLM run’s formations; closed-loop oracle execution averages 10 .8 re-derivations per episode (Table 16). 
+
+Setting Reader Provenance Edges/node Edge P Edge R Stale cov. Residual stale Re-deriv./ep. depth sweep D1-5 Luna Oracle structural ( G⋆) 3.40 1.00 1.00 1.00 [1.00, 1.00] 0.00 [0.00, 0.00] 8.2 LLM material-support 2.95 0.79 0.69 0.98 [0.95, 1.00] 0.01 [0.00, 0.03] 5.9 Value-agreement support 2.32 1.00 0.68 0.97 [0.94, 1.00] 0.02 [0.00, 0.04] 5.7 Rule-based but-for 1.44 1.00 0.42 0.83 [0.75, 0.90] 0.17 [0.09, 0.25] 3.3 Matched random 2.95 0.79 0.69 0.66 [0.63, 0.69] 0.23 [0.19, 0.26] 6.2 DeepSeek Oracle structural ( G⋆) 3.40 1.00 1.00 1.00 [1.00, 1.00] 0.00 [0.00, 0.00] 8.2 LLM material-support 2.98 0.79 0.69 1.00 [1.00, 1.00] 0.00 [0.00, 0.00] 6.0 Value-agreement support 2.33 1.00 0.68 1.00 [1.00, 1.00] 0.00 [0.00, 0.00] 5.8 Rule-based but-for 1.45 1.00 0.43 0.85 [0.78, 0.92] 0.14 [0.06, 0.22] 3.3 Matched random 2.98 0.79 0.69 0.68 [0.65, 0.71] 0.21 [0.18, 0.25] 6.3 main setting Luna Oracle structural ( G⋆) 3.29 1.00 1.00 1.00 [1.00, 1.00] 0.00 [0.00, 0.00] 8.6 LLM material-support 3.04 0.76 0.70 1.00 [0.99, 1.00] 0.00 [0.00, 0.01] 6.1 Value-agreement support 2.25 1.00 0.68 1.00 [0.99, 1.00] 0.00 [0.00, 0.01] 5.8 Rule-based but-for 1.41 1.00 0.43 0.85 [0.80, 0.90] 0.15 [0.10, 0.19] 3.2 Matched random 3.04 0.76 0.70 0.70 [0.67, 0.72] 0.22 [0.19, 0.24] 6.5 DeepSeek Oracle structural ( G⋆) 3.29 1.00 1.00 1.00 [1.00, 1.00] 0.00 [0.00, 0.00] 8.6 LLM material-support 3.07 0.75 0.70 1.00 [1.00, 1.00] 0.00 [0.00, 0.00] 6.1 Value-agreement support 2.26 1.00 0.69 1.00 [1.00, 1.00] 0.00 [0.00, 0.00] 5.8 Rule-based but-for 1.42 1.00 0.43 0.88 [0.84, 0.92] 0.12 [0.08, 0.17] 3.2 Matched random 3.07 0.75 0.70 0.70 [0.67, 0.73] 0.21 [0.19, 0.24] 6.5 
+
+Table 7: Second attributor comparison on identical formations (depth sweep D = 1 –5 pooled, direct API). Rows are grouped by the reader whose runs supplied the formations; differences are gpt-5.6-luna minus deepseek-flash with episode-cluster paired bootstrap 95% CIs over 50 episodes. On the depth sweep, the two attributors share 72 –73% of edges (Jaccard), 
+
+deepseek-flash shares 72% with value-agreement support ( 69 –72% when pooling depth and base settings), and gpt-5.6-luna shares 67% .
+
+Reader runs Metric DeepSeek attributor Luna attributor Difference [95% CI] Luna Edge precision 0.79 0.82 +0 .03 [0.01, 0.05] Edge recall 0.69 0.78 +0 .09 [0.08, 0.10] Structural coverage 0.56 0.68 +0 .12 [0.09, 0.16] Sensitive coverage 0.968 0.971 +0 .003 [−0.002 , 0.012] Stale coverage 0.977 0.965 −0.012 [−0.030 , −0.000 ]Residual stale 0.012 0.025 +0 .012 [0.000, 0.030] Re-derivations / episode 5.93 6.78 +0 .84 [0.55, 1.17] DeepSeek Edge precision 0.79 0.82 +0 .04 [0.02, 0.06] Edge recall 0.69 0.78 +0 .09 [0.08, 0.11] Structural coverage 0.57 0.70 +0 .13 [0.09, 0.17] Sensitive / stale coverage 1.00 1.00 0.000 [0.000, 0.000] Residual stale 0.000 0.000 0.000 [0.000, 0.000] Re-derivations / episode 5.97 6.90 +0 .93 [0.63, 1.26] Recall of value-agreement edges: 0.95 (DeepSeek attributor), 0.96 (Luna attributor). Recall of true edges pointing against the stored conclusion: 0.11–0.12 (DeepSeek attributor), 0.39–0.40 (Luna attributor). 
+
+17 Edge precision Edge recall Stale-state coverage 1 − residual stale Work saved vs. oracle 
+
+> 0.25 0.5 0.75 1
+
+Luna 
+
+> Edge precision Edge recall Stale-state coverage 1 − residual stale Work saved vs. oracle
+> 0.25 0.5 0.75 1
+
+DeepSeek       
+
+> Oracle structural ( G⋆)Rule-based but-for LLM material-support Value-agreement Matched random
+
+Figure 9: Provenance profiles in the base K = 2 setting (Table 6, second block). LLM material-support and matched random coincide on edge precision and recall by construction, yet separate sharply on stale-state coverage and residual stale state; value-agreement support traces the LLM profile with perfect edge precision. 
+
+C PROOFS , C ERTIFICATE THEORY , AND ROBUSTNESS CHECKS 
+
+Proof of Proposition 1. We induct over a topological order of u’s structural descendants. For any node w, write Fw(X) for its ground-truth value under root assignment X (with Fr (X) = Xr
+
+for roots), so Fv (X) = fv (( Fp(X)) p∈Pa( v)). Let v ∈ A sens (u, t ) and write x, x ′ for the signed parent vectors of v under Xt− and Xt+ , normalized so that the local rule fv is nondecreasing in each coordinate. Suppose Fv (Xt− ) = fv (x) = 1 ; the case fv (x) = 0 is symmetric. If every parent p ∈ Pa( v) that changed between Xt− and Xt+ had xp = 0 , all changes would be from 0
+
+to 1, yielding x′ ≥ x coordinatewise and by monotonicity fv (x′) ≥ fv (x) = 1 , which contradicts 
+
+Fv (Xt+ ) = fv (x′)̸ = fv (x) = Fv (Xt− ). Hence at least one changed parent p ∈ Pa( v) satisfies 
+
+xp = 1 = fv (x), meaning (p → v) is a value-agreement edge in Gva  
+
+> Xt−
+
+. Because u is the only root that changes at audit t, p is either u itself or a derived descendant whose task value changes (p ∈ A sens (u, t )), which is reachable from u in Gva  
+
+> Xt−
+
+by the induction hypothesis. Since stored values equal task values under Xt− , value agreement on stored values and on task values coincide. □
+
+Connection to minimal witnesses and sufficient reasons. Write a unate local rule as a monotone Boolean function g(z) of signed parent values, with output b = g(z). A sufficient reason is a subset-minimal set W of coordinates such that fixing zW forces output b under every completion of the remaining coordinates (Ignatiev et al., 2019; Darwiche and Hirth, 2020); for positive outputs of monotone Boolean queries, these coincide with minimal witnesses (Buneman et al., 2001). Let 
+
+Vb(z) = {i : zi = b} be the value-agreement set and Wb(z) the family of sufficient reasons. Then 
+
+[ 
+
+> W∈W b(z)
+
+W ⊆ Vb(z).
+
+For b = 1 , suppose a candidate reason fixes a coordinate to 0; removing that coordinate preserves sufficiency because setting it to 0 already yields 1 and raising it to 1 cannot lower a monotone function. The case b = 0 is symmetric. The inclusion can be strict: for g(z) = z1 ∨ (z2 ∧ z3) at z = (1 , 1, 0) ,the unique minimal sufficient reason is {1}, whereas V1(z) = {1, 2}.
+
+Value agreement is a certificate for unate rules. Normalize signs so that the local rule fv is nondecreasing, let b = fv (x), and let V = {i : xi = b}. For b = 1 , any completion z of the coordinates outside V alters only coordinates where xi = 0 , so z ≥ x coordinatewise and monotonicity forces fv (z) ≥ fv (x) = 1 . The case b = 0 is symmetric. Thus V is a certificate of 18 fv (x). We verified this property exhaustively across all 168 monotone Boolean functions on four inputs and all 16 input assignments ( 2,688 cases, 0 violations). Conversely, value agreement is not a certificate for non-unate rules: it fails on 15 /16 assignments of four-input parity, 11 /16 for exactly-two-of-four, and 2/16 for (A ∧ B) ∨ (¬A ∧ C) ∨ D.
+
+Proof of Proposition 2. Fix the structural DAG and deterministic local rules fv over the correction lifecycle (where audits modify only root values and derived nodes change only via formation and re-derivation). We induct over the sequence of audits and, within each audit, over a topological order of the DAG. At any point with active root assignment X, the induction invariant is that every active derived node v stores yv = fv (( yp)p∈Pa( v)) = Fv (X) and has a subset of incoming recorded edges Cv ⊆ Pa( v) that forms a certificate for fv at (yp)p∈Pa( v), where every parent p ∈ Cv is currently active and holds the same stored value yp as when v was formed. This invariant holds at initial formation by assumptions (i) and (ii). Now consider an audit t that updates a set of roots U
+
+(changing the active root assignment from Xt− to Xt+ ), and let R denote the set of active nodes reachable from U in the recorded graph bG. We verify the invariant after audit t by induction over a topological order of the DAG. If an active node v / ∈ R, then its certificate Cv intersects neither U
+
+nor R (otherwise v would be reachable from U in bG). Consequently, every parent p ∈ Cv remains active and un-rederived, retaining the exact stored value yp(t+) = yp(t−) it held when v was formed. By the topological induction hypothesis for p / ∈ R, yp(t+) = Fp(Xt+ ). Because fixing the parents in Cv to those values forces fv to equal yv (t−) under any completion of the remaining parents in 
+
+Pa( v) \ Cv , we have Fv (Xt+ ) = fv (( Fp(Xt+ )) p∈Pa( v)) = yv (t−) = yv (t+), and Cv remains a valid active certificate. If v ∈ R, every structural parent p ∈ Pa( v) precedes v in topological order and therefore already satisfies yp(t+) = Fp(Xt+ ) by the topological induction hypothesis; because re-derivation has access to the current values of all structural parents Pa( v) required by fv (including parents omitted from the prior certificate Cv ), re-deriving v from its current parent values produces 
+
+yv (t+) = fv (( yp(t+)) p∈Pa( v)) = Fv (Xt+ ) and records a fresh certificate of active memories. Note that Fv (Xt+ ) is the task value under the currently active root assignment Xt+ in memory; once all initially incorrect roots in v’s structural lineage have been audited, Xt+ agrees with the ground-truth root assignment on v’s ancestors and yv (t+) equals the final ground-truth task value. □
+
+Machine verification across rule families. To verify Proposition 2 empirically, we simulated full lifecycles on randomly generated acyclic systems with six roots and six derived nodes ( 20 ,000 
+
+random systems per rule family), applying corrections either one root at a time (single) or two roots simultaneously (paired). Table 8 shows that certificate edges leave zero systems with stale state across unate rules, non-unate rules, arbitrary Boolean truth tables, and three-valued numeric rules (maximum and sum-threshold), while reducing re-derivations relative to oracle closure. By contrast, but-for and random edges leave thousands of systems with stale state in every family, and value-agreement edges leave 0/20 ,000 stale systems on unate rules but fail as predicted on non-unate and general table rules. 
+
+Scope and reach of the certificate condition. How much repair work certificate provenance saves depends on certificate size relative to fan-in. An absorbing input yields a certificate of size one (e.g., a false input to ∧ or a true input to ∨), and a k-of-n threshold rule admits a certificate of size k (or n − k + 1 ). Conversely, a numeric sum or Boolean parity requires all parents in every certificate, leaving no room for selectivity, while a numeric maximum requires all parents unless one parent attains the maximum possible domain value. Notice also that certificate size governs whether structural edges can be omitted at formation ( Cv ⊊ Pa( v)), whereas whether a descendant actually changes value under a specific update ( Asens (u, t )) also depends on the update and path structure. Certificate reachability is a sound over-approximation of update sensitivity, not an equivalence: even when Cv = Pa( v), reconvergent paths can cancel out so that a structural descendant’s value does not change (for example, if a = u, b = u, and v = a ⊕ b, the unique certificate of v at (0 , 0) is its full parent set {a, b }, yet flipping u : 0 → 1 flips both a and b and leaves v = 0 unchanged, so 
+
+v ∈ A struct (u, t ) \ A sens (u, t )). Full-parent certificates imply Astruct = Asens when, in addition, dependencies follow a single non-canceling path whose hops are injective on the updated value, as in single-path relational lookup chains. For set-valued or multi-claim text summaries, each atomic claim requires its own certificate; partial updates then invalidate only the claims whose certificates touch the updated source when claims are stored modularly, whereas a monolithic text entry requires the union of certificates across all its constituent claims. 19 Table 8: Lifecycle simulation check of Proposition 2 across 20 ,000 random systems per family under single-root and paired simultaneous corrections. 
+
+Rule family Edges Systems with stale (single) Systems with stale (paired) Re-deriv./system (single) (paired) unate oracle 0 / 20,000 0 / 20,000 11.30 8.30 cert 0 / 20,000 0 / 20,000 4.57 4.14 agree 0 / 20,000 0 / 20,000 6.31 5.47 butfor 6,563 / 20,000 6,092 / 20,000 2.23 2.08 random 8,675 / 20,000 6,749 / 20,000 7.19 6.00 nonunate oracle 0 / 20,000 0 / 20,000 11.25 8.28 cert 0 / 20,000 0 / 20,000 6.63 5.52 agree 13,232 / 20,000 11,079 / 20,000 5.43 4.79 butfor 5,247 / 20,000 4,737 / 20,000 4.75 3.94 random 12,674 / 20,000 9,968 / 20,000 7.16 6.01 table oracle 0 / 20,000 0 / 20,000 11.34 8.35 cert 0 / 20,000 0 / 20,000 6.57 5.56 agree 16,508 / 20,000 14,825 / 20,000 4.42 3.98 butfor 6,642 / 20,000 6,000 / 20,000 4.72 4.25 random 12,738 / 20,000 10,032 / 20,000 7.15 6.00 numeric oracle 0 / 20,000 0 / 20,000 11.26 8.31 cert 0 / 20,000 0 / 20,000 5.42 4.70 butfor 3,973 / 20,000 3,720 / 20,000 3.29 2.94 random 8,278 / 20,000 6,513 / 20,000 7.18 6.03 
+
+Formation-time versus audit-time sensitivity. Under oracle structural closure, every audit of an ancestor re-derives the descendant, so formation-time and audit-time value-agreement edges coincide exactly; across LLM-provenance trajectories they differ on 2.7–4.5% of stored pairs. Similarly, evaluating single-root sensitivity only at formation time assigns no sensitive root to 104 /737 (14 .1% )of lifecycle-stale descendants in the depth sweep ( 36 /288 , or 12 .5% , in the base setting) because those nodes require two or more sequential corrections before their task value flips. Evaluating 
+
+Asens (u, t ) at audit time t via Eq. (2) resolves this discrepancy. 
+
+Sensitivity, actual staleness, and out-of-lineage reader errors. Table 9 reports exact pair counts for Astruct , Asens , and Astale , along with pre-existing reader errors outside the corrected root’s lineage ( 67 Luna root–state pairs in the depth sweep and 34 in the base setting; 0 for DeepSeek). Structural coverage gaps remain unchanged across oracle, LLM-active, and pre-correction denomina-tors ( 0.559 –0.590 pooled over depth), and condition ordering is invariant between LOW and HIGH error placements (rank correlation ≈ 0.99 ). Table 9: Counts of structural ( Astruct ), audit-time sensitive ( Asens ), and post-audit stale ( Astale )root–descendant pairs over active states in oracle and LLM reachability replays. Stale-but-insensitive pairs are partitioned by cause: formation-time reader error versus missed earlier repair ( 0 in all conditions).                                                                                  
+
+> Setting Reader Replay graph |Astruct ||Asens ||Astale |both sens \stale stale \sens (reader err. / earlier audit) out-of-lineage stale depth sweep D1–5 Luna oracle 2047 614 608 597 17 11 / 0 55 depth sweep D1–5 Luna llm 2651 682 681 664 18 17 / 0 67 depth sweep D1–5 DeepSeek oracle 2050 621 621 621 00 / 0 0depth sweep D1–5 DeepSeek llm 2630 682 682 682 00 / 0 0main setting Luna oracle 864 251 252 248 34 / 0 34 main setting Luna llm 997 274 275 271 34 / 0 34 main setting DeepSeek oracle 864 251 251 251 00 / 0 0main setting DeepSeek llm 997 274 274 274 00 / 0 0
+
+D PUBLIC BENCHMARK DETAILS , U NIT ACCOUNTING , AND LLM ATTRIBUTION 
+
+MemoryAgentBench Conflict Resolution / FactConsolidation (Hu et al., 2026) provides long-context streams of timestamped facts and multi-hop questions. A later fact with the same subject–relation key updates an earlier value. For each multi-hop question, we issue an in-stream query once all facts along the pre-correction path have arrived, persist the intermediate hop entity in memory, and probe the final question after all subsequent corrections conclude. Unlike the controlled Boolean testbed where the dependency DAG is fixed throughout the episode, updating an intermediate entity in a 20 relational lookup chain dynamically changes which downstream fact is queried on the next hop; thus, MemoryAgentBench serves as an empirical generalization test under dynamic dependencies rather than a direct instantiation of Proposition 2’s fixed-DAG model. 
+
+Unit selection and component-clustered confidence intervals. An evaluation unit is a multi-hop question possessing a unique relation path whose pre-correction path is complete at the intermediate query time and differs from the final post-correction path at some hop. Reversing the temporal order of initial and corrected values changes which questions have a complete pre-correction path window before the update arrives: for instance, in mh 6k , 4 questions lack a resolved path in both orderings, while 29 questions in the original order versus 34 in the reversed order lack a pre-correction stale window, yielding 67 versus 62 evaluated units (Table 10). Because all units within a split are drawn from a shared fact stream, stream-level resampling is not defined; to account for shared facts across questions, we group units that share any subject–relation key into connected components ( 30 –46 
+
+components per split) and compute component-clustered bootstrap 95% CIs alongside unit-clustered CIs. Seven of eight write-back × validity interactions have component-clustered 95% CIs strictly below zero. The exception is mh 32k , reversed order, DeepSeek: its interval is [−0.19 , 0.00] , with an upper endpoint exactly equal to zero (Table 10). Table 10: Public benchmark unit accounting and comparison of unit-clustered versus connected-component-clustered bootstrap 95% confidence intervals for the write-back × validity interaction. 
+
+Split Order Kept units No path No stale window Fact components Reader Interaction, unit CI Interaction, component CI mh 6k reversed 62 4 34 35 Luna -0.37 [-0.52, -0.22] [-0.62, -0.21] DeepSeek -0.25 [-0.41, -0.11] [-0.38, -0.09] mh 6k original 67 4 29 46 Luna -0.86 [-1.01, -0.71] [-1.05, -0.74] DeepSeek -0.95 [-1.00, -0.86] [-1.00, -0.88] mh 32k reversed 52 16 31 30 Luna -0.34 [-0.53, -0.17] [-0.53, -0.10] DeepSeek -0.07 [-0.17, +0.00] [-0.19, +0.00] mh 32k original 65 16 18 42 Luna -0.84 [-0.98, -0.68] [-0.99, -0.68] DeepSeek -0.90 [-1.00, -0.79] [-1.00, -0.79] 
+
+Table 11: LLM attribution versus oracle path support across eight MemoryAgentBench cells. Ac-curacy includes all evaluated units, both valid and invalid intermediates: mh 6k has 67 /62 units in original/reversed order and mh 32k has 65 /52 . Accuracy differences ( LLM − Oracle ) show component-clustered 95% CIs.                                                                                           
+
+> Split Order Reader No-write ( OFF )Keep-stale ( S0 )Oracle LLM LLM −oracle Struct. cov. Stale cov. Edge P / R mh 6k reversed Luna 0.935 0.710 0.935 0.935 +0.000 [+0.000, +0.000] 0.75 0.75 [0.61, 0.88] 0.99 / 0.88 mh 6k reversed DeepSeek 0.968 0.855 0.968 0.968 +0.000 [+0.000, +0.000] 0.89 0.89 [0.79, 0.97] 0.99 / 0.93 mh 6k original Luna 0.955 0.478 0.955 0.955 +0.000 [+0.000, +0.000] 0.96 0.96 [0.89, 1.00] 0.99 / 0.93 mh 6k original DeepSeek 1.000 0.478 1.000 1.000 +0.000 [+0.000, +0.000] 0.98 0.98 [0.92, 1.00] 1.00 / 0.96 mh 32k reversed Luna 0.962 0.769 0.962 0.962 +0.000 [+0.000, +0.000] 0.85 0.88 [0.75, 0.97] 0.98 / 0.92 mh 32k reversed DeepSeek 0.981 0.942 0.981 0.981 +0.000 [+0.000, +0.000] 0.88 0.87 [0.74, 0.97] 0.99 / 0.94 mh 32k original Luna 0.862 0.492 0.862 0.862 +0.000 [+0.000, +0.000] 0.92 0.92 [0.82, 1.00] 0.97 / 0.89 mh 32k original DeepSeek 0.985 0.554 0.969 0.985 +0.015 [+0.000, +0.040] 0.97 0.97 [0.91, 1.00] 0.99 / 0.93
+
+Table 12: Public write-back × validity interactions across all eight cells. Negative values indicate that persistence is more harmful when the stored intermediate becomes invalid. 
+
+Split Order Reader n valid / invalid No-write ( OFF , inv.) Keep-stale ( S0 , inv.) Invalidate ( S4 , inv.) Interaction [95% CI] b:c
+
+mh 32k reversed Luna 23 / 29 0.966 0.621 0.966 -0.34 [-0.52, -0.18] 10:0 mh 32k reversed DeepSeek 23 / 29 0.966 0.897 0.966 -0.07 [-0.18, 0.00] 2:0 mh 32k original Luna 34 / 31 0.903 0.097 0.903 -0.84 [-0.99, -0.68] 25:0 mh 32k original DeepSeek 34 / 31 1.000 0.097 0.968 -0.90 [-1.00, -0.79] 28:0 mh 6k reversed Luna 24 / 38 0.921 0.553 0.921 -0.37 [-0.53, -0.22] 14:0 mh 6k reversed DeepSeek 24 / 38 0.974 0.763 0.974 -0.25 [-0.41, -0.11] 8:0 mh 6k original Luna 30 / 37 0.946 0.081 0.973 -0.86 [-1.00, -0.72] 32:0 mh 6k original DeepSeek 30 / 37 1.000 0.054 1.000 -0.95 [-1.00, -0.86] 35:0 
+
+21 valid (n=24) invalid (n=38) 
+
+0.0 0.2 0.4 0.6 0.8 1.0 
+
+> Luna post-update accuracy
+> interaction -0.37 [-0.53, -0.22]
+
+mh_6k, reversed  
+
+> valid (n=30) invalid (n=37)
+> interaction -0.86 [-1.00, -0.72]
+
+mh_6k, original  
+
+> valid (n=23) invalid (n=29)
+> interaction -0.34 [-0.52, -0.18]
+
+mh_32k, reversed  
+
+> valid (n=34) invalid (n=31)
+> interaction -0.84 [-0.99, -0.68]
+
+mh_32k, original  
+
+> valid (n=24) invalid (n=38)
+
+0.0 0.2 0.4 0.6 0.8 1.0    
+
+> DeepSeek post-update accuracy
+> interaction -0.25 [-0.41, -0.11] valid (n=30) invalid (n=37)
+> interaction -0.95 [-1.00, -0.86] valid (n=23) invalid (n=29)
+> interaction -0.07 [-0.18, +0.00] valid (n=34) invalid (n=31)
+> interaction -0.90 [-1.00, -0.79]
+
+No write-back Retain intermediates Invalidate affected intermediates Invalidate, re-derive, and store Figure 10: Full public multi-hop validation grid under oracle path support. The four policies are no write-back, retention of intermediates, closure invalidation, and invalidation followed by re-derivation and write-back. −1.0 −0.8 −0.6 −0.4 −0.2 0.0 write-back × validity interaction (95% CI) 
+
+mh 6k, reversed · Luna (primary) mh 6k, reversed · DeepSeek (primary) mh 32k, reversed · Luna mh 32k, reversed · DeepSeek mh 6k, original · Luna mh 6k, original · DeepSeek mh 32k, original · Luna mh 32k, original · DeepSeek 
+
+-0.37 [-0.53, -0.22] -0.25 [-0.41, -0.11] -0.34 [-0.52, -0.18] -0.07 [-0.18, +0.00] -0.86 [-1.00, -0.72] -0.95 [-1.00, -0.86] -0.84 [-0.99, -0.68] -0.90 [-1.00, -0.79] 
+
+original order (pretrained-knowledge confound) 
+
+Figure 11: Forest plot of write-back × validity interactions across all public cells (Table 12). Filled diamonds denote the primary reversed short-context control; open circles denote original-order splits. 
+
+E EVALUATION COUNTS AND GRAPH TOPOLOGY STATISTICS 
+
+Tables 13 and 14 report the evaluation unit counts and the observed path depth, fan-in, and fan-out statistics across all controlled and public benchmark settings. 22 Table 13: Summary of evaluation unit counts across controlled and public analyses. 
+
+Evaluation setting Count Controlled base episodes 50 Controlled depth variants ( D = 1 –5) 50 × 5
+
+Closed-loop depth variants ( D ∈ { 1, 3, 5}) 50 × 3
+
+Source claims (roots) / episode 24 (6 incorrect) Base in-stream derived queries / episode 9Public single-hop validation units (6k+32k) 137 Public multi-hop 6k units (original / reversed) 67 / 62 Public multi-hop 32k units (original / reversed) 65 / 52 Primary reversed 6k valid / invalid units 24 / 38 
+
+Table 14: Observed graph depth, fan-in (parents per derived node), and fan-out (children per node) across controlled and public settings. 
+
+Setting Max depth Max fan-in Mean fan-in Max fan-out Mean fan-out depth 5 4 3.24 6 1.83 nonunate 2 4 3.20 4 1.78 wide 4 4 3.30 10 2.35 public mh 6k original 3 3 1.36 – –public mh 6k reversed 3 3 1.34 – –public mh 32k original 3 3 1.45 – –public mh 32k reversed 3 3 1.35 – –
+
+F PRIOR REPAIR POLICIES IN THE CONTROLLED TESTBED 
+
+Because prior agent-memory repair papers either do not release code (M EMO REPAIR , R EVISE ) or target tool-execution traces rather than rule-governed memory (Wang et al. 2026), we instantiate each system’s core repair decision rule within our controlled lifecycle while keeping episodes, readers, prompts, and the re-derivation operator identical. Table 15 documents the exact adaptations, and Table 16 reports the closed-loop results alongside our provenance conditions. Table 15: Instantiation of prior repair policies in the controlled testbed.                                     
+
+> Policy Preserved from source work Adapted or omitted for this testbed MEMO REPAIR (Zhao et al., 2026) Barrier withdrawal of the reachable closure; predecessor-closed publication selection
+> max P
+> iwixi−λP
+> icixisolved via min-cut with default λ=0.3;topological republication. Uniform utility wi= 1 ; cost ciset to measured re-derivation tokens normalized by mean; schema validity check; no neural-skill or tool artifacts. Under these pa-rameters the selector retains 2,659 /2,659 candidates and reduces to oracle structural closure. Withdraw only MEMO REPAIR ’s “remove all” baseline: withdraw reachable closure without republication. Same reachability closure as above. REVISE (Qi et al., 2026) Recompute affected subgraph from recorded reads; expand recovery when provenance is in-complete. With complete recorded reads at K= 2 , the read graph equals G⋆, coinciding with oracle closure. Support check (Wang et al., 2026) Preserve a reached node if it retains at least one direct parent outside the faulty and affected sets (non-recursive lenient check). Omitted fault-specific quarantine and final-answer re-play; applied to conjunctive/threshold task rules rather than independent evidential paths. Early cutoff (Acar et al., 2002; Hammer et al., 2014) Re-derive direct children of corrected roots in topological order; propagate further only when a re-derived node’s output changes. Requires full oracle structural edges G⋆to identify chil-dren of changed nodes.
+
+Two findings stand out from Table 16: 1. When supplied with complete structural provenance, M EMO REPAIR and R EVISE invalidate the same closure as oracle structural repair ( 10 .8 re-derivations per episode). Evaluating our LLM material-support graph by M EMO REPAIR ’s Leak% metric ( 1 − Cstruct ) would penalize it for “leaking” 44 –45% of the structural cascade, even though it repairs 97 –100% of stale state and achieves 0.05 /0.00 probe errors with 6.0 re-derivations. 2. The lenient support check of Wang et al. (2026) keeps any derived node that has at least one untouched parent. Because L1 nodes have four parents and L2 nodes have two, a single-root 23 Table 16: Closed-loop (end-to-end) comparison of provenance representations and repair policies across D ∈ { 1, 3, 5} (50 episodes per reader). Every repair regenerates answers via the reader LLM and refreshes attribution.                                                                                                                                                                                            
+
+> Reader Provenance / policy Edges/node Edge R Local corr. Cond. cert. Stale cov. Residual stale Probe err./ep. Re-deriv./ep. Luna No repair ––––––0.53 [0.36, 0.72] 0.0 Withdraw only, no re-derivation ––––––0.71 [0.53, 0.89] 0.0 Support check (adapted from rollback repair) 3.50 1.00 0.987 1.000 0.00 [0.00, 0.00] 1.000 [1.000, 1.000] 0.53 [0.36, 0.72] 0.0 Rule-based but-for 1.51 0.43 0.990 0.715 0.83 [0.74, 0.91] 0.162 [0.081, 0.248] 0.14 [0.04, 0.26] 2.8 Matched random 3.04 0.71 0.992 0.625 0.64 [0.55, 0.73] 0.260 [0.188, 0.340] 0.21 [0.11, 0.31] 6.6 Minimal certificate 1.90 0.55 0.989 1.000 0.98 [0.94, 1.00] 0.015 [0.000, 0.039] 0.04 [0.00, 0.10] 4.6 Value-agreement 2.30 0.68 0.990 1.000 0.97 [0.94, 1.00] 0.016 [0.000, 0.038] 0.05 [0.00, 0.11] 5.7 LLM material-support (deepseek-flash) 2.96 0.69 0.990 0.9995 0.97 [0.95, 1.00] 0.014 [0.000, 0.032] 0.05 [0.00, 0.11] 6.0 LLM material-support (gpt-5.6-luna) 3.26 0.79 0.990 0.998 0.94 [0.90, 0.98] 0.036 [0.012, 0.065] 0.07 [0.01, 0.15] 7.4 Oracle structural + early cutoff 3.56 1.00 0.991 1.000 0.98 [0.96, 1.00] 0.012 [0.000, 0.030] 0.04 [0.00, 0.10] 6.8 Oracle structural closure 3.23 1.00 0.993 1.000 1.00 [1.00, 1.00] 0.000 [0.000, 0.000] 0.02 [0.00, 0.06] 10.8 DeepSeek No repair ––––––0.47 [0.31, 0.65] 0.0 Withdraw only, no re-derivation ––––––0.65 [0.48, 0.83] 0.0 Support check (adapted from rollback repair) 3.50 1.00 1.000 1.000 0.00 [0.00, 0.00] 1.000 [1.000, 1.000] 0.47 [0.31, 0.65] 0.0 Rule-based but-for 1.51 0.43 1.000 0.717 0.83 [0.75, 0.91] 0.151 [0.071, 0.242] 0.12 [0.02, 0.25] 2.7 Matched random 3.08 0.72 1.000 0.622 0.66 [0.58, 0.75] 0.248 [0.176, 0.328] 0.19 [0.09, 0.30] 6.7 Minimal certificate 1.91 0.56 1.000 1.000 1.00 [1.00, 1.00] 0.000 [0.000, 0.000] 0.00 [0.00, 0.00] 4.7 Value-agreement 2.31 0.68 1.000 1.000 1.00 [1.00, 1.00] 0.000 [0.000, 0.000] 0.00 [0.00, 0.00] 5.8 LLM material-support (deepseek-flash) 2.98 0.69 1.000 0.9981 1.00 [1.00, 1.00] 0.000 [0.000, 0.000] 0.00 [0.00, 0.00] 6.0 LLM material-support (gpt-5.6-luna) 3.26 0.79 1.000 0.9983 1.00 [1.00, 1.00] 0.000 [0.000, 0.000] 0.00 [0.00, 0.00] 7.6 Oracle structural + early cutoff 3.56 1.00 1.000 1.000 1.00 [1.00, 1.00] 0.000 [0.000, 0.000] 0.00 [0.00, 0.00] 6.8 Oracle structural closure 3.23 1.00 1.000 1.000 1.00 [1.00, 1.00] 0.000 [0.000, 0.000] 0.00 [0.00, 0.00] 10.8
+
+audit leaves untouched parents at every node, so the lenient check re-derives nothing ( 0.0 re-derivations) and leaves probe errors identical to no repair ( 0.53 /0.47 ). This reflects the difference between independent evidential witnesses and multi-input logical rules. Meanwhile, incremental early cutoff on G⋆ achieves near-oracle accuracy ( 0.04 /0.00 errors) with 6.8 re-derivations, which is still higher than certificate ( 4.6–4.7) or value-agreement ( 5.7–5.8) repair because early cutoff must always re-evaluate all direct children of a changed node before halting. 
+
+G RETRIEVAL SENSITIVITY , E DGE CORRUPTION , AND STRESS FAMILIES 
+
+Sensitivity to retrieval budget, distractors, and retrieval misses. Table 17 and Figure 12 report closed-loop sensitivity sweeps on the base setting (LOW placement, 25 episodes per reader), varying the L2 retrieval budget K ∈ { 2, 4, 8, 16 }, the number of distractors per query ( 0, 4, 8, 12 ), and the probability pmiss ∈ { 0, 0.10 , 0.25 } that each rule-required parent memory is omitted during retrieval. Varying K and distractor counts leaves stale-state coverage of LLM and value-agreement provenance at 0.97 –1.00 . By contrast, when required parent memories are randomly missed during retrieval (pmiss = 0 .25 ), every method suffers high probe error—including oracle structural closure ( 1.76 /1.48 
+
+errors per episode)—because the reader must guess without required inputs, and LLM stale-state coverage drops to 0.80 /0.80 as the attributor occasionally cites candidate memories that did not actually determine the guessed answer. 
+
+False-positive and false-negative provenance edges. Table 18 evaluates closed-loop runs where oracle edges are randomly dropped (false negatives) or supplemented with spurious edges (false positives). Adding spurious edges (50% random spurious edges or 4 context co-occurrence edges per node) keeps stale-state coverage at 1.00 while increasing re-derivations from 10 .0 to 13 .5–18 .1
+
+per episode. Dropping true edges reduces stale-state coverage in direct proportion to certificate containment (see also Fig. 3C). 
+
+Non-unate rules and wide branching graphs. Table 19 and Figure 13 evaluate two closed-loop stress families reusing the same frozen roots and audit schedules: • Non-unate family: L1 rules are four-input parity, exactly-two-of-four, and (A∧B)∨(¬A∧C)∨D;L2 rules are XOR and logical equivalence. As predicted by theory, value agreement is no longer a certificate here and reaches only 0.42 /0.41 of stale state ( 1.46 /1.38 probe errors per episode). By contrast, minimal certificates reach 0.99 /1.00 of stale state ( 0.08 /0.00 errors), and LLM material-support attribution also reaches 0.99 /1.00 (0.14 /0.02 errors vs. oracle 0.12 /0.00 ) by retaining more parents on non-unate rules (structural coverage 0.84 /0.85 vs. 0.40 /0.39 for value agreement). This confirms that LLM attribution tracks certificate sufficiency rather than simple sign agreement when rules are non-monotone. • Wide branching family (depth 4, fan-in up to 4, shared parents, max fan-out 10): On wider graphs with heavier parent sharing, LLM provenance and value agreement both reach 1.00 /1.00 
+
+24 of stale state while covering only 0.49 and 0.45 of structural descendants ( 12 .5–12 .6 vs. 25 .8
+
+oracle re-derivations per episode). Matched random with identical edge budgets reaches only 
+
+0.60 /0.59 of stale state and leaves 0.64 /0.60 probe errors per episode versus 0.08 /0.00 for LLM provenance. 0.0 0.2 0.4 0.6 0.8 1.0 
+
+> stale-state coverage
+
+Retrieval budget K 
+
+> 0.0 0.2 0.4 0.6 0.8 1.0
+
+Distractors per query 
+
+> 0.0 0.2 0.4 0.6 0.8 1.0
+
+Retrieval miss probability    
+
+> 24816
+
+Retrieval budget K    
+
+> 0.0 0.2 0.4 0.6 0.8 1.0
+> probe errors / episode
+> 04812
+
+Distractors   
+
+> 0.0 0.2 0.4 0.6 0.8 1.0
+> 00.10 0.25
+
+Retrieval miss probability 
+
+> 0.0 0.5 1.0 1.5 2.0 2.5
+> Oracle structural, Luna Oracle structural, DeepSeek LLM material-support, Luna LLM material-support, DeepSeek Value-agreement, Luna Value-agreement, DeepSeek No repair, Luna No repair, DeepSeek
+
+Figure 12: Closed-loop sensitivity to retrieval budget K, distractor count, and retrieval miss probability (Table 17). Budget and distractor variations preserve near-complete stale coverage, whereas missing rule-required parents during retrieval degrades all methods and lowers LLM stale coverage. Table 17: Closed-loop sensitivity to retrieval budget K, distractors, and retrieval misses of rule-required memories (25 episodes per reader). 
+
+Reader Setting Stale cov. (LLM) Stale cov. (value) Probe err. (no repair) Oracle LLM Value Luna K=2, 4 distractors, no misses 1.00 [1.00, 1.00] 1.00 [1.00, 1.00] 0.68 0.04 0.04 0.04 K=4 1.00 [1.00, 1.00] 1.00 [1.00, 1.00] 0.68 0.04 0.04 0.04 K=8 0.97 [0.92, 1.00] 0.97 [0.92, 1.00] 0.60 0.20 0.28 0.16 K=16 1.00 [1.00, 1.00] 1.00 [1.00, 1.00] 0.32 0.00 0.00 0.00 0 distractors 1.00 [1.00, 1.00] 1.00 [1.00, 1.00] 0.72 0.16 0.08 0.08 8 distractors 1.00 [1.00, 1.00] 1.00 [1.00, 1.00] 0.68 0.04 0.04 0.04 12 distractors 0.98 [0.95, 1.00] 1.00 [1.00, 1.00] 0.72 0.08 0.08 0.08 retrieval miss 0.10 0.83 [0.70, 0.95] 0.98 [0.95, 1.00] 1.24 0.88 1.16 1.00 retrieval miss 0.25 0.80 [0.67, 0.91] 1.00 [1.00, 1.00] 2.32 1.76 1.92 1.88 DeepSeek K=2, 4 distractors, no misses 1.00 [1.00, 1.00] 1.00 [1.00, 1.00] 0.60 0.00 0.00 0.00 K=4 1.00 [1.00, 1.00] 1.00 [1.00, 1.00] 0.60 0.00 0.00 0.00 K=8 1.00 [1.00, 1.00] 1.00 [1.00, 1.00] 0.44 0.04 0.00 0.00 K=16 1.00 [1.00, 1.00] 1.00 [1.00, 1.00] 0.20 0.00 0.00 0.04 0 distractors 1.00 [1.00, 1.00] 1.00 [1.00, 1.00] 0.60 0.00 0.00 0.00 8 distractors 1.00 [1.00, 1.00] 1.00 [1.00, 1.00] 0.60 0.00 0.00 0.00 12 distractors 1.00 [1.00, 1.00] 1.00 [1.00, 1.00] 0.60 0.00 0.00 0.00 retrieval miss 0.10 0.81 [0.66, 0.94] 0.98 [0.95, 1.00] 1.00 0.56 0.72 0.64 retrieval miss 0.25 0.80 [0.68, 0.90] 1.00 [1.00, 1.00] 2.16 1.48 1.56 1.44 
+
+25 Table 18: Closed-loop evaluation under controlled false-negative (edge drop) and false-positive (spurious edge addition) provenance perturbations. 
+
+Reader Perturbation condition Edge P Edge R Local corr. Cond. cert. Stale cov. Probe err./ep. Re-deriv./ep. Luna Oracle ( G⋆) 1.00 1.00 0.995 1.00 1.00 [1.00, 1.00] 0.04 [0.00, 0.09] 10.0 Drop 10% true edges 1.00 0.90 0.995 0.86 0.85 [0.80, 0.90] 0.17 [0.09, 0.26] 8.4 Drop 25% true edges 1.00 0.74 0.995 0.64 0.60 [0.53, 0.68] 0.43 [0.29, 0.58] 6.5 Drop 50% true edges 1.00 0.51 0.995 0.37 0.37 [0.31, 0.43] 0.56 [0.40, 0.72] 4.1 Add 25% spurious edges 0.84 1.00 0.995 1.00 1.00 [1.00, 1.00] 0.02 [0.00, 0.05] 13.7 Add 50% spurious edges 0.67 1.00 0.995 1.00 1.00 [1.00, 1.00] 0.01 [0.00, 0.03] 18.1 Drop 25% true + add 25% spurious 0.79 0.74 0.995 0.64 0.62 [0.54, 0.69] 0.38 [0.25, 0.53] 9.1 Drop 25% true + add 50% spurious 0.60 0.74 0.995 0.65 0.64 [0.57, 0.71] 0.28 [0.19, 0.38] 12.5 Drop 50% non-cited true edges 1.00 0.80 0.995 0.76 0.75 [0.69, 0.81] 0.20 [0.12, 0.29] 7.6 Drop 100% non-cited true edges 1.00 0.58 0.995 0.63 0.40 [0.34, 0.47] 0.56 [0.41, 0.73] 5.3 Depth-decayed recall (0.9 / 0.6) 1.00 0.84 0.995 0.77 0.79 [0.74, 0.83] 0.24 [0.15, 0.34] 7.0 Context co-occurrence (+4 spurious) 0.73 1.00 0.995 1.00 1.00 [1.00, 1.00] 0.02 [0.00, 0.05] 13.5 DeepSeek Oracle ( G⋆) 1.00 1.00 1.000 1.00 1.00 [1.00, 1.00] 0.00 [0.00, 0.00] 10.0 Drop 10% true edges 1.00 0.90 1.000 0.86 0.85 [0.80, 0.90] 0.13 [0.07, 0.20] 8.4 Drop 25% true edges 1.00 0.74 1.000 0.64 0.61 [0.53, 0.69] 0.37 [0.25, 0.51] 6.5 Drop 50% true edges 1.00 0.51 1.000 0.37 0.37 [0.31, 0.44] 0.52 [0.37, 0.68] 4.1 Add 25% spurious edges 0.84 1.00 1.000 1.00 1.00 [1.00, 1.00] 0.00 [0.00, 0.00] 13.7 Add 50% spurious edges 0.67 1.00 1.000 1.00 1.00 [1.00, 1.00] 0.00 [0.00, 0.00] 18.1 Drop 25% true + add 25% spurious 0.79 0.74 1.000 0.64 0.62 [0.54, 0.70] 0.33 [0.21, 0.46] 9.1 Drop 25% true + add 50% spurious 0.60 0.74 1.000 0.65 0.65 [0.59, 0.72] 0.25 [0.16, 0.34] 12.5 Drop 50% non-cited true edges 1.00 0.80 1.000 0.77 0.76 [0.70, 0.81] 0.16 [0.08, 0.24] 7.6 Drop 100% non-cited true edges 1.00 0.58 1.000 0.63 0.41 [0.35, 0.48] 0.49 [0.35, 0.63] 5.3 Depth-decayed recall (0.9 / 0.6) 1.00 0.84 1.000 0.77 0.79 [0.74, 0.84] 0.20 [0.12, 0.29] 7.0 Context co-occurrence (+4 spurious) 0.73 1.00 1.000 1.00 1.00 [1.00, 1.00] 0.00 [0.00, 0.00] 13.5 0.0 0.2 0.4 0.6 0.8 1.0 
+
+stale-state coverage 
+
+> No repair Matched random Rule-based but-for Value-agreement Minimal certificate LLM material-support Oracle structural
+
+Unate, depth sweep 
+
+0.0 0.2 0.4 0.6 0.8 1.0 
+
+stale-state coverage 
+
+Non-unate rules 
+
+0.0 0.2 0.4 0.6 0.8 1.0 
+
+stale-state coverage 
+
+Wide graphs (depth 4) 
+
+0.0 0.2 0.4 0.6 
+
+probe errors / episode 
+
+> No repair Matched random Rule-based but-for Value-agreement Minimal certificate LLM material-support Oracle structural
+
+0.0 0.5 1.0 1.5 
+
+probe errors / episode 
+
+0.0 0.5 1.0 1.5 
+
+probe errors / episode 
+
+> filled: Luna reader; open: DeepSeek reader. Error bars: episode-cluster bootstrap 95% CI.
+
+Figure 13: Closed-loop performance on non-unate rules and wide branching graphs (Table 19). On non-unate rules, value agreement fails as predicted while minimal certificates and LLM attribution remain near oracle; on wide graphs, the separation between selective provenance and matched random widens. 26 Table 19: Closed-loop results on the non-unate rule family and the wide branching graph family (depth 4, fan-in up to 4, max fan-out 10). 
+
+Family Reader Provenance Struct. cov. Stale cov. Residual Local corr. Cond. cert. Probe err./ep. Re-deriv./ep. non-unate Luna No repair – – – – – 1.66 [1.44, 1.88] 0.0 Rule-based but-for 0.69 0.95 [0.91, 0.98] 0.058 0.993 0.909 0.22 [0.10, 0.36] 7.0 Matched random 0.90 0.95 [0.91, 0.98] 0.057 0.993 0.890 0.40 [0.20, 0.64] 9.0 Value-agreement 0.40 0.42 [0.36, 0.48] 0.532 0.991 0.379 1.46 [1.20, 1.70] 4.0 Minimal certificate 0.77 0.99 [0.98, 1.00] 0.011 0.993 1.000 0.08 [0.02, 0.16] 7.9 LLM material-support 0.84 0.99 [0.97, 1.00] 0.014 0.992 0.998 0.14 [0.06, 0.24] 8.6 Oracle structural 1.00 1.00 [1.00, 1.00] 0.000 0.993 1.000 0.12 [0.04, 0.22] 10.2 DeepSeek No repair – – – – – 1.58 [1.36, 1.80] 0.0 Rule-based but-for 0.69 0.96 [0.93, 0.99] 0.046 1.000 0.910 0.14 [0.04, 0.24] 7.0 Matched random 0.91 0.96 [0.93, 0.99] 0.037 1.000 0.892 0.20 [0.04, 0.40] 9.1 Value-agreement 0.39 0.41 [0.35, 0.47] 0.536 1.000 0.372 1.38 [1.12, 1.64] 4.0 Minimal certificate 0.77 1.00 [1.00, 1.00] 0.000 1.000 1.000 0.00 [0.00, 0.00] 7.9 LLM material-support 0.85 1.00 [0.99, 1.00] 0.004 1.000 0.998 0.02 [0.00, 0.06] 8.7 Oracle structural 1.00 1.00 [1.00, 1.00] 0.000 1.000 1.000 0.00 [0.00, 0.00] 10.2 wide (depth 4) Luna No repair – – – – – 1.44 [1.02, 1.90] 0.0 Rule-based but-for 0.16 0.73 [0.62, 0.83] 0.197 0.994 0.681 0.46 [0.20, 0.78] 4.1 Matched random 0.53 0.60 [0.42, 0.77] 0.267 0.992 0.625 0.64 [0.28, 1.04] 13.2 Value-agreement 0.45 1.00 [0.99, 1.00] 0.000 0.995 1.000 0.06 [0.00, 0.16] 11.5 Minimal certificate 0.33 0.98 [0.96, 1.00] 0.005 0.993 1.000 0.08 [0.00, 0.18] 8.4 LLM material-support 0.49 1.00 [1.00, 1.00] 0.000 0.995 0.998 0.08 [0.00, 0.22] 12.5 Oracle structural 1.00 1.00 [1.00, 1.00] 0.000 0.994 1.000 0.02 [0.00, 0.06] 25.8 DeepSeek No repair – – – – – 1.40 [0.94, 1.88] 0.0 Rule-based but-for 0.16 0.72 [0.61, 0.83] 0.193 1.000 0.684 0.40 [0.16, 0.70] 4.1 Matched random 0.52 0.59 [0.42, 0.76] 0.277 1.000 0.622 0.60 [0.28, 1.00] 13.0 Value-agreement 0.45 1.00 [1.00, 1.00] 0.000 1.000 1.000 0.00 [0.00, 0.00] 11.7 Minimal certificate 0.33 1.00 [1.00, 1.00] 0.000 1.000 1.000 0.00 [0.00, 0.00] 8.6 LLM material-support 0.49 1.00 [1.00, 1.00] 0.000 1.000 0.998 0.00 [0.00, 0.00] 12.6 Oracle structural 1.00 1.00 [1.00, 1.00] 0.000 1.000 1.000 0.00 [0.00, 0.00] 25.8 
+
+H ATTRIBUTION , R EPAIR , AND RUNTIME COST ACCOUNTING 
+
+Table 20 reports the per-episode API calls, input/output tokens, and wall-clock latency for both attribution and repair pooled across all five depths D ∈ { 1, . . . , 5} (250 episode-depth runs per reader; hence oracle closure averages 2,659 /250 = 10 .6 re-derivations per episode here versus 1,625 /150 = 10 .8 on the D ∈ { 1, 3, 5} subset in Table 16). Value-agreement, minimal-certificate, and LLM provenance reduce repair calls, tokens, and latency, with the method-specific costs shown separately. Running an external LLM attributor at every memory formation incurs 13 .9–15 .5 attribution calls per episode. With thinking enabled, deepseek-flash generates roughly 88 k– 89 k reasoning tokens per episode for attribution; with low reasoning effort, gpt-5.6-luna uses 12 .5k total attribution tokens per episode. Recording provenance edges without an LLM call adds 1.8 ms of CPU time and 384 bytes per episode. These measurements cover symbolic edge logging and separate LLM attribution. Table 20: Per-episode attribution and repair cost pooled across all five depths D ∈ { 1, . . . , 5} (250 
+
+episode-depth runs per reader). 
+
+Reader Provenance Attr. calls Attr. tokens (in / out) Attr. latency (s) Re-deriv. Repair tokens (in / out) Repair latency (s) Luna Oracle structural 0.0 0 / 0 0 10.6 3,965 / 745 20 Value-agreement 0.0 0 / 0 0 5.6 2,062 / 412 11 Minimal certificate 0.0 0 / 0 0 4.6 1,670 / 336 9LLM (deepseek-flash, thinking) 13.9 12,726 / 89,457 321 5.9 2,171 / 435 12 LLM (gpt-5.6-luna, low) 15.3 8,860 / 3,608 58 7.3 2,705 / 541 14 DeepSeek Oracle structural 0.0 0 / 0 0 10.6 3,968 / 1,761 15 Value-agreement 0.0 0 / 0 0 5.8 2,103 / 974 8Minimal certificate 0.0 0 / 0 0 4.7 1,709 / 789 7LLM (deepseek-flash, thinking) 14.0 12,726 / 87,991 315 6.0 2,179 / 1,013 8LLM (gpt-5.6-luna, low) 15.5 8,955 / 3,624 58 7.5 2,762 / 1,243 12 
+
+I FAILURE TAXONOMY AND STRONGER -M ODEL CHECKS 
+
+To audit how closely the empirical runs satisfy Assumptions (i) and (ii) of Proposition 2, Ta-ble 21 separates local correctness (the share of formations where the reader LLM computed 
+
+yv = fv (( yp)p∈Pa( v)) correctly from its stored parents) from conditional certificate containment 
+
+(the share of locally correct formations whose recorded edges contain a certificate of yv ). Earlier versions of our diagnostic combined both criteria into a single joint rate, which made symbolic value-agreement, minimal-certificate, and oracle provenance on Luna appear below 1.00 (0.989 –0.993 )27 solely because Luna made 20 –21 local calculation errors per closed-loop run ( 98 .94% –99 .29% 
+
+local correctness). Conditioning on locally correct formations shows that both value-agreement (2,029 /2,029 on Luna, 2,064 /2,064 on DeepSeek) and minimal-certificate provenance ( 1,865 /1,865 
+
+on Luna, 1,904 /1,904 on DeepSeek) achieve 100% conditional certificate containment, matching Proposition 2 with zero certificate omissions. For LLM material-support provenance ( deepseek-flash ), conditional certificate containment is 99 .95% (2,069 /2,070 , out of 2,091 total formations) on Luna and 99 .81% (2,092 /2,096 ) on DeepSeek. Because 5 locally correct formations in the closed-loop depth sweep ( 1 on Luna, 4
+
+on DeepSeek; 3 in the replay sweep) omitted a certificate member, Proposition 2’s worst-case guarantee does not apply unconditionally to LLM provenance. Whereas certificate containment is a sufficient condition guaranteeing repair across all possible update sequences, in the observed correction sequences those 5 certificate omissions produced 0 additional missed stale pairs during repair. All 16 missed stale pairs ( 11 wrong when written, 5 inherited from a wrong ancestor) and all 
+
+9 residual stale states ( 4 wrong when written, 5 inherited) on Luna instead trace to the 21 local reader calculation errors violating Assumption (i). When the unique failing reader prompts are re-queried at low reasoning effort, gpt-5.6-luna 
+
+answers 87% (26 /30 ) correctly; when queried at high reasoning effort or with a stronger model (gpt-5.6-terra ), accuracy on those prompts reaches 100% (10 /10 ) in both cases. Likewise, on the three correctly stored replay states where deepseek-flash attribution omitted a certificate member, re-running attribution with gpt-5.6-terra recovers a valid certificate in 100% (3/3) of cases. These results distinguish local reader errors from certificate omissions: all observed missed stale pairs trace to the former, while the recorded omissions produce no additional misses on the evaluated sequences. Table 21: Root-cause breakdown of unreached stale states in the depth sweep and stronger-model verification checks.                                
+
+> Diagnostic / failure source (closed-loop & replay depth sweep) Luna reader DeepSeek reader Minimal certificate: local correctness (correct formations / total) 0.9894 (1,865 / 1,885) 1.0000 (1,904 / 1,904) Minimal certificate: conditional certificate containment (given correct) 1.0000 (1,865 / 1,865) 1.0000 (1,904 / 1,904) Value-agreement: local correctness (correct formations / total) 0.9898 (2,029 / 2,050) 1.0000 (2,064 / 2,064) Value-agreement: conditional certificate containment (given correct) 1.0000 (2,029 / 2,029) 1.0000 (2,064 / 2,064) LLM provenance: local correctness (correct formations / total) 0.9900 (2,070 / 2,091) 1.0000 (2,096 / 2,096) LLM provenance: conditional certificate containment (given correct) 0.9995 (2,069 / 2,070) 0.9981 (2,092 / 2,096) LLM provenance: formations omitting a certificate (given correct) 14LLM provenance: missed stale pairs from certificate omissions 00missed stale pairs: value wrong when written (local reader error) 11 0missed stale pairs: inherited wrong ancestor 50residual states: value wrong when written (local reader error) 40residual states: inherited wrong ancestor 50Re-asking the failing prompts (unique prompts) fraction answered correctly gpt-5.6-luna, low effort, three fresh samples 0.87 (n=30) gpt-5.6-luna, high effort 1.00 (n=10) gpt-5.6-terra, low effort 1.00 (n=10) Re-attribution of correct states lacking a certificate, gpt-5.6-terra 1.00 (n=3)
+
+28

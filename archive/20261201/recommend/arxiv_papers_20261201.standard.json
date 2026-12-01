@@ -1,0 +1,1357 @@
+{
+  "mode": "standard",
+  "generated_at": "2026-12-01T09:22:45.972118+00:00",
+  "stats": {
+    "mode": "standard",
+    "tag_count": 1,
+    "deep_divecandidates": 29,
+    "deep_cap": 6,
+    "deep_selected": 26,
+    "quick_candidates": 7,
+    "quick_skim_target": 11,
+    "quick_selected": 7
+  },
+  "deep_dive": [
+    {
+      "id": "2611.35707v1",
+      "source": "arxiv",
+      "title": "TIMA: Test-Time Internalization for Agentic Memory",
+      "abstract": "Agentic memory is critical for accumulating and reusing experience in LLM agents across long interaction horizons and related tasks. While latent-memory approaches offer a compact representation of such experience without incurring additional context overhead, existing methods are designed to encode transient in-context states or rely on pre-trained modules that remain fixed at test time to inject experiential representations. Consequently, an effective mechanism for continually refining reusable latent memory from execution experience is still missing in current agents.To this end, we propose TIMA, a framework for test-time internalization that enables agents to acquire and update latent memory during interaction. TIMA couples a memory-augmented agent loop with an online-updated Internalizer and an Internalizer Bank for retrieval and continual refinement across episodes. Through self-supervised updates derived from execution trajectories, TIMA progressively encodes task-relevant solving patterns into compact latent memory, enabling both within-episode adaptation and cross-episode transfer. Extensive experiments across eight benchmarks show that TIMA consistently outperforms strong baselines, surpassing A-Mem by up to 50.8% and latent-memory baselines such as MemGen and Titans by up to 4.47%-15.96%. Further analysis indicates that the learned latent memory remains stable under continual updates, generalizes well out of distribution, and exhibits interpretable clustering structure across Internalizers.",
+      "authors": [
+        "Xiaohang Sui",
+        "Yongjian Fu",
+        "Yizhe Zhao",
+        "Sheng Yue",
+        "Ju Ren"
+      ],
+      "primary_category": "cs.AI",
+      "categories": [
+        "cs.AI"
+      ],
+      "published": "2026-11-26T07:51:21+00:00",
+      "link": "https://arxiv.org/pdf/2611.35707v1",
+      "tags": [
+        "keyword:agent-memory",
+        "query:agent-memory"
+      ],
+      "llm_score": 10.0,
+      "llm_evidence_en": "Test-time internalization enables continual latent memory updates from experience",
+      "llm_evidence_cn": "测试时内化实现经验驱动的连续潜在记忆更新",
+      "llm_evidence": "测试时内化实现经验驱动的连续潜在记忆更新",
+      "canonical_evidence": "测试时内化实现经验驱动的连续潜在记忆更新",
+      "llm_tldr_en": "The paper proposes TIMA, a framework for test-time internalization that allows LLM agents to continually refine reusable latent memory from execution experience.",
+      "llm_tldr_cn": "该论文针对现有智能体潜在记忆方法无法在测试时从执行经验中持续学习的问题，提出了TIMA框架。TIMA将记忆增强的智能体循环与在线学习机制耦合，在交互过程中获取并更新潜在记忆表示。实验表明，TIMA能够积累和复用长期经验，提升跨任务和长程交互中的表现。该工作为智能体记忆的动态更新提供了有效机制。",
+      "llm_tldr": "该论文针对现有智能体潜在记忆方法无法在测试时从执行经验中持续学习的问题，提出了TIMA框架。TIMA将记忆增强的智能体循环与在线学习机制耦合，在交互过程中获取并更新潜在记忆表示。实验表明，TIMA能够积累和复用长期经验，提升跨任务和长程交互中的表现。该工作为智能体记忆的动态更新提供了有效机制。",
+      "llm_tags": [
+        "query:agent-memory"
+      ],
+      "matched_query_tag": "query:agent-memory",
+      "matched_query_text": "long-term memory in AI agents",
+      "matched_requirement_id": "req-5",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2611.34762v2",
+      "source": "arxiv",
+      "title": "TASK Memory: Beyond Text-Only Memory with Activation Steering and Knowledge Editing against Memory Hallucination",
+      "abstract": "LLM agents increasingly rely on external memory, yet they still hallucinate about what they remember. Often the correct memory is retrieved and placed in the prompt, but the answer contradicts it or the memory is applied to the wrong question. We call these use-time memory hallucinations. Across five open models, we find that they arise from the conflict between parametric knowledge and external memory and take three forms: memory-ignoring, where the model returns to a stale fact in its weights (up to 46% of queries); memory-misapplying, where it attributes the memory to unrelated entities (up to 24%, and 49% when retrieval is combined with weight editing); and version confusion, where 53% of answers about revised facts assert the superseded value when both versions remain stored. We propose TASK memory, which goes beyond text-only memory by combining a Text note with Activation Steering and Knowledge editing that share one in-model address. The text holds the content. A removable knowledge edit supplies the address through its subject key and supports multi-hop composition. A pair of steering vectors decides, query by query, whether the model adopts the memory or keeps its own answer; the vectors store no content and control how the text memory is used. On frozen models under a pre-registered, test-once protocol, TASK reduces memory-ignoring hallucinations to at most 1.5% in all ten model-dataset cells and cuts neighbour misuse from 39.2% to 7.5% (+10.8 pp composite on CounterFact). It improves a 300-memory library over BM25 RAG by 16.4 pp, an advantage that holds at 3,000 memories, resolves fact revisions without fact IDs, and adds 7.5 pp of multi-hop accuracy on MQuAKE. 21 of 23 cross-model comparisons (8B-27B, four families) are significant, and TASK beats three recent context-steering methods in 9 of 10 model-dataset cells.",
+      "authors": [
+        "Jinkun Zhao",
+        "Yanjun Pu",
+        "Junle Wang",
+        "Wenjun Wu"
+      ],
+      "primary_category": "cs.AI",
+      "categories": [
+        "cs.AI"
+      ],
+      "published": "2026-11-25T17:30:37+00:00",
+      "link": "https://arxiv.org/pdf/2611.34762v2",
+      "tags": [
+        "keyword:agent-memory",
+        "query:agent-memory"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "external memory for LLM agents, addressing use-time memory hallucinations",
+      "llm_evidence_cn": "LLM智能体的外部记忆，解决使用期记忆幻觉",
+      "llm_evidence": "LLM智能体的外部记忆，解决使用期记忆幻觉",
+      "canonical_evidence": "LLM智能体的外部记忆，解决使用期记忆幻觉",
+      "llm_tldr_en": "TASK Memory addresses use-time memory hallucinations in LLM agents, where retrieved external memories are ignored or misapplied due to conflicts with parametric knowledge. It proposes activation steering and knowledge editing beyond text-only memory, and evaluates on five open models showing reduced hallucination.",
+      "llm_tldr_cn": "LLM智能体虽然使用外部记忆，但在使用时仍会幻觉，表现为忽略正确记忆、错误应用或版本混淆。论文针对使用期记忆幻觉，提出TASK Memory方法，超越纯文本记忆，结合激活引导和知识编辑技术。在五个开源模型上的实验揭示了幻觉的成因并验证了方法的有效性。该工作提升了智能体记忆应用的可靠性。",
+      "llm_tldr": "LLM智能体虽然使用外部记忆，但在使用时仍会幻觉，表现为忽略正确记忆、错误应用或版本混淆。论文针对使用期记忆幻觉，提出TASK Memory方法，超越纯文本记忆，结合激活引导和知识编辑技术。在五个开源模型上的实验揭示了幻觉的成因并验证了方法的有效性。该工作提升了智能体记忆应用的可靠性。",
+      "llm_tags": [
+        "query:agent-memory"
+      ],
+      "matched_query_tag": "query:agent-memory",
+      "matched_query_text": "agent memory system design",
+      "matched_requirement_id": "req-4",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2611.35443v1",
+      "source": "arxiv",
+      "title": "When Does a Memory Descendant Need Repair? Structural Lineage vs. Stale State in Persistent Agent Memory",
+      "abstract": "Persistent LLM agents reuse intermediate conclusions stored across interactions. When a source fact is corrected, these conclusions may remain active and mislead later answers. Dependency-guided repair traces the source's structural descendants, but does reliable repair require recording the full lineage? We distinguish historical dependency, update sensitivity, and stored-state error, then compare provenance graphs under a fixed repair operator in controlled memory lifecycles and public multi-hop tasks. In the controlled testbed, LLM material-support provenance reaches 95-100% of stale state despite covering only about half of structural descendants at greater depth. Matched-random graphs with identical edge budgets, precision, and recall reach only about two-thirds. Value-agreement support reproduces this selectivity, and closed-loop runs preserve the result when repairs regenerate answers and dependencies. A certificate -- a subset of parent values sufficient to force the stored conclusion -- explains when edges can be omitted. We prove consistency across sequential and simultaneous corrections on fixed dependency graphs under local correctness, certificate containment, and full-parent re-derivation. On public lookup chains, LLM attribution achieves post-repair accuracy within 0.02 of oracle path repair, while structural and stale-state coverage nearly coincide. Structural fidelity and repair adequacy therefore differ, with the available repair savings depending on the support needed to preserve each conclusion.",
+      "authors": [
+        "Joongwon Chae",
+        "Lihui Luo",
+        "Wenjie Li",
+        "Yang Liu",
+        "Zichen Liang",
+        "Peter E. Lobie",
+        "Peiwu Qin"
+      ],
+      "primary_category": "cs.AI",
+      "categories": [
+        "cs.AI"
+      ],
+      "published": "2026-11-26T02:52:14+00:00",
+      "link": "https://arxiv.org/pdf/2611.35443v1",
+      "tags": [
+        "keyword:agent-memory",
+        "query:agent-memory"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "Repair of stale conclusions in persistent LLM agent memory via dependency-guided provenance",
+      "llm_evidence_cn": "通过依赖引导溯源修复持久LLM智能体记忆中的过时结论",
+      "llm_evidence": "通过依赖引导溯源修复持久LLM智能体记忆中的过时结论",
+      "canonical_evidence": "通过依赖引导溯源修复持久LLM智能体记忆中的过时结论",
+      "llm_tldr_en": "Investigates when persistent LLM agent memory descendants need repair, distinguishing structural dependency, update sensitivity, and stored-state error, and evaluates provenance graphs for repair. Controlled tests show material-support provenance covers most stale states.",
+      "llm_tldr_cn": "针对持久LLM智能体记忆中被修正事实可能遗留误导性结论的问题，研究何时需要修复记忆后代。论文区分历史依赖、更新敏感度和存储状态错误，并在受控记忆生命周期和多跳任务中比较不同溯源图。结果显示LLM物质支持溯源虽只覆盖约一半深层结构后代，却能捕获95-100%的过时状态，为记忆修复提供了高效策略。",
+      "llm_tldr": "针对持久LLM智能体记忆中被修正事实可能遗留误导性结论的问题，研究何时需要修复记忆后代。论文区分历史依赖、更新敏感度和存储状态错误，并在受控记忆生命周期和多跳任务中比较不同溯源图。结果显示LLM物质支持溯源虽只覆盖约一半深层结构后代，却能捕获95-100%的过时状态，为记忆修复提供了高效策略。",
+      "llm_tags": [
+        "query:agent-memory"
+      ],
+      "matched_query_tag": "query:agent-memory",
+      "matched_query_text": "long-term memory in AI agents",
+      "matched_requirement_id": "req-5",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2611.35465v1",
+      "source": "arxiv",
+      "title": "VideoNPC: Agentic Navigation with Multimodal Memory and Predictive Control for Long-Video Understanding",
+      "abstract": "Agentic long-video understanding requires an agent to locate sparse, temporally distributed evidence to answer complex questions. Despite advances, existing video agents commonly rely on text-centric, flat memories and select actions myopically, without evaluating whether an action can reduce uncertainty in subsequent retrieval steps before executing it. In this paper, we propose VideoNPC, an agentic Navigation framework that includes a multimodal navigational memory with Predictive Control for long-video understanding. To organize long videos for relational navigation, the memory consists of a multimodal index that encodes visual streams and text captions into a unified space and a locator-concept-evidence graph that retrieves multifaceted and grounded relations. In parallel, we introduce model predictive retrieval control (MPRC), which asks the agent to plan candidate proposals and tool-execution actions and then selects one for execution using a verifier that evaluates the expected utility gain estimated by a dynamics model. Unlike conventional direct reason-then-act pipelines, MPRC anticipates downstream information consequences through receding-horizon planning. Experiments on EgoSchema, LVBench, VideoMME, and LongVideoBench demonstrate that VideoNPC achieves relative improvements of 5.4% over agentic baselines and 7.8% over its strongest base model, highlighting the benefits of combining multimodal navigational memory with uncertainty-aware receding-horizon planning.",
+      "authors": [
+        "Wei-Yao Wang",
+        "Kazuya Tateishi",
+        "Takashi Shibuya",
+        "Shusuke Takahashi",
+        "Yuki Mitsufuji"
+      ],
+      "primary_category": "cs.CV",
+      "categories": [
+        "cs.CV",
+        "cs.AI"
+      ],
+      "published": "2026-11-26T03:23:48+00:00",
+      "link": "https://arxiv.org/pdf/2611.35465v1",
+      "tags": [
+        "keyword:agent-memory",
+        "query:agent-memory"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "multimodal navigational memory for long-video understanding agents",
+      "llm_evidence_cn": "为长视频理解智能体设计的多模态导航记忆",
+      "llm_evidence": "为长视频理解智能体设计的多模态导航记忆",
+      "canonical_evidence": "为长视频理解智能体设计的多模态导航记忆",
+      "llm_tldr_en": "Proposes VideoNPC, an agentic navigation framework with multimodal navigational memory and predictive control for long-video understanding. Memory includes multimodal index and locator-concept-evidence graph.",
+      "llm_tldr_cn": "针对现有视频智能体依赖文本中心化扁平记忆且动作选择短视的问题，提出VideoNPC框架，包含多模态导航记忆和预测控制。记忆由统一空间中的多模态索引和定位-概念-证据图组成，以支持关系导航。该框架在长视频理解中提升了证据定位和问答性能，为视频智能体的记忆设计提供了有效方案。",
+      "llm_tldr": "针对现有视频智能体依赖文本中心化扁平记忆且动作选择短视的问题，提出VideoNPC框架，包含多模态导航记忆和预测控制。记忆由统一空间中的多模态索引和定位-概念-证据图组成，以支持关系导航。该框架在长视频理解中提升了证据定位和问答性能，为视频智能体的记忆设计提供了有效方案。",
+      "llm_tags": [
+        "query:agent-memory"
+      ],
+      "matched_query_tag": "query:agent-memory",
+      "matched_query_text": "memory architecture for AI agents",
+      "matched_requirement_id": "req-3",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2611.36706v1",
+      "source": "arxiv",
+      "title": "MemRSI: Learning Self-Improving Memory Agents via Recursive Policy-Harness Evolution",
+      "abstract": "Effective memory management enables personalized agents to use historical interactions and adapt to evolving user needs, and recent advances in reinforcement learning (RL) have opened new opportunities for learning memory management policies. However, memory policy learning typically relies on a harness designed in advance. As the policy improves, its remaining failure modes and learning needs change, while a fixed harness continues to organize interaction, feedback, and optimization according to its original design, which can limit further improvement. To address this challenge, this paper introduces MemRSI, a framework for learning self-improving personal memory agents through recursive policy-harness evolution. MemRSI builds a multimodal Memory Environment with a structured Memory Bank, validated operations, source evidence, and outcome feedback; initializes the manager through Memory Policy Learning with SFT and State-Conditioned GRPO (SC-GRPO); and applies Recursive Policy-Harness Evolution, in which the manager diagnoses its own failures, revises the harness, and keeps a revision only when further learning improves memory utility. On three main multimodal long-term conversational memory benchmarks, MemRSI raises the average judge score by 8.6 points over the strongest controlled baseline. A policy trained only on Mem-Gallery also improves over its untrained manager in all seven unseen evaluation settings without adaptation, by up to 11.3 points. The benefits hold across 4B, 9B, and 27B memory managers and extend to diverse answer models, including proprietary LLMs such as GPT and Claude.",
+      "authors": [
+        "Litong Liu",
+        "Tianxin Wei",
+        "Yuanchen Bei",
+        "Sikai Cheng",
+        "Xuying Ning",
+        "Zihao Li",
+        "Zhining Liu",
+        "Jiaru Zou",
+        "Haonan Wang",
+        "Zhenrui Yue",
+        "Dongqi Fu",
+        "Jianhui Sun",
+        "Haixu Ma",
+        "Yao Zhang",
+        "Qifei Wang",
+        "Ruiyi Li",
+        "Serena Li",
+        "Xiangjun Fan",
+        "Bo Peng",
+        "Weiwei Li",
+        "Lizhu Zhang"
+      ],
+      "primary_category": "cs.CL",
+      "categories": [
+        "cs.CL",
+        "cs.AI",
+        "cs.LG"
+      ],
+      "published": "2026-11-26T22:43:57+00:00",
+      "link": "https://arxiv.org/pdf/2611.36706v1",
+      "tags": [
+        "keyword:agent-memory",
+        "query:agent-memory"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "Recursive policy-harness evolution for memory agents",
+      "llm_evidence_cn": "记忆智能体的递归策略-Harness进化",
+      "llm_evidence": "记忆智能体的递归策略-Harness进化",
+      "canonical_evidence": "记忆智能体的递归策略-Harness进化",
+      "llm_tldr_en": "Proposes MemRSI, a framework that learns self-improving personal memory agents by recursively evolving both memory policy and harness, addressing the limitation of fixed harnesses.",
+      "llm_tldr_cn": "记忆管理策略学习通常依赖预先设计的harness，但随着策略改进，固定harness可能限制进一步优化。本文提出MemRSI框架，通过递归进化策略和harness，使个人化记忆智能体能够持续自适应学习。该方法结合多模态数据，在实验中展示了比固定harness方法更好的长期适应性，为自改进记忆智能体提供了新范式。",
+      "llm_tldr": "记忆管理策略学习通常依赖预先设计的harness，但随着策略改进，固定harness可能限制进一步优化。本文提出MemRSI框架，通过递归进化策略和harness，使个人化记忆智能体能够持续自适应学习。该方法结合多模态数据，在实验中展示了比固定harness方法更好的长期适应性，为自改进记忆智能体提供了新范式。",
+      "llm_tags": [
+        "query:agent-memory"
+      ],
+      "matched_query_tag": "query:agent-memory",
+      "matched_query_text": "agent memory system design",
+      "matched_requirement_id": "req-4",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2611.36908v1",
+      "source": "arxiv",
+      "title": "AutoPersona: Continuous Personalization Injection for Long-Horizon Tasks",
+      "abstract": "Personal assistant agents increasingly perform long-horizon tasks that require planning and tool use across multiple stages. Personalization is essential for understanding user needs and providing continued assistance. Existing memory systems primarily support the storage, retrieval, and updating of historical information. However, supplying historical context alone does not ensure that relevant preferences remain effective throughout a task chain, while processing memory sequentially before each subtask adds latency. We introduce AutoPersona, a continuous personalization injection framework for long-horizon tasks. AutoPersona organizes task state and user preferences into Workspace Memory and Persona Memory, and separates personalized memory use from general task execution. A main agent plans and executes an ordered task chain, while a dedicated PersonaAgent retrieves relevant memories and converts them into personalized conditions and guidance injected before each subtask. Supervised fine-tuning and reinforcement learning train PersonaAgent to select and summarize task-relevant information. An asynchronous collaboration mechanism prepares guidance for subsequent subtasks while the main agent executes the current one, overlapping memory processing with task execution. Experiments on VitaBench 2.0, Pi-Bench, and Persona2Web show improvements in personalized task accuracy and execution speed.",
+      "authors": [
+        "Qijia Zhuang",
+        "Zihan Shen",
+        "Rui Liu",
+        "Yuxiang Ren"
+      ],
+      "primary_category": "cs.AI",
+      "categories": [
+        "cs.AI"
+      ],
+      "published": "2026-11-27T05:11:58+00:00",
+      "link": "https://arxiv.org/pdf/2611.36908v1",
+      "tags": [
+        "keyword:agent-memory",
+        "query:agent-memory"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "personalization injection framework with workspace and persona memories",
+      "llm_evidence_cn": "工作区记忆与角色记忆的持续个性化注入框架",
+      "llm_evidence": "工作区记忆与角色记忆的持续个性化注入框架",
+      "canonical_evidence": "工作区记忆与角色记忆的持续个性化注入框架",
+      "llm_tldr_en": "AutoPersona separates personalized memory use from task execution, injecting persona and workspace memories for long-horizon tasks.",
+      "llm_tldr_cn": "针对历史上下文难以保证偏好全程有效和顺序处理记忆增加延迟的问题，AutoPersona将任务状态与用户偏好组织为工作区记忆与角色记忆，分离个性化记忆使用，实现持续注入并减少延迟，为长程个人助理智能体提供高效的记忆使用架构。",
+      "llm_tldr": "针对历史上下文难以保证偏好全程有效和顺序处理记忆增加延迟的问题，AutoPersona将任务状态与用户偏好组织为工作区记忆与角色记忆，分离个性化记忆使用，实现持续注入并减少延迟，为长程个人助理智能体提供高效的记忆使用架构。",
+      "llm_tags": [
+        "query:agent-memory"
+      ],
+      "matched_query_tag": "query:agent-memory",
+      "matched_query_text": "memory architecture for AI agents",
+      "matched_requirement_id": "req-3",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2611.37136v1",
+      "source": "arxiv",
+      "title": "Recall or Recheck? Evaluating Memory-Augmented Agents in Evolving Mobile Environments",
+      "abstract": "Long-term memory enables agents to retain past experience, yet existing evaluations largely treat accumulated memory as a self-contained source of truth. In an evolving mobile environment, however, historical records may disappear from the current application state while recent updates remain absent from memory. We introduce $R^2$-MobileMemory, an executable benchmark of 513 tasks across ten year-long bilingual mobile worlds that separates persistent memory formed earlier from the current application state, testing when agents should recall, recheck, or combine both sources. Across three agents and eight memory backends, persistent memory and device search are complementary, raising Qwen3.8-Max task success from 29.2\\% without memory and 18.1\\% without device search to 56.3\\% when combined. Strong agents query memory on almost every task that needs earlier records, and most backends store over 90\\% of those records, yet agents recover only about half of them even on the strongest backends. Task difficulty grows with the number of records a task requires rather than their age, and for strong agents most of this difficulty disappears once those records are provided. Simple dense retrieval performs on par with more costly LLM-based backends. Forming memory up to evaluation time helps tasks about the current state but hurts tasks that need earlier records, leaving overall success nearly unchanged. Together, these results show that memory-augmented agents depend not only on what memory retains, but also on deciding when to recall and on retrieving complete information from memory and an evolving environment.",
+      "authors": [
+        "Qiyi Wang",
+        "Weigao Sun",
+        "Junpeng Zhao",
+        "Keda Li",
+        "Junhan Shi",
+        "Xiao Lin",
+        "Yiran Zhong",
+        "Zifeng Cheng",
+        "Zhiwei Jiang",
+        "Qing Gu",
+        "Steven Hoi"
+      ],
+      "primary_category": "cs.AI",
+      "categories": [
+        "cs.AI"
+      ],
+      "published": "2026-11-27T09:26:30+00:00",
+      "link": "https://arxiv.org/pdf/2611.37136v1",
+      "tags": [
+        "keyword:agent-memory",
+        "query:agent-memory"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "benchmark for memory-augmented agents in evolving environments",
+      "llm_evidence_cn": "面向演化环境中记忆增强智能体的基准测试",
+      "llm_evidence": "面向演化环境中记忆增强智能体的基准测试",
+      "canonical_evidence": "面向演化环境中记忆增强智能体的基准测试",
+      "llm_tldr_en": "Introduces R2-MobileMemory, a benchmark of 513 tasks across ten year-long bilingual mobile worlds that separates persistent memory from current application state to test when agents should recall, recheck, or combine sources.",
+      "llm_tldr_cn": "针对现有评估将记忆视为自足真相源的问题，提出R2-MobileMemory基准，包含十个历时一年的双语移动世界的513个任务，将早期形成的持久记忆与当前应用状态分离。实验表明持久记忆与设备搜索互补，将Qwen3.8-Max任务成功率从29.2%提升。该基准揭示了智能体在动态环境中平衡记忆与实时信息的需求。",
+      "llm_tldr": "针对现有评估将记忆视为自足真相源的问题，提出R2-MobileMemory基准，包含十个历时一年的双语移动世界的513个任务，将早期形成的持久记忆与当前应用状态分离。实验表明持久记忆与设备搜索互补，将Qwen3.8-Max任务成功率从29.2%提升。该基准揭示了智能体在动态环境中平衡记忆与实时信息的需求。",
+      "llm_tags": [
+        "query:agent-memory"
+      ],
+      "matched_query_tag": "query:agent-memory",
+      "matched_query_text": "long-term memory in AI agents",
+      "matched_requirement_id": "req-5",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2611.37442v1",
+      "source": "arxiv",
+      "title": "MemTab: An Efficient Memory Chunking and Indexing Method Based on Position-Space Combinatorial Optimization",
+      "abstract": "Long-term memory lets autonomous agents sustain coherent interactions across extended horizons, yet most existing methods cut the stream at a fixed token threshold and then rewrite the chunks into summaries, graphs, or trees. In practice, fixed cuts ignore where topics actually shift in unstructured memory text, and rewriting irreversibly discards original content. To address both, we introduce Memory Tabs, which segments a long memory by semantics, pairs each chunk with a concise retrieval cue, and leaves the source text unmodified. Then, we formulate its construction as a combinatorial optimization problem, and propose MemTab, a 154M dual-pointer network that chunks a memory and builds an index for each chunk without any LLM call. On LoCoMo and LongMemEval-S, MemTab reaches 73.83% and 84.20% QA accuracy and 90.71% and 96.39% Recall@10, outperforming other memory baselines. The MemTab model weights are available on https://github.com/ZJU-LLMs/MemTab.",
+      "authors": [
+        "Rui Ding",
+        "Yuren Mao",
+        "Yunjun Gao"
+      ],
+      "primary_category": "cs.AI",
+      "categories": [
+        "cs.AI"
+      ],
+      "published": "2026-11-27T13:29:32+00:00",
+      "link": "https://arxiv.org/pdf/2611.37442v1",
+      "tags": [
+        "keyword:agent-memory",
+        "query:agent-memory"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "memory chunking and indexing method for long-term agent memory",
+      "llm_evidence_cn": "长程智能体记忆的语义分块与索引方法",
+      "llm_evidence": "长程智能体记忆的语义分块与索引方法",
+      "canonical_evidence": "长程智能体记忆的语义分块与索引方法",
+      "llm_tldr_en": "MemTab segments long-term memory by semantics, builds retrieval cues, and leaves source text unmodified, achieving efficient indexing.",
+      "llm_tldr_cn": "针对固定token切割忽略主题偏移和重写丢弃原始内容的问题，本文提出Memory Tabs语义分块并为每块构建检索提示，保留原始文本；通过组合优化和双指针网络实现MemTab，为智能体长期记忆提供无损且语义感知的组织方法。",
+      "llm_tldr": "针对固定token切割忽略主题偏移和重写丢弃原始内容的问题，本文提出Memory Tabs语义分块并为每块构建检索提示，保留原始文本；通过组合优化和双指针网络实现MemTab，为智能体长期记忆提供无损且语义感知的组织方法。",
+      "llm_tags": [
+        "query:agent-memory"
+      ],
+      "matched_query_tag": "query:agent-memory",
+      "matched_query_text": "long-term memory in AI agents",
+      "matched_requirement_id": "req-5",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2611.38435v1",
+      "source": "arxiv",
+      "title": "ReflexMem: Fast, Verified Memory for Agentic Vision-Language-Action Policies",
+      "abstract": "Vision-language-action (VLA) policies act on the current observation, yet many manipulation tasks hinge on facts that are no longer visible: how many times a lamp blinked, which bin holds an object, whether the last placement succeeded. Existing memory-augmented VLAs either compress visual history into tokens that the policy must learn to decode, or let a vision-language model (VLM) write the memory once per decision, which can miss brief events between calls and may record what was commanded rather than what happened. Our key insight is that writing a memory and reading it have different requirements: writing must be fast and verified, while reading needs reasoning only when the memory changes. To this end, we propose ReflexMem, a memory layer for agentic VLA systems, in which a language-level planner steers a VLA policy. Lightweight perception programs process the observation stream on a CPU and detect candidate events; a verifier confirms events caused by the robot before they are written to an explicit, human-readable task state; and a subgoal writer is invoked when this state changes rather than at every decision, passing a short instruction for the next step to a VLA policy whose architecture is unchanged. With $π_{0.5}$ as the policy, ReflexMem completes 60 of 60 trials on two real-robot tasks, twice the strongest baseline on bean scooping, and achieves 92.9% on RoboMME with agent-written motion routines, within about three points of ground-truth memory, and 88.0% on the single-fact tasks of RMBench. The write path costs as little as 0.16 ms per camera frame, orders of magnitude below a VLM call.",
+      "authors": [
+        "Jike Zhong",
+        "Yuxiang Lai",
+        "Ke Wang",
+        "Ming Li",
+        "Qianzhong Chen",
+        "Xi Xiao",
+        "Ethan Y. Don",
+        "Arpita Chowdhury",
+        "Shao-Yuan Lo",
+        "Konstantinos Psounis",
+        "Zheda Mai"
+      ],
+      "primary_category": "cs.RO",
+      "categories": [
+        "cs.RO",
+        "cs.AI",
+        "cs.CV"
+      ],
+      "published": "2026-11-28T02:10:42+00:00",
+      "link": "https://arxiv.org/pdf/2611.38435v1",
+      "tags": [
+        "keyword:agent-memory",
+        "query:agent-memory"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "Memory layer separating fast verified writing from reasoning-only reading for VLA agents",
+      "llm_evidence_cn": "为VLA智能体设计的分离快速验证写入与仅推理读取的记忆层",
+      "llm_evidence": "为VLA智能体设计的分离快速验证写入与仅推理读取的记忆层",
+      "canonical_evidence": "为VLA智能体设计的分离快速验证写入与仅推理读取的记忆层",
+      "llm_tldr_en": "ReflexMem introduces a memory layer for vision-language-action policies that decouples fast verified writing from reasoning-based reading, ensuring brief events are captured and memory updates are verified, improving manipulation tasks.",
+      "llm_tldr_cn": "视觉-语言-动作策略常依赖当前观测，但许多操作任务需要非可见事实。现有记忆增强方法压缩视觉历史或由VLM每次决策写入，可能错过短暂事件或记录错误。ReflexMem提出分离写入与读取需求的记忆层：写入快速且经过验证，读取仅在记忆变化时进行推理。实验表明该设计能可靠捕获关键事件并提升操作任务表现。",
+      "llm_tldr": "视觉-语言-动作策略常依赖当前观测，但许多操作任务需要非可见事实。现有记忆增强方法压缩视觉历史或由VLM每次决策写入，可能错过短暂事件或记录错误。ReflexMem提出分离写入与读取需求的记忆层：写入快速且经过验证，读取仅在记忆变化时进行推理。实验表明该设计能可靠捕获关键事件并提升操作任务表现。",
+      "llm_tags": [
+        "query:agent-memory"
+      ],
+      "matched_query_tag": "query:agent-memory",
+      "matched_query_text": "memory architecture for AI agents",
+      "matched_requirement_id": "req-3",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2611.38744v1",
+      "source": "arxiv",
+      "title": "ReViM: Rethinking the Memory Lifecycle through Associative Memory and Experience Learning for Agentic Long Video Understanding",
+      "abstract": "Long video understanding requires reasoning over temporally dispersed evidence under the context constraints of multimodal large language models. However, prebuilt memories commit processing and abstraction before downstream needs are known, which can leave unused content and missing details. Question-centered agents can revisit relevant scenes yet repeat unproductive searches, obtain insufficient information, and leave acquired knowledge and retrieval adjustments confined to individual tasks. We introduce ReViM, a training-free framework connecting memory construction, refinement, and experience learning through a continuous memory lifecycle. Specifically, (i) associative episodic memory links observations through shared relation schemas while preserving occurrence-specific role bindings, enabling contextual retrieval through relative activation; (ii) retrieval refinement translates unmet information needs into focused acquisition requests using current feedback and applicable experience; and (iii) joint experience learning generalizes the goals, conditions, completion checks, and actions of executed adjustments together, preserving their shared arguments for reuse across videos. Newly acquired information enriches video memory, while acquisition outcomes provide feedback for experience learning without reference answers. Video knowledge thus accumulates across questions, and retrieval procedures transfer across videos. Experiments on four benchmarks demonstrate consistent improvements across three backbones. With GPT-5, ReViM outperforms the compared methods and improves accuracy over direct inference by 14.3 percentage points on LVBench and 12.0 points on LongVideoBench Long.",
+      "authors": [
+        "Junbo Wang",
+        "Yuhao Qin",
+        "Yuke Li",
+        "Yining Zhu"
+      ],
+      "primary_category": "cs.CV",
+      "categories": [
+        "cs.CV"
+      ],
+      "published": "2026-11-28T11:07:40+00:00",
+      "link": "https://arxiv.org/pdf/2611.38744v1",
+      "tags": [
+        "keyword:agent-memory",
+        "query:agent-memory"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "continuous memory lifecycle with associative episodic memory for agentic video understanding",
+      "llm_evidence_cn": "基于联想情景记忆的连续记忆生命周期用于智能体视频理解",
+      "llm_evidence": "基于联想情景记忆的连续记忆生命周期用于智能体视频理解",
+      "canonical_evidence": "基于联想情景记忆的连续记忆生命周期用于智能体视频理解",
+      "llm_tldr_en": "ReViM is a training-free framework for agentic long video understanding that connects memory construction, refinement, and experience learning via associative episodic memory. It addresses limitations of prebuilt memories and question-centered search, enabling a continuous memory lifecycle that improves efficiency and detail retention.",
+      "llm_tldr_cn": "长视频理解需要在时间上分散的证据上推理，但预构建记忆和基于问题的智能体存在不足。ReViM是一个免训练框架，通过联想情景记忆连接构建、细化和经验学习，实现连续记忆生命周期。实验表明该方法能减少无效搜索、保留有用信息，提升长视频理解性能。",
+      "llm_tldr": "长视频理解需要在时间上分散的证据上推理，但预构建记忆和基于问题的智能体存在不足。ReViM是一个免训练框架，通过联想情景记忆连接构建、细化和经验学习，实现连续记忆生命周期。实验表明该方法能减少无效搜索、保留有用信息，提升长视频理解性能。",
+      "llm_tags": [
+        "query:agent-memory"
+      ],
+      "matched_query_tag": "query:agent-memory",
+      "matched_query_text": "agent memory system design",
+      "matched_requirement_id": "req-4",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2611.39019v1",
+      "source": "arxiv",
+      "title": "Agentic Social Strategy Discovery: Learning What Matters from Branched Futures",
+      "abstract": "Social intelligence requires language-model agents not only to engage in multi-turn interactions but also to learn reusable strategies from past experience. However, overall interaction scores offer limited insight into which strategy choices change subsequent outcomes in a given context. We present SoPivot, a framework for discovering social strategies supported by local comparisons of alternative dialogue futures under the same decision context. SoPivot samples repeated natural continuations for candidate actions, selects strategies based on terminal outcomes, and distills them into situated memories grounded in visible context. General strategies abstracted from these memories undergo source-context replay screening; both memory levels are retrieved for selective reuse in new interactions. On SOTOPIA-All, SoPivot improves goal achievement over no memory by 0.596 and 0.481 points under two model judges, and achieves the highest seven-dimension average score across all four combinations of judge and evaluation subset (All and Hard). On AgentSense, the transferred memories achieve a Goal score of 89.00%, exceeding no memory and MaTTS by 1.95 and 1.40 percentage points, respectively. These results support distilling local interaction outcomes into reusable strategies as an effective approach to improving language models' social interaction performance.",
+      "authors": [
+        "Linxiao Gong",
+        "Tianfu Wang",
+        "Songyang Gao",
+        "Yin Wu",
+        "Zhezheng Hao",
+        "Yijie Xu",
+        "Yichen Wan",
+        "Liwei Deng",
+        "Yutao Yue",
+        "Hui Xiong"
+      ],
+      "primary_category": "cs.CL",
+      "categories": [
+        "cs.CL"
+      ],
+      "published": "2026-11-28T18:08:57+00:00",
+      "link": "https://arxiv.org/pdf/2611.39019v1",
+      "tags": [
+        "keyword:agent-memory",
+        "query:agent-memory"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "Distills strategies into situated memories and abstract general strategies",
+      "llm_evidence_cn": "将策略提炼为情境记忆与抽象通用策略",
+      "llm_evidence": "将策略提炼为情境记忆与抽象通用策略",
+      "canonical_evidence": "将策略提炼为情境记忆与抽象通用策略",
+      "llm_tldr_en": "The paper presents SoPivot, a framework that discovers social strategies by comparing alternative dialogue futures and distills them into two-level memory for reusable decision-making.",
+      "llm_tldr_cn": "该论文针对语言模型智能体在社交互动中缺乏可复用策略学习的问题，提出了SoPivot框架。该框架通过比较相同决策上下文下的候选对话未来，选择有效策略并提炼为情境记忆，再抽象为通用策略，并通过源上下文回放进行筛选。实验表明，两层记忆机制支持智能体从过去经验中学习并复用社交策略，提升了社交智能。",
+      "llm_tldr": "该论文针对语言模型智能体在社交互动中缺乏可复用策略学习的问题，提出了SoPivot框架。该框架通过比较相同决策上下文下的候选对话未来，选择有效策略并提炼为情境记忆，再抽象为通用策略，并通过源上下文回放进行筛选。实验表明，两层记忆机制支持智能体从过去经验中学习并复用社交策略，提升了社交智能。",
+      "llm_tags": [
+        "query:agent-memory"
+      ],
+      "matched_query_tag": "query:agent-memory",
+      "matched_query_text": "agent memory system design",
+      "matched_requirement_id": "req-4",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2611.39179v1",
+      "source": "arxiv",
+      "title": "RoboRAM: Random-Access Memory for Robots under Task-Progress Shifts",
+      "abstract": "Robots in shared workspaces must handle other agents, who may undo completed steps of a task or complete upcoming ones. Memory policies learned by imitation degrade sharply under such task-progress shifts, and demonstrating them is labor-intensive, as shifts in either direction at any timestep form a combinatorial space. Our key insight is that such shifts need not be demonstrated, since each moves the scene to a point of the episode that the robot has already observed or can predict, so the robot can recover by moving its memory there. We introduce Robot Random-Access Memory (RoboRAM), a two-stage framework that lets a memory policy jump to any point of its own timeline instead of advancing step by step. A latent world action model extends the observed history with predicted future steps into a pseudo-memory timeline, and a self-supervised memory localizer moves the memory's pointer to the step of this timeline that matches the current observation, rewinding or fast-forwarding it. Trained only on standard demonstrations, RoboRAM is robust to shifts in both directions and competitive with state-of-the-art memory policies on unperturbed episodes. We further introduce RMBench-$Δ$ and RoboMemArena-$Δ$, task-progress-shifted extensions of two robot memory benchmarks, on which RoboRAM succeeds in 86.6% and 51.4% of shifted episodes, whereas no baseline, including state-of-the-art memory vision-language-action and world action models, exceeds 15.6% and 5.0%. RoboRAM also works as a plug-in for existing world action models, raising LingBot-VA's success on shifted episodes of two tasks from 0% to 51.5% without changing its weights. In 2,640 real-robot trials, RoboRAM succeeds in 78.3% of one-step and 61.3% of multi-step shifted trials, against at most 8.3% for any baseline, and without a shift it matches its base world action model and outperforms all other baselines.",
+      "authors": [
+        "Kuancheng Wang",
+        "Seungho Yeom",
+        "Yuheng Zhi",
+        "Nikhil Shinde",
+        "Sainan Liu",
+        "Michael Yip"
+      ],
+      "primary_category": "cs.RO",
+      "categories": [
+        "cs.RO"
+      ],
+      "published": "2026-11-29T00:26:42+00:00",
+      "link": "https://arxiv.org/pdf/2611.39179v1",
+      "tags": [
+        "keyword:agent-memory",
+        "query:agent-memory"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "Random-access memory lets robot policies jump to any point in their timeline",
+      "llm_evidence_cn": "随机存取记忆使机器人策略可跳转到时间线任意点",
+      "llm_evidence": "随机存取记忆使机器人策略可跳转到时间线任意点",
+      "canonical_evidence": "随机存取记忆使机器人策略可跳转到时间线任意点",
+      "llm_tldr_en": "The paper introduces RoboRAM, a two-stage framework enabling memory policies to jump to any point of their own timeline, improving robustness to task-progress shifts.",
+      "llm_tldr_cn": "该论文针对机器人在共享工作空间中受到任务进度扰动时记忆策略失效的问题，提出了RoboRAM框架。该框架利用潜在世界动作模型扩展观察历史，使记忆策略能够跳转到时间线上的任意位置，而非逐步推进。实验表明，RoboRAM在任务进度前后移动的情况下显著提升了策略的鲁棒性和泛化能力。该工作为机器人长期记忆处理非平稳任务提供了新方法。",
+      "llm_tldr": "该论文针对机器人在共享工作空间中受到任务进度扰动时记忆策略失效的问题，提出了RoboRAM框架。该框架利用潜在世界动作模型扩展观察历史，使记忆策略能够跳转到时间线上的任意位置，而非逐步推进。实验表明，RoboRAM在任务进度前后移动的情况下显著提升了策略的鲁棒性和泛化能力。该工作为机器人长期记忆处理非平稳任务提供了新方法。",
+      "llm_tags": [
+        "query:agent-memory"
+      ],
+      "matched_query_tag": "query:agent-memory",
+      "matched_query_text": "long-term memory in AI agents",
+      "matched_requirement_id": "req-5",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2611.39242v1",
+      "source": "arxiv",
+      "title": "BiFocal: Self-Evolving Local-Global Memory Agents for Long-Video Reasoning",
+      "abstract": "Long-video reasoning is challenging because a video is long and redundant, while the evidence for a question is sparse and spread over time. Memory agents are a promising multi-agent answer: a team of agents, each reading one part of the video, can keep useful observations and reuse them for later questions. Existing memory designs, however, focus on search or storage and keep one shared store for the whole video. Such a store does not record which agent wrote an entry or whether the entry was checked against the video, so one policy must learn both what to keep and what to share, and unreliable entries are reused. We argue that memory should be organized by role and scope, and that agents should learn to build, check, and evolve it. We propose \\textbf{BiFocal}, a multi-agent system with local and global memory. Each Reader agent watches one part of the video and keeps detailed notes as local memory. These notes are ordered by time into a shared global memory. The orchestrator, which decides what to read and answers, checks a global entry against its source video frames before citing it. The Readers and the orchestrator learn separate policies from task outcome with role-specific costs. We train on the MLVU development split and test on LVBench, Video-MME, LongVideoBench, and the MLVU test split. At three matched call and frame budgets, BiFocal is more accurate than a fixed prompt policy with the same memory in all twelve benchmark-budget settings, by 1.2 to 9.1 points, with 14 to 20 percent fewer calls.",
+      "authors": [
+        "Jiangwen Dong",
+        "Hao Lan",
+        "Wanyu Lin"
+      ],
+      "primary_category": "cs.MA",
+      "categories": [
+        "cs.MA",
+        "cs.CV"
+      ],
+      "published": "2026-11-29T02:14:34+00:00",
+      "link": "https://arxiv.org/pdf/2611.39242v1",
+      "tags": [
+        "keyword:agent-memory",
+        "query:agent-memory"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "self-evolving local-global memory agents organized by role and scope",
+      "llm_evidence_cn": "按角色和范围组织的自进化局部-全局记忆智能体",
+      "llm_evidence": "按角色和范围组织的自进化局部-全局记忆智能体",
+      "canonical_evidence": "按角色和范围组织的自进化局部-全局记忆智能体",
+      "llm_tldr_en": "BiFocal proposes self-evolving local-global memory agents for long-video reasoning, organizing memory by role and scope so agents can build, check, and evolve reliable entries. It addresses limitations of single shared stores and improves long-video reasoning performance.",
+      "llm_tldr_cn": "长视频推理中证据稀疏分散，多智能体记忆方法可缓解，但现有共享存储缺乏归属和验证。BiFocal提出按角色和范围组织局部与全局记忆，让智能体学习构建、检查和进化记忆。实验表明该方法在长视频推理中表现更可靠。",
+      "llm_tldr": "长视频推理中证据稀疏分散，多智能体记忆方法可缓解，但现有共享存储缺乏归属和验证。BiFocal提出按角色和范围组织局部与全局记忆，让智能体学习构建、检查和进化记忆。实验表明该方法在长视频推理中表现更可靠。",
+      "llm_tags": [
+        "query:agent-memory"
+      ],
+      "matched_query_tag": "query:agent-memory",
+      "matched_query_text": "agent memory system design",
+      "matched_requirement_id": "req-4",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2611.39243v1",
+      "source": "arxiv",
+      "title": "Beyond the Task: What Patterns Do Multimodal Agents Pick Up While Doing Their Job?",
+      "abstract": "Multimodal agents increasingly work through long sequences of visual tasks. What happens when a recurring pattern lies outside the task? A home robot fetching household items might encounter Harry Potter books, clothing, and collectibles across different rooms. Can it connect those observations, retain them through memory compaction, and use or communicate the pattern when appropriate? In multi-agent systems, observations may be split across subagents, and the pattern may only become apparent when an orchestrator connects them. We introduce Periphery-Bench, a benchmark built from procedurally generated household environments viewed from an agent's perspective. Agents carry out 24 household tasks while unannounced patterns develop alongside them. Some remain incidental, some become useful later, and others are spurious or eventually break. Matched environments preserve the primary tasks while disrupting the relationships that define the patterns. We measure what emerges spontaneously in agents' behavior, memory, and subagent handoffs, and separately probe what agents identify when explicitly asked after the tasks. We evaluate four multimodal agents. With the shortcut present, three agents go to the room holding the requested item first 14 to 26 percentage points more often. None tells the owner about the shortcut. Across 60 standard pattern-on episodes, one warning about a growing hazard reaches the owner. All four agents identify the hazard as growing when shown how it develops and explicitly asked. Asking agents to tell the owner about any pattern increases what they notice and also leads them to report patterns that are absent. Periphery-Bench asks what agents discover from experience when nobody tells them what to look for.",
+      "authors": [
+        "Md Awsafur Rahman",
+        "Bowen Zhang",
+        "Umang Garg",
+        "B. S. Manjunath"
+      ],
+      "primary_category": "cs.CV",
+      "categories": [
+        "cs.CV"
+      ],
+      "published": "2026-11-29T02:14:43+00:00",
+      "link": "https://arxiv.org/pdf/2611.39243v1",
+      "tags": [
+        "keyword:agent-memory",
+        "query:agent-memory"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "Agents retain observations through memory compaction",
+      "llm_evidence_cn": "智能体通过记忆压缩保留观察信息",
+      "llm_evidence": "智能体通过记忆压缩保留观察信息",
+      "canonical_evidence": "智能体通过记忆压缩保留观察信息",
+      "llm_tldr_en": "The paper introduces Periphery-Bench to test multimodal agents' ability to notice and remember patterns outside tasks, using memory compaction to retain and communicate them.",
+      "llm_tldr_cn": "该论文针对多模态智能体在长序列任务中能否发现并记住任务外模式的问题，提出了Periphery-Bench基准。该基准在程序生成的居家环境中让智能体执行24项家务任务，伴随未事先声明的模式发展。智能体需要通过记忆压缩保留观察，并在多智能体场景中由编排者连接分片观察。该工作评估了智能体的长期记忆与模式提取能力，推动了对智能体记忆泛化的理解。",
+      "llm_tldr": "该论文针对多模态智能体在长序列任务中能否发现并记住任务外模式的问题，提出了Periphery-Bench基准。该基准在程序生成的居家环境中让智能体执行24项家务任务，伴随未事先声明的模式发展。智能体需要通过记忆压缩保留观察，并在多智能体场景中由编排者连接分片观察。该工作评估了智能体的长期记忆与模式提取能力，推动了对智能体记忆泛化的理解。",
+      "llm_tags": [
+        "query:agent-memory"
+      ],
+      "matched_query_tag": "query:agent-memory",
+      "matched_query_text": "long-term memory in AI agents",
+      "matched_requirement_id": "req-5",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2611.39847v1",
+      "source": "arxiv",
+      "title": "Where Self-Evolving Memory Systems Lose Their Gains: Failure Modes of the Evolution Loop",
+      "abstract": "Self-evolving memory systems use large language model (LLM) agents to evaluate performance, diagnose failures, and revise shared memory components. These loops often improve early and then plateau. Their logic rests on three assumptions: evaluation identifies failures, edits repair them, and accepted repairs persist. Using question-level evidence independent of the agent, we test where each assumption fails in several self-evolution methods for memory systems on three conversational memory benchmarks and identify three failure modes. (1) Evaluation provides unstable feedback for repair. When an unchanged system is evaluated again, its set of failed questions changes, and at least half of the accepted single-step gains fall within this evaluation noise. (2) Edits break questions they do not target. Edits aimed at the stage with the most failures raise scores much more often than other edits, yet do not reduce regressions, largely because the components they change are shared across queries. (3) Across rounds, repairs do not accumulate reliably. Repairs decline toward the level of answer flips observed in an unchanged system, while regressions persist. To address these failure modes, we extend MemPro, one of the methods we study, with verified feedback, repair rounds, and paired acceptance. Each mechanism reduces the loss it targets and raises development accuracy. Held-out accuracy also improves by about 3-5 points with much lower run-to-run variation. Our results suggest that self-evolving loops should evaluate each revision more than once and track repairs and regressions at the question level.",
+      "authors": [
+        "Bowen Fang",
+        "Xiaobin Wang",
+        "Tianshu Xiao",
+        "Kangning Zhang",
+        "Xiaoqing Zhang",
+        "Liang Wang",
+        "Xiaonan Shi",
+        "Junming Chen",
+        "Pengjun Xie"
+      ],
+      "primary_category": "cs.AI",
+      "categories": [
+        "cs.AI"
+      ],
+      "published": "2026-11-29T16:38:04+00:00",
+      "link": "https://arxiv.org/pdf/2611.39847v1",
+      "tags": [
+        "keyword:agent-memory",
+        "query:agent-memory"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "Failure modes of self-evolving memory systems",
+      "llm_evidence_cn": "自我进化记忆系统的失效模式",
+      "llm_evidence": "自我进化记忆系统的失效模式",
+      "canonical_evidence": "自我进化记忆系统的失效模式",
+      "llm_tldr_en": "Investigates failure modes in self-evolving LLM memory systems, identifying unstable evaluation feedback, repair failures, and persistence issues that cause performance plateaus.",
+      "llm_tldr_cn": "本文研究基于大语言模型智能体的自我进化记忆系统，这些系统通过评估、诊断和修订共享记忆组件来改进性能，但经常在初期改进后停滞。作者使用独立于智能体的问题级证据，在三个对话记忆基准上测试评估反馈、修复和持久性三个假设，识别出评估反馈不稳定、修复失效和已接受修复无法持久三种失效模式。该工作揭示了自进化循环的瓶颈，为设计更稳健的记忆系统提供了诊断依据。",
+      "llm_tldr": "本文研究基于大语言模型智能体的自我进化记忆系统，这些系统通过评估、诊断和修订共享记忆组件来改进性能，但经常在初期改进后停滞。作者使用独立于智能体的问题级证据，在三个对话记忆基准上测试评估反馈、修复和持久性三个假设，识别出评估反馈不稳定、修复失效和已接受修复无法持久三种失效模式。该工作揭示了自进化循环的瓶颈，为设计更稳健的记忆系统提供了诊断依据。",
+      "llm_tags": [
+        "query:agent-memory"
+      ],
+      "matched_query_tag": "query:agent-memory",
+      "matched_query_text": "agent memory system design",
+      "matched_requirement_id": "req-4",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2611.40323v1",
+      "source": "arxiv",
+      "title": "When Does Query Expansion Help Agent Memory? A Multi-Seed Study of Selective Expansion and Gate Reliability",
+      "abstract": "Long-horizon software agents store execution traces and later retrieve them with natural-language questions, so the query and the memory are written in different \"languages\". LLM query expansion can bridge this gap, but it costs generation on every query. We study Selective Query-Side Expansion (SQE), which expands a query with hypothetical execution traces and paraphrases only when the top-1 dense retrieval score is low, then fuses all rankings with Reciprocal Rank Fusion. Across 8 resampled memory stores with rebuilt indices (4,000 queries over SWE-smith agent steps), SQE reaches 69.4% Recall@5 while expanding 48% of queries; in a token-measured rerun it uses 55% fewer LLM tokens than always-on expansion. The observed gain over dense retrieval is 0.9 Recall@5 points (95% CI [+0.1, +1.7], Holm-adjusted p=0.092). Recall@1 drops, and the fixed top-1 gate shows no reliable gain over random selection at a similar budget. In an oracle analysis, expansion helps only 5.3% of queries and hurts 4.2%, so a perfect gate for this policy gains at most 5.3 points. We release the memory stores, per-method summaries, and analysis scripts.",
+      "authors": [
+        "Salomon Diei"
+      ],
+      "primary_category": "cs.IR",
+      "categories": [
+        "cs.IR",
+        "cs.AI"
+      ],
+      "published": "2026-11-30T03:03:01+00:00",
+      "link": "https://arxiv.org/pdf/2611.40323v1",
+      "tags": [
+        "keyword:agent-memory",
+        "query:agent-memory"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "selective query expansion to improve agent memory retrieval",
+      "llm_evidence_cn": "选择性查询扩展以改善智能体记忆检索",
+      "llm_evidence": "选择性查询扩展以改善智能体记忆检索",
+      "canonical_evidence": "选择性查询扩展以改善智能体记忆检索",
+      "llm_tldr_en": "Selective query-side expansion reduces token cost while maintaining recall in software agent memory retrieval, with gate reliability analysis.",
+      "llm_tldr_cn": "针对智能体记忆查询与记忆文本语言不同且查询扩展成本高的问题，本文提出SQE，仅当top-1密集检索分数低时进行扩展并融合排名，在4,000个查询上Recall@5达69.4%，仅扩展48%查询并节省55% token，为智能体记忆检索提供高效可靠的方案。",
+      "llm_tldr": "针对智能体记忆查询与记忆文本语言不同且查询扩展成本高的问题，本文提出SQE，仅当top-1密集检索分数低时进行扩展并融合排名，在4,000个查询上Recall@5达69.4%，仅扩展48%查询并节省55% token，为智能体记忆检索提供高效可靠的方案。",
+      "llm_tags": [
+        "query:agent-memory"
+      ],
+      "matched_query_tag": "query:agent-memory",
+      "matched_query_text": "agent memory system design",
+      "matched_requirement_id": "req-4",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2611.40794v1",
+      "source": "arxiv",
+      "title": "MemRR: Benchmarking Cross-Modal Referential Reasoning in Long-Term Multimodal Memory",
+      "abstract": "With the advancement of multimodal agents, existing benchmarks primarily focus on fact retrieval and aggregation, overlooking whether agents can maintain persistent associations among objects or events, and resolve evolving references across long-term interactions. To address this gap, we introduce MemRR, a new benchmark for cross-modal referential reasoning in long-term multimodal memory, comprising 10 scenarios and 2,271 QA pairs. MemRR extends the fact retrieval paradigm toward cross-modal entity association and dynamic semantic reasoning, requiring agents to resolve references and establish persistent associations across referents. It has three dimensions: reference resolution, referential understanding and semantic inference, and seven subcategories, assessing the abilities to identify the referents, understand relationships and reason over explicit or implicit visual evidence and cross-turn context. In benchmarking evaluations, the best-performing MLLM achieves a Judge score of about 0.6, revealing substantial challenges in cross-session evidence integration and referential reasoning. Memory agents struggle with referential reasoning tasks, with overall scores below 0.3, highlighting that the limitations of similarity-based retrieval and demonstrating that multimodal information retention is insufficient for effective referential reasoning. These findings motivate structural multimodal memory with long-context referential reasoning. Datasets and code are released at https://anonymous.4open.science/r/MemRR_benchmarking-0E78/.",
+      "authors": [
+        "Kaiyan Lei",
+        "Jiayi Wang",
+        "Yuxuan chen",
+        "Kun Shao",
+        "Xule Liu",
+        "Chao Li",
+        "Jian Luan",
+        "Xu-Yao Zhang"
+      ],
+      "primary_category": "cs.AI",
+      "categories": [
+        "cs.AI"
+      ],
+      "published": "2026-11-30T09:43:36+00:00",
+      "link": "https://arxiv.org/pdf/2611.40794v1",
+      "tags": [
+        "keyword:agent-memory",
+        "query:agent-memory"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "Benchmark for cross-modal referential reasoning in long-term multimodal memory",
+      "llm_evidence_cn": "长期多模态记忆中的跨模态指代推理基准",
+      "llm_evidence": "长期多模态记忆中的跨模态指代推理基准",
+      "canonical_evidence": "长期多模态记忆中的跨模态指代推理基准",
+      "llm_tldr_en": "Introduces MemRR, a benchmark for cross-modal referential reasoning in long-term multimodal memory, with 10 scenarios and 2,271 QA pairs testing reference resolution, referential understanding, and semantic inference.",
+      "llm_tldr_cn": "现有智能体基准主要关注事实检索与聚合，忽略了智能体在长期交互中维护对象或事件持久关联以及解析演化指代的能力。本文提出MemRR基准，包含10个场景和2,271个问答对，从指代消解、指代理解和语义推理三个维度评估跨模态指代推理。该基准扩展了事实检索范式，推动了长期多模态记忆的研究，为智能体记忆评估提供了新标准。",
+      "llm_tldr": "现有智能体基准主要关注事实检索与聚合，忽略了智能体在长期交互中维护对象或事件持久关联以及解析演化指代的能力。本文提出MemRR基准，包含10个场景和2,271个问答对，从指代消解、指代理解和语义推理三个维度评估跨模态指代推理。该基准扩展了事实检索范式，推动了长期多模态记忆的研究，为智能体记忆评估提供了新标准。",
+      "llm_tags": [
+        "query:agent-memory"
+      ],
+      "matched_query_tag": "query:agent-memory",
+      "matched_query_text": "long-term memory in AI agents",
+      "matched_requirement_id": "req-5",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2611.40860v1",
+      "source": "arxiv",
+      "title": "GistPilot: Gist-Trace-Guided Adaptive Memory Access for Personalized LLMs",
+      "abstract": "External memory systems give large language models (LLMs) access to long user histories, but keep memory outside the model: before retrieval, the model lacks a holistic view of the user and cannot decide whether retrieval is needed or how to query the history. We introduce GistPilot, a personalized memory framework that couples an internal user trace with adaptive external-memory access. User Gist Trace (UGT) compresses each user's history into a fixed-length latent KV prefix available before retrieval. Conditioned on UGT, the Gist-guided Memory Access Policy (GAP) estimates how much question-relevant memory the trace retains and selects direct answering, specific-query retrieval, coarse-query retrieval, or retrieval with the original query. UGT is learned through history reconstruction and context distillation; GAP is trained with a supervised warm start followed by outcome-driven reinforcement learning using counterfactual rollouts and role-specific advantage assignment. Experiments on LongMemEval and PersonaBench show that GistPilot achieves the best overall answer quality in Judge score over the strongest baseline. These results show that a compact internal gist can provide global user context while enabling effective, query-dependent memory access.",
+      "authors": [
+        "Zeyu Zhang",
+        "Shuai Nie",
+        "Xinyuan Zhang",
+        "Chen Jiao",
+        "Jie Ding",
+        "Xinyue Li",
+        "Liuji Chen",
+        "Chenxun Deng",
+        "Jiaming Xu",
+        "Peng Zhou",
+        "Junwen Zhang",
+        "Qiang Liu"
+      ],
+      "primary_category": "cs.AI",
+      "categories": [
+        "cs.AI"
+      ],
+      "published": "2026-11-30T10:19:33+00:00",
+      "link": "https://arxiv.org/pdf/2611.40860v1",
+      "tags": [
+        "keyword:agent-memory",
+        "query:agent-memory"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "external memory systems for LLMs with adaptive access policy",
+      "llm_evidence_cn": "为LLM设计外部记忆系统，采用自适应访问策略",
+      "llm_evidence": "为LLM设计外部记忆系统，采用自适应访问策略",
+      "canonical_evidence": "为LLM设计外部记忆系统，采用自适应访问策略",
+      "llm_tldr_en": "GistPilot couples an internal user gist trace with adaptive external memory access, enabling personalized LLM responses.",
+      "llm_tldr_cn": "针对外部记忆使模型缺乏用户整体视图的问题，GistPilot提出用户要点迹UGT和GAP策略，根据痕迹估计记忆保留量并选择四种访问方式，实现个性化LLM的高效记忆使用。该框架将内部痕迹与外部记忆结合，为个性化记忆系统提供新思路。",
+      "llm_tldr": "针对外部记忆使模型缺乏用户整体视图的问题，GistPilot提出用户要点迹UGT和GAP策略，根据痕迹估计记忆保留量并选择四种访问方式，实现个性化LLM的高效记忆使用。该框架将内部痕迹与外部记忆结合，为个性化记忆系统提供新思路。",
+      "llm_tags": [
+        "query:agent-memory"
+      ],
+      "matched_query_tag": "query:agent-memory",
+      "matched_query_text": "agent memory system design",
+      "matched_requirement_id": "req-4",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2611.40911v1",
+      "source": "arxiv",
+      "title": "RetrACER: Multi-Session Navigation Memory for Efficient Lifelong Spatio-Temporal Reasoning",
+      "abstract": "Robots that revisit an environment accumulate experiences that help answer questions about its past, such as whether a place is more crowded than on a previous visit or whether the robot used a different building entrance. Such questions require retaining observations across visits and efficiently retrieving evidence for comparison. We introduce Retrieval-Augmented Cross-session Efficient Embodied Reasoning (RetrACER), a multi-session navigation memory system for efficient lifelong spatio-temporal reasoning. Place-Addressed Spatio-Temporal Memory (PAST-Mem) provides place-level memory scoping through a spatial index decoupled from detailed observations, bounding index entries per place while preserving evidence across visits. At the record level, Type-Intent Evidence Plans use query type and intent to select and process records through semantic, geometric, and temporal operations, avoiding iterative Large Language Model (LLM)-directed tool calls. To evaluate reasoning across long-term experiences, we introduce Multi-Session Navigation Question Answering (MS-NaVQA), a benchmark covering historical observations, events, and comparisons. With a locally hosted 9B model, RetrACER achieves the highest question accuracy among the evaluated methods on both single-session benchmarks and MS-NaVQA, while reducing query latency and token usage.",
+      "authors": [
+        "Bokeon Suh",
+        "Yumin Lee",
+        "Giseop Kim"
+      ],
+      "primary_category": "cs.CV",
+      "categories": [
+        "cs.CV",
+        "cs.RO"
+      ],
+      "published": "2026-11-30T11:05:34+00:00",
+      "link": "https://arxiv.org/pdf/2611.40911v1",
+      "tags": [
+        "keyword:agent-memory",
+        "query:agent-memory"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "PAST-Mem place-level memory scoping with spatial index for multi-session robot navigation memory",
+      "llm_evidence_cn": "PAST-Mem地点级记忆作用域与空间索引用于多会话机器人导航记忆",
+      "llm_evidence": "PAST-Mem地点级记忆作用域与空间索引用于多会话机器人导航记忆",
+      "canonical_evidence": "PAST-Mem地点级记忆作用域与空间索引用于多会话机器人导航记忆",
+      "llm_tldr_en": "RetrACER introduces a multi-session navigation memory system with Place-Addressed Spatio-Temporal Memory, using a spatial index decoupled from observations to bound entries per place and support lifelong spatio-temporal reasoning.",
+      "llm_tldr_cn": "机器人重访环境需要保留跨访问的观察以回答时空问题。RetrACER提出多会话导航记忆系统，其中地点地址时空记忆（PAST-Mem）通过空间索引解耦详细观测，提供地点级记忆作用域，限制每地点索引条目同时保留跨访问证据。实验表明该系统能高效检索证据，支持终身时空推理。",
+      "llm_tldr": "机器人重访环境需要保留跨访问的观察以回答时空问题。RetrACER提出多会话导航记忆系统，其中地点地址时空记忆（PAST-Mem）通过空间索引解耦详细观测，提供地点级记忆作用域，限制每地点索引条目同时保留跨访问证据。实验表明该系统能高效检索证据，支持终身时空推理。",
+      "llm_tags": [
+        "query:agent-memory"
+      ],
+      "matched_query_tag": "query:agent-memory",
+      "matched_query_text": "memory architecture for AI agents",
+      "matched_requirement_id": "req-3",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2611.40954v1",
+      "source": "arxiv",
+      "title": "Compare Before You Pack: Single-Pass Joint Evidence Selection for Long-Term Conversational Memory",
+      "abstract": "Long-term conversational agents answer queries over hundreds of sessions where few turns support the answer. Verbatim retrieval scores turns individually for topical relevance, missing state updates, multi-turn links, and cross-query calibration, forcing systems to feed noisy, outdated turns inside a fixed top-$k$ window. Most memory systems therefore rely on offline LLM memory construction to resolve conflicts, link sessions, and compact context, burning tens of millions of tokens and irreversibly losing dates or phrasing. To recover these benefits directly over lossless verbatim retrieval, we propose Vernier, a single-pass evidence selector trained over frozen retrieval. Given a query and retrieved candidates, Vernier compares all turns bidirectionally in one forward pass, retains compact evidence sets, and prunes redundant or outdated turns within a budget under one fixed threshold. Evaluated zero-shot across five readers and four benchmarks up to 1.5M tokens, Vernier beats offline builders by $\\geq$+7.7 pp on LongMemEval-S with zero LLM builds. It also outperforms full-budget reranking by +2.5-2.8 pp on LongMemEval-S/M using 50%-57% fewer tokens, matching end-to-end latency on LongMemEval-S.",
+      "authors": [
+        "Beichen Huang",
+        "Zongxi Li",
+        "Haoran Xie"
+      ],
+      "primary_category": "cs.CL",
+      "categories": [
+        "cs.CL",
+        "cs.AI",
+        "cs.IR"
+      ],
+      "published": "2026-11-30T11:35:02+00:00",
+      "link": "https://arxiv.org/pdf/2611.40954v1",
+      "tags": [
+        "keyword:agent-memory",
+        "query:agent-memory"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "Vernier: single-pass evidence selector for lossless verbatim retrieval in long-term conversational memory",
+      "llm_evidence_cn": "Vernier：针对长期对话记忆中无损逐字检索的单遍联合证据选择器",
+      "llm_evidence": "Vernier：针对长期对话记忆中无损逐字检索的单遍联合证据选择器",
+      "canonical_evidence": "Vernier：针对长期对话记忆中无损逐字检索的单遍联合证据选择器",
+      "llm_tldr_en": "Proposes Vernier, a single-pass joint evidence selection model over frozen retrieval to replace offline LLM memory construction, preserving verbatim turns and reducing token costs for long-term conversational agents.",
+      "llm_tldr_cn": "长期对话代理需从数百个会话中识别少数支持性轮次，现有逐字检索单独评分导致噪音，而离线LLM记忆构建成本高昂且丢失日期或措辞。论文提出Vernier，一个训练在冻结检索之上的单遍证据选择器，能联合评估状态更新、多轮链接和跨查询校准。实验表明Vernier直接在无损逐字检索上获得这些优势，大幅降低token开销并保持证据质量。",
+      "llm_tldr": "长期对话代理需从数百个会话中识别少数支持性轮次，现有逐字检索单独评分导致噪音，而离线LLM记忆构建成本高昂且丢失日期或措辞。论文提出Vernier，一个训练在冻结检索之上的单遍证据选择器，能联合评估状态更新、多轮链接和跨查询校准。实验表明Vernier直接在无损逐字检索上获得这些优势，大幅降低token开销并保持证据质量。",
+      "llm_tags": [
+        "query:agent-memory"
+      ],
+      "matched_query_tag": "query:agent-memory",
+      "matched_query_text": "long-term memory in AI agents",
+      "matched_requirement_id": "req-5",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2611.40967v1",
+      "source": "arxiv",
+      "title": "CORA: Cognitive Representations for Recurrent Episodic Memory in Reinforcement Learning",
+      "abstract": "Effective episodic memory remains a challenge for agents operating in complex, partially observable environments. We present CORA: a cognitive representation agent that addresses this issue with a neuro-symbolic encoding, enabling a recurrent episodic memory unit. CORA encodes local observations into a compact neuro-symbolic representation inspired by cognitive maps found in the brain, enabling structured generalization while retaining human-interpretable concepts. Instead of training recurrent layers (LSTM, GRU) or costly external memory modules, CORA encodes episodic memory with fixed, recurrent, circulant matrices, providing direct memory retrieval and bounded memory costs. Crucially, this memory representation remains interpretable and supports full reconstruction. Empirically, CORA shows sample efficient and robust performance on MiniGrid benchmarks, including the challenging MemoryS11 task. The proposed model has fewer free parameters than the baseline models, and consequently runs up to 1.3 $\\times$ faster. Further, CORA's memory representations remain fully interpretable, which leads to 19.5 percentage points better probing performance than the Mamba2 baseline.",
+      "authors": [
+        "Anna Penzkofer",
+        "P. Michael Furlong",
+        "Constantin Ruhdorfer",
+        "Andreas Bulling"
+      ],
+      "primary_category": "cs.LG",
+      "categories": [
+        "cs.LG"
+      ],
+      "published": "2026-11-30T11:48:07+00:00",
+      "link": "https://arxiv.org/pdf/2611.40967v1",
+      "tags": [
+        "keyword:agent-memory",
+        "query:agent-memory"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "Neuro-symbolic encoding for recurrent episodic memory in RL agents inspired by cognitive maps",
+      "llm_evidence_cn": "受认知地图启发的神经符号编码用于强化学习智能体的循环情景记忆",
+      "llm_evidence": "受认知地图启发的神经符号编码用于强化学习智能体的循环情景记忆",
+      "canonical_evidence": "受认知地图启发的神经符号编码用于强化学习智能体的循环情景记忆",
+      "llm_tldr_en": "CORA introduces a cognitive neuro-symbolic memory unit for RL agents, using fixed recurrent circulant matrices for direct retrieval and bounded memory costs, enabling structured generalization in partially observable environments.",
+      "llm_tldr_cn": "CORA针对部分可观测环境中智能体的情景记忆挑战，提出一种受认知地图启发的神经符号编码，用固定循环循环矩阵实现递归情景记忆单元。该方法支持直接检索且内存成本有界，同时保持可解释性。实验表明CORA能实现结构化泛化，为强化学习智能体的认知记忆设计提供了有效方案。",
+      "llm_tldr": "CORA针对部分可观测环境中智能体的情景记忆挑战，提出一种受认知地图启发的神经符号编码，用固定循环循环矩阵实现递归情景记忆单元。该方法支持直接检索且内存成本有界，同时保持可解释性。实验表明CORA能实现结构化泛化，为强化学习智能体的认知记忆设计提供了有效方案。",
+      "llm_tags": [
+        "query:agent-memory"
+      ],
+      "matched_query_tag": "query:agent-memory",
+      "matched_query_text": "Cognitive memory models applied to artificial intelligence agents",
+      "matched_requirement_id": "req-8",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2611.41123v1",
+      "source": "arxiv",
+      "title": "PRISM: A Personalized Dual-Memory Self-Evolving Framework",
+      "abstract": "Large language model (LLM)-based agents increasingly rely on external memory to support long-horizon, user-centric interactions. However, most existing memory frameworks treat memory as a static store-and-retrieve component, limiting their ability to capture evolving user needs and generate personalized responses. We propose PRISM, a personalized dual-memory self-evolving framework that jointly models user memory and agent memory. PRISM stores user-related information in a structured memory graph and learns task-oriented strategies from long-term interaction trajectories and feedback signals. It further introduces a self-evolution process that refines the interaction pool and optimizes retrieval and response strategies over time. Experiments on Mem-PAL and KnowMeBench show that PRISM consistently outperforms representative memory-augmented baselines, improving long-term memory recall, personalized reasoning, and user-aligned response generation.",
+      "authors": [
+        "Qijia Zhuang",
+        "Xueming Han",
+        "Jiaheng Liu",
+        "Yuyao Zhang",
+        "Fanyu Meng",
+        "Junlan Feng",
+        "Yuxiang Ren"
+      ],
+      "primary_category": "cs.AI",
+      "categories": [
+        "cs.AI"
+      ],
+      "published": "2026-11-30T13:03:20+00:00",
+      "link": "https://arxiv.org/pdf/2611.41123v1",
+      "tags": [
+        "keyword:agent-memory",
+        "query:agent-memory"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "dual-memory framework for LLM agents with user and agent memory",
+      "llm_evidence_cn": "LLM智能体的双记忆自演化框架",
+      "llm_evidence": "LLM智能体的双记忆自演化框架",
+      "canonical_evidence": "LLM智能体的双记忆自演化框架",
+      "llm_tldr_en": "PRISM jointly models user memory and agent memory with a self-evolution process to capture evolving user needs in long-horizon interactions.",
+      "llm_tldr_cn": "针对现有记忆框架静态存储检索的局限，PRISM提出个性化双记忆自演化框架，联合建模用户记忆与智能体记忆，并通过自演化过程优化检索与响应策略，在Mem-PAL和KnowMeBe等基准上验证有效性，为长程个性化智能体提供新方案。",
+      "llm_tldr": "针对现有记忆框架静态存储检索的局限，PRISM提出个性化双记忆自演化框架，联合建模用户记忆与智能体记忆，并通过自演化过程优化检索与响应策略，在Mem-PAL和KnowMeBe等基准上验证有效性，为长程个性化智能体提供新方案。",
+      "llm_tags": [
+        "query:agent-memory"
+      ],
+      "matched_query_tag": "query:agent-memory",
+      "matched_query_text": "agent memory system design",
+      "matched_requirement_id": "req-4",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2611.41223v1",
+      "source": "arxiv",
+      "title": "Towards Trustworthy AI Agents through Ontologies, Knowledge Graphs and Agent Memory Management. A Joint Statement from the Olympia AI Data Infrastructure Summit 2026",
+      "abstract": "AI agents are evolving from conversational assistants into autonomous systems that reason, plan and act on behalf of people and organisations. Their weak points are increasingly found not in the language model itself but around it: in what the agent remembers, in how its knowledge is grounded, in how it shares knowledge with other agents, and in how much we can trust its actions. This white paper is the joint statement of the speakers and panelists of the Olympia AI Data Infrastructure Summit 2026 (Heraklion, Crete, 4--5 November 2026), which brought together researchers in knowledge representation, AI agents and data management, and industrial research and development leaders. We state eleven shared principles, summarise the state of the art on enterprise ontologies, neuro-symbolic knowledge engineering, agent memory, trustworthy autonomy and data infrastructure, introduce a reference view and a minimal formal vocabulary that connects these topics, and formulate the open questions and shared intentions that we consider most important. Our central position is that agent memory is a decision problem over information, not merely a storage problem, and that ontologies and knowledge graphs are best seen as a reliability and structure layer inside hybrid memory architectures.",
+      "authors": [
+        "Yannis Tzitzikas",
+        "Nikos Ntarmos",
+        "Nick Bassiliades",
+        "Diego Calvanese",
+        "Georgios Chalkiadakis",
+        "Diego Collarana",
+        "Claudia d'Amato",
+        "Martin Doerr",
+        "Yannis Ioannidis",
+        "Shang-Ling Jui",
+        "Arijit Khan",
+        "Kostas Magoutis",
+        "Georgios Paliouras",
+        "Jeff Z. Pan",
+        "Ioannis Pitas",
+        "Dimitris Plexousakis",
+        "Joseph Sifakis",
+        "Grigoris Tsagkatakis",
+        "Grigoris Tsoumakas",
+        "Panos Vassiliadis",
+        "Bo Zhao"
+      ],
+      "primary_category": "cs.AI",
+      "categories": [
+        "cs.AI"
+      ],
+      "published": "2026-11-30T14:00:20+00:00",
+      "link": "https://arxiv.org/pdf/2611.41223v1",
+      "tags": [
+        "keyword:agent-memory",
+        "query:agent-memory"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "agent memory management and knowledge grounding for trustworthy AI agents",
+      "llm_evidence_cn": "面向可信AI智能体的记忆管理和知识基础",
+      "llm_evidence": "面向可信AI智能体的记忆管理和知识基础",
+      "canonical_evidence": "面向可信AI智能体的记忆管理和知识基础",
+      "llm_tldr_en": "This white paper from the Olympia AI Data Infrastructure Summit highlights that trustworthy AI agents require reliable memory, knowledge grounding, and sharing. It discusses the role of ontologies, knowledge graphs, and agent memory management in building autonomous systems that can be trusted.",
+      "llm_tldr_cn": "AI智能体从对话助手演变为自主系统，其弱点在于记忆、知识基础、共享和信任。本文是奥林匹亚AI数据基础设施峰会的联合声明，汇聚知识表示、智能体和数据管理专家。文中探讨了本体、知识图谱和智能体记忆管理的作用，强调通过结构化知识提升智能体可信度。为构建可信智能体提供了方向性指导。",
+      "llm_tldr": "AI智能体从对话助手演变为自主系统，其弱点在于记忆、知识基础、共享和信任。本文是奥林匹亚AI数据基础设施峰会的联合声明，汇聚知识表示、智能体和数据管理专家。文中探讨了本体、知识图谱和智能体记忆管理的作用，强调通过结构化知识提升智能体可信度。为构建可信智能体提供了方向性指导。",
+      "llm_tags": [
+        "query:agent-memory"
+      ],
+      "matched_query_tag": "query:agent-memory",
+      "matched_query_text": "agent memory system design",
+      "matched_requirement_id": "req-4",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2611.41270v1",
+      "source": "arxiv",
+      "title": "WMem: Learning to Remember by Modeling Memory Dynamics with World Models",
+      "abstract": "Large language model (LLM) agents require persistent memory for extended interactions, yet existing memory-update methods struggle to preserve useful information reliably. Heuristic strategies may discard valuable memories, while learning-based approaches discover update policies through trial-and-error feedback. Even successful policies can mistakenly remove important information during individual updates, with such errors going unnoticed when the discarded memories happen not to be needed for downstream answers. Without assessing memory changes at each update, methods struggle to provide fine-grained feedback for reliable memory evolution. To address these challenges, we introduce WMem, a framework that learns memory-update policies through world modeling and step-level predictive feedback. WMem comprises three complementary components: World Modeling for Memory Dynamics, Step-Level Predictive Feedback, and Memory Damage Check. The Memory World Model shares parameters with the policy and predicts whether information will be preserved, revised, or absent after the next update, using supervision from observed trajectories. Step-Level Predictive Feedback leverages prediction accuracy to guide the policy toward more appropriate update decisions for individual memory units, weighting guideline scores by the likelihood of observed memory dynamics. Memory Damage Check assesses changes against dialogue evidence and penalizes unsupported revisions, unjustified omissions, and loss of contextual conditions. Experiments on PersonaMem, PrefEval, and PersonaBench demonstrate substantial overall improvements over strong baselines across extended interaction histories and noisy contexts.",
+      "authors": [
+        "Huizu Lin",
+        "Tao Huang",
+        "Peixi Wu",
+        "Chengkai Huang",
+        "Zijie Liu",
+        "Xiangyu Yu",
+        "Jitong Song",
+        "Yansong Peng",
+        "Hebei Li",
+        "Lina Yao",
+        "Xiaoyan Sun"
+      ],
+      "primary_category": "cs.AI",
+      "categories": [
+        "cs.AI"
+      ],
+      "published": "2026-11-30T14:24:46+00:00",
+      "link": "https://arxiv.org/pdf/2611.41270v1",
+      "tags": [
+        "keyword:agent-memory",
+        "query:agent-memory"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "World-model-based learning of memory-update policies for reliable LLM agent persistent memory",
+      "llm_evidence_cn": "基于世界模型学习记忆更新策略以实现可靠的LLM智能体持久记忆",
+      "llm_evidence": "基于世界模型学习记忆更新策略以实现可靠的LLM智能体持久记忆",
+      "canonical_evidence": "基于世界模型学习记忆更新策略以实现可靠的LLM智能体持久记忆",
+      "llm_tldr_en": "WMem learns memory-update policies for LLM agents by modeling memory dynamics with world models, providing fine-grained feedback to avoid discarding valuable information, improving long-term reliability.",
+      "llm_tldr_cn": "LLM智能体的持久记忆需要可靠的更新策略，现有启发式或试错方法可能误删重要信息。WMem通过世界模型建模记忆动态，学习记忆更新策略，对每次更新提供细粒度反馈。实验表明该方法减少有价值记忆的丢失，提升长期交互中记忆演化的可靠性。",
+      "llm_tldr": "LLM智能体的持久记忆需要可靠的更新策略，现有启发式或试错方法可能误删重要信息。WMem通过世界模型建模记忆动态，学习记忆更新策略，对每次更新提供细粒度反馈。实验表明该方法减少有价值记忆的丢失，提升长期交互中记忆演化的可靠性。",
+      "llm_tags": [
+        "query:agent-memory"
+      ],
+      "matched_query_tag": "query:agent-memory",
+      "matched_query_text": "agent memory system design",
+      "matched_requirement_id": "req-4",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2611.41382v1",
+      "source": "arxiv",
+      "title": "Deterministic Conflict Resolution for Shared Memory in Multi-Agent LLM Systems",
+      "abstract": "Multi-agent language model systems increasingly rely on shared, persistent memory to coordinate specialized agents, yet existing memory mechanisms provide limited support for resolving contradictory writes in a deterministic, auditable manner. Conventional approaches such as last-write-wins, summarization, and model-based judging may overwrite valid information, depend on non-deterministic decisions, or allow repeated unsupported claims to gain legitimacy. This paper presents the Conflict Resolution Tracer (CRT), a deterministic, zero-LLM middleware for conflict resolution and concurrency control in shared agent memory. CRT enforces a fixed write pipeline comprising provenance validation, oscillation detection, per-path locking, evidence-based arbitration, and immutable lineage tracking. Conflicting claims are scored deterministically from recency, middleware-verified evidence confidence, and domain-specific historical trust, with agent-reported confidence excluded from arbitration. When competing claims are insufficiently distinguishable, CRT abstains and preserves both alternatives rather than forcing an arbitrary decision. We evaluate CRT on three heterogeneous benchmarks spanning real-world rumor verification, multi-provider question answering, and synthetic multi-agent memory. Compared with last-write-wins, CRT improves selective accuracy on every track, significantly so only on the synthetic MSM benchmark, and lowers the incorrect-overwrite rate by 67.8% on QACC and 45.3% on MSM while deciding fewer cases. These gains come at the cost of lower coverage, an explicit precision-coverage trade-off introduced by abstention. The results show that deterministic middleware can deliver reproducible, auditable conflict resolution while preserving disputed information and reducing silent state corruption.",
+      "authors": [
+        "Maryem Jlassi",
+        "Hadi Hasan",
+        "Ali Chehab"
+      ],
+      "primary_category": "cs.AI",
+      "categories": [
+        "cs.AI"
+      ],
+      "published": "2026-11-30T15:19:29+00:00",
+      "link": "https://arxiv.org/pdf/2611.41382v1",
+      "tags": [
+        "keyword:agent-memory",
+        "query:agent-memory"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "shared memory in multi-agent LLM systems with deterministic conflict resolution",
+      "llm_evidence_cn": "多智能体LLM系统共享记忆的确定性冲突解决",
+      "llm_evidence": "多智能体LLM系统共享记忆的确定性冲突解决",
+      "canonical_evidence": "多智能体LLM系统共享记忆的确定性冲突解决",
+      "llm_tldr_en": "The paper presents CRT, a deterministic zero-LLM middleware for conflict resolution in shared agent memory. It enforces provenance validation, oscillation detection, per-path locking, and evidence-based resolution to replace non-deterministic last-write-wins or judging. This provides auditable concurrency control for multi-agent LLM systems.",
+      "llm_tldr_cn": "多智能体LLM系统常使用共享记忆协调，但冲突解决依赖最后写入获胜或模型判断，缺乏确定性。论文提出确定性冲突解析跟踪器（CRT），作为零LLM中间件，强制固定写流水线，包括来源验证、振荡检测、按路径锁定和基于证据的解决。实验表明CRT能有效处理矛盾写入，提升记忆系统的可审计性和一致性。",
+      "llm_tldr": "多智能体LLM系统常使用共享记忆协调，但冲突解决依赖最后写入获胜或模型判断，缺乏确定性。论文提出确定性冲突解析跟踪器（CRT），作为零LLM中间件，强制固定写流水线，包括来源验证、振荡检测、按路径锁定和基于证据的解决。实验表明CRT能有效处理矛盾写入，提升记忆系统的可审计性和一致性。",
+      "llm_tags": [
+        "query:agent-memory"
+      ],
+      "matched_query_tag": "query:agent-memory",
+      "matched_query_text": "memory architecture for AI agents",
+      "matched_requirement_id": "req-3",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2611.41580v1",
+      "source": "arxiv",
+      "title": "OmniMemBench: Towards Scalable Evaluation of Long-Term Omni-Modal Agent Memory",
+      "abstract": "Multimodal agents that interact with users over days or months must remember not only what was said, but also what was shown, heard, and played. Current memory benchmarks offer limited modality coverage and often rely on aggregate scores that conflate retrieval and answer-generation errors. We introduce OmniMemBench, a long-term memory benchmark of multi-session dialogues that interleave images, audio, and video, with 103 characters and 6,655 QAs across eight task types and four context tiers. An anti-leakage pipeline filters out questions that a text-only model can answer from the dialogue alone. Two LLM-judged retrieval metrics, Clue Coverage and Entry Relevance, score the retrieved content rather than entry IDs, so RAG and memory systems can be diagnosed on the same scale. Injecting unrelated distractor sessions scales the context from 128K to 1M tokens while keeping the evidence and answers fixed. We evaluate 13 pipeline configurations and seven full-context models with GLM-5.2 as the judge, and validate its answer and retrieval scores against independent human annotations. The strongest full-context models score highest overall, while simple retrieval remains better at single-hop fact lookup. Converting media to captions works better than indexing raw media in all four methods that support both, yet case studies show that captions can drop perceptual details, raw-media retrieval can miss the required entry, and the QA model can misread correctly retrieved media. Retrieving more entries improves QA, whereas a larger model for memory construction brings no consistent gain. OmniMemBench provides a common testbed for studying how multimodal agents retain, retrieve, and use past information. The evaluation code (https://github.com/jshmshijh/OmniMemBench) and benchmark dataset (https://huggingface.co/datasets/jshmsjh/OmniMemBench) are publicly available.",
+      "authors": [
+        "Junhan Shi",
+        "Qiyi Wang",
+        "Zhenning Shi",
+        "Xiongwei Wu",
+        "Ming Ma",
+        "Baoqi Pei",
+        "Yong Jiang",
+        "Qing Li",
+        "Weigao Sun",
+        "Yiran Zhong",
+        "Steven Hoi"
+      ],
+      "primary_category": "cs.AI",
+      "categories": [
+        "cs.AI"
+      ],
+      "published": "2026-11-30T16:38:12+00:00",
+      "link": "https://arxiv.org/pdf/2611.41580v1",
+      "tags": [
+        "keyword:agent-memory",
+        "query:agent-memory"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "benchmark for long-term omni-modal agent memory",
+      "llm_evidence_cn": "长时程全模态智能体记忆基准",
+      "llm_evidence": "长时程全模态智能体记忆基准",
+      "canonical_evidence": "长时程全模态智能体记忆基准",
+      "llm_tldr_en": "Introduces OmniMemBench, a benchmark for evaluating long-term multimodal agent memory across images, audio, and video, with anti-leakage pipeline and LLM-judged retrieval metrics.",
+      "llm_tldr_cn": "针对现有多模态记忆基准模态覆盖有限、评估混淆检索与生成错误的问题，提出OmniMemBench，包含多会话交织图像、音频和视频的长时记忆基准，并设计反泄漏管道和基于LLM的检索评估指标。通过103个角色和6655个问答，该基准能够更准确地衡量记忆系统性能，为智能体长期记忆研究提供标准化评价工具。",
+      "llm_tldr": "针对现有多模态记忆基准模态覆盖有限、评估混淆检索与生成错误的问题，提出OmniMemBench，包含多会话交织图像、音频和视频的长时记忆基准，并设计反泄漏管道和基于LLM的检索评估指标。通过103个角色和6655个问答，该基准能够更准确地衡量记忆系统性能，为智能体长期记忆研究提供标准化评价工具。",
+      "llm_tags": [
+        "query:agent-memory"
+      ],
+      "matched_query_tag": "query:agent-memory",
+      "matched_query_text": "long-term memory in AI agents",
+      "matched_requirement_id": "req-5",
+      "selection_source": "fresh_fetch"
+    }
+  ],
+  "quick_skim": [
+    {
+      "id": "2611.35645v1",
+      "source": "arxiv",
+      "title": "LongBusBench: Benchmarking LLM Agents for Long-Horizon Bus Control",
+      "abstract": "Large language model (LLM) agents are increasingly capable of multi-step decision-making, yet their ability to sustain long-horizon control in real-world dynamic systems has received limited study. In public transit, control actions have delayed and interacting consequences: for example, bus holding changes vehicle headways and passenger queues, thereby altering the conditions encountered by subsequent vehicles and the future validity of past experience. We introduce LongBusBench, a data-grounded benchmark for evaluating LLM agents in long-horizon bus control under evolving operating conditions. We further propose MEMBus, a memory-augmented LLM agent that structures experience into episodic and procedural memories and selectively retrieves, consolidates, revises, and forgets information for transit control. Experiments across steady-state and shifting operating protocols compare MEMBus with memory-free LLM agents, alternative memory designs, and classical control baselines. Results show that operational memory improves public transit service, and that selective memory updating, suspension, and reactivation sustain control performance across shifting operating regimes. These results demonstrate how long-horizon public-transit control evaluates LLM agents in persistent operational systems. The benchmark will be open-sourced upon publication.",
+      "authors": [
+        "Ye Hu",
+        "Jiawei Wang"
+      ],
+      "primary_category": "cs.AI",
+      "categories": [
+        "cs.AI"
+      ],
+      "published": "2026-11-26T06:56:53+00:00",
+      "link": "https://arxiv.org/pdf/2611.35645v1",
+      "tags": [
+        "keyword:agent-memory",
+        "query:agent-memory"
+      ],
+      "llm_score": 8.0,
+      "llm_evidence_en": "Memory-augmented LLM agent with episodic and procedural memories",
+      "llm_evidence_cn": "具有情景记忆和程序记忆的记忆增强LLM智能体",
+      "llm_evidence": "具有情景记忆和程序记忆的记忆增强LLM智能体",
+      "canonical_evidence": "具有情景记忆和程序记忆的记忆增强LLM智能体",
+      "llm_tldr_en": "Introduces LongBusBench for long-horizon bus control and proposes MEMBus, a memory-augmented LLM agent that structures experience into episodic and procedural memories for selective retrieval and consolidation.",
+      "llm_tldr_cn": "大语言模型智能体在长时域动态系统控制中的能力研究不足，尤其在公交控制中动作具有延迟和交互后果。本文提出LongBusBench基准，并设计MEMBus智能体，将经验结构化为情景记忆和程序记忆，选择性检索、巩固和重用。实验评估了智能体在演化运营条件下的长时域控制性能，展示了记忆增强在复杂控制任务中的价值。",
+      "llm_tldr": "大语言模型智能体在长时域动态系统控制中的能力研究不足，尤其在公交控制中动作具有延迟和交互后果。本文提出LongBusBench基准，并设计MEMBus智能体，将经验结构化为情景记忆和程序记忆，选择性检索、巩固和重用。实验评估了智能体在演化运营条件下的长时域控制性能，展示了记忆增强在复杂控制任务中的价值。",
+      "llm_tags": [
+        "query:agent-memory"
+      ],
+      "matched_query_tag": "query:agent-memory",
+      "matched_query_text": "intelligent agents with memory",
+      "matched_requirement_id": "req-2",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "8plus"
+    },
+    {
+      "id": "2611.35950v1",
+      "source": "arxiv",
+      "title": "RevolveVLN: Evolving Egocentric Memory towards Spatial Intelligence in Vision-Language Navigation",
+      "abstract": "Vision-Language Navigation (VLN) requires spatial memory that evolves with new observations and the agent's changing pose. Geometry-enhanced VLN methods build spatial memory for vision-language models by enriching past frames with features from geometry foundation models. However, these frames remain tied to their original geometry and only implicitly related to the agent, limiting spatial intelligence. We observe that streaming geometry foundation models already offer an untapped opportunity to update them as new observations arrive. We propose RevolveVLN, a framework that turns this opportunity into Evolving Egocentric Memory. At each step, it refreshes representations of past observations with the latest streaming geometry and relates them to the agent's current pose through explicit geometric transformations. Trained only on R2R-CE and RxR-CE with monocular RGB input, RevolveVLN sets a new state of the art under the same training setting; when modestly scaled, it further matches large-scale navigation foundation models like LightNav-0 and Qwen-RobotNav trained on up to $30\\times$ more additional data. Furthermore, it achieves zero-shot gains over all models, including GPT-6.1-sol, on NavSpace, a benchmark for spatial intelligence.",
+      "authors": [
+        "Yilin Jia",
+        "Yangyi Zhong",
+        "Hongze Yao",
+        "Mai Liu",
+        "Xiaohui Lv",
+        "Shuai Tao",
+        "Wulong Liu",
+        "Rong Li",
+        "Zeying Gong",
+        "Tianshuai Hu",
+        "Junfeng Fan",
+        "Junwei Liang"
+      ],
+      "primary_category": "cs.CV",
+      "categories": [
+        "cs.CV"
+      ],
+      "published": "2026-11-26T11:40:32+00:00",
+      "link": "https://arxiv.org/pdf/2611.35950v1",
+      "tags": [
+        "keyword:agent-memory",
+        "query:agent-memory"
+      ],
+      "llm_score": 7.0,
+      "llm_evidence_en": "evolving egocentric memory for VLN agents",
+      "llm_evidence_cn": "为视觉语言导航智能体设计的演化自我中心记忆",
+      "llm_evidence": "为视觉语言导航智能体设计的演化自我中心记忆",
+      "canonical_evidence": "为视觉语言导航智能体设计的演化自我中心记忆",
+      "llm_tldr_en": "Proposes RevolveVLN, a framework that updates past observation representations with streaming geometry to create evolving egocentric memory for improved spatial intelligence in VLN.",
+      "llm_tldr_cn": "针对现有几何增强VLN方法中记忆与智能体姿态脱节的问题，提出RevolveVLN框架，利用流式几何基础模型在每一步刷新过去观测表示，形成演化自我中心记忆。实验表明该记忆有助于提升空间智能和导航性能，为面向导航智能体的空间记忆设计提供了新思路。",
+      "llm_tldr": "针对现有几何增强VLN方法中记忆与智能体姿态脱节的问题，提出RevolveVLN框架，利用流式几何基础模型在每一步刷新过去观测表示，形成演化自我中心记忆。实验表明该记忆有助于提升空间智能和导航性能，为面向导航智能体的空间记忆设计提供了新思路。",
+      "llm_tags": [
+        "query:agent-memory"
+      ],
+      "matched_query_tag": "query:agent-memory",
+      "matched_query_text": "memory architecture for AI agents",
+      "matched_requirement_id": "req-3",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "7"
+    },
+    {
+      "id": "2611.33475v1",
+      "source": "arxiv",
+      "title": "Memory as the Backbone: A Dual-Store Associative Memory Architecture for Visual Recognition",
+      "abstract": "We investigate whether explicit memory can serve as the organizing principle of a general-purpose visual backbone. Inspired by the interaction between working and long-term memory in human cognition, we introduce DuSAM (Dual-Store Associative Memory), a hierarchical memory-native visual backbone coupling image-local working memory (WM) with a fixed-capacity persistent semantic memory (PM). WM organizes local visual evidence into compact, spatially anchored states that are updated and transported across stages, then read back to refine dense features. PM consolidates semantic evidence from training images and annotated regions into prototypes, whose retrieved content enriches the same working states. With these memory operations in place of self-attention or state-space blocks, DuSAM achieves competitive performance relative to representative, similarly sized backbones on ImageNet-1K classification, ADE20K semantic segmentation, and COCO object detection and instance segmentation. Ablations show contributions from both stores, with PM particularly benefiting class groups with fewer annotated training pixels. At $2048\\times2048$, the complete DuSAM-based UPerNet segmentor achieves $2.36\\times$ the throughput of the evaluated DeiT-S/16 counterpart while using $59.5\\%$ less GPU memory, and $1.24\\times$ the throughput of the linear-complexity VMamba-T. Memory analyses reveal spatially selective WM access and semantic associations between retrieved prototypes and training regions. Class-targeted removal and restoration further demonstrate that category-specific experience can be replenished through state updates without changing network parameters. These results establish explicit memory as a viable organizing principle for visual backbones and provide a foundation for jointly designing contextual computation and addressable semantic memory.",
+      "authors": [
+        "Ruizhi Wang",
+        "Xiangtao Wang",
+        "Bayar Menzat",
+        "Jianfeng Wang",
+        "Thomas Lukasiewicz"
+      ],
+      "primary_category": "cs.CV",
+      "categories": [
+        "cs.CV",
+        "cs.LG"
+      ],
+      "published": "2026-11-24T21:50:06+00:00",
+      "link": "https://arxiv.org/pdf/2611.33475v1",
+      "tags": [
+        "keyword:agent-memory",
+        "query:agent-memory"
+      ],
+      "llm_score": 6.0,
+      "llm_evidence_en": "dual-store associative memory architecture inspired by human working and long-term memory",
+      "llm_evidence_cn": "受人类工作记忆和长时记忆启发的双存储联想记忆架构",
+      "llm_evidence": "受人类工作记忆和长时记忆启发的双存储联想记忆架构",
+      "canonical_evidence": "受人类工作记忆和长时记忆启发的双存储联想记忆架构",
+      "llm_tldr_en": "Proposes DuSAM, a hierarchical memory-native visual backbone coupling working memory and persistent semantic memory for visual recognition, inspired by human cognition.",
+      "llm_tldr_cn": "受人类工作记忆与长时记忆交互启发，提出DuSAM双存储联想记忆视觉骨干网络，将图像局部工作记忆与固定容量持久语义记忆相结合。工作记忆组织局部视觉证据并跨阶段更新，持久记忆整合训练图像语义原型以丰富特征。实验表明该记忆原生架构在视觉识别中有效，为将认知记忆模型引入AI提供了途径。",
+      "llm_tldr": "受人类工作记忆与长时记忆交互启发，提出DuSAM双存储联想记忆视觉骨干网络，将图像局部工作记忆与固定容量持久语义记忆相结合。工作记忆组织局部视觉证据并跨阶段更新，持久记忆整合训练图像语义原型以丰富特征。实验表明该记忆原生架构在视觉识别中有效，为将认知记忆模型引入AI提供了途径。",
+      "llm_tags": [
+        "query:agent-memory"
+      ],
+      "matched_query_tag": "query:agent-memory",
+      "matched_query_text": "Cognitive memory models applied to artificial intelligence agents",
+      "matched_requirement_id": "req-8",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "6"
+    },
+    {
+      "id": "2611.37601v1",
+      "source": "arxiv",
+      "title": "Situated Memory for Future Agent Decisions: Roles, Value, and Feedback",
+      "abstract": "A personal agent must decide what to remember before it knows its next task. The same statement can be approval or advice, depending on who has authority to act. In the situated memory model, the writer compares feasible stores by expected future loss and uses observed action outcomes to revise retention. In paired simulations with a fixed byte budget, changes in authority or error costs reversed some retention choices. In one simulation, verification made outcomes comparable but cost more than it saved. In an exploratory direct-JOIN replay on a MemoryArena travel subset, the mean case-level slot score was 73.89% for the workflow-structure estimator and 42.84% for rolling recency. The replay used family-level cross-validation, complete offline demand labels, and reference plans from completed rounds. Adding cues from the preceding request reduced the gain. Cross-domain transfer remains open.",
+      "authors": [
+        "Zhibao Chen",
+        "Qian Cheng"
+      ],
+      "primary_category": "cs.AI",
+      "categories": [
+        "cs.AI"
+      ],
+      "published": "2026-11-27T15:21:04+00:00",
+      "link": "https://arxiv.org/pdf/2611.37601v1",
+      "tags": [
+        "keyword:agent-memory",
+        "query:agent-memory"
+      ],
+      "llm_score": 8.0,
+      "llm_evidence_en": "situated memory model deciding what to remember based on expected future loss",
+      "llm_evidence_cn": "基于预期未来损失的情境记忆模型",
+      "llm_evidence": "基于预期未来损失的情境记忆模型",
+      "canonical_evidence": "基于预期未来损失的情境记忆模型",
+      "llm_tldr_en": "A situated memory model lets agents decide what to remember by comparing expected future loss, adapting retention to roles and authority.",
+      "llm_tldr_cn": "针对智能体需在未知未来任务前决定记住什么的问题，本文提出情境记忆模型，通过比较可行存储的预期未来损失并用行动结果修正保留策略，模拟显示权威或错误成本变化会逆转保留选择，工作流结构估计优于滚动最近，为智能体记忆决策提供基于价值的框架。",
+      "llm_tldr": "针对智能体需在未知未来任务前决定记住什么的问题，本文提出情境记忆模型，通过比较可行存储的预期未来损失并用行动结果修正保留策略，模拟显示权威或错误成本变化会逆转保留选择，工作流结构估计优于滚动最近，为智能体记忆决策提供基于价值的框架。",
+      "llm_tags": [
+        "query:agent-memory"
+      ],
+      "matched_query_tag": "query:agent-memory",
+      "matched_query_text": "Cognitive memory models applied to artificial intelligence agents",
+      "matched_requirement_id": "req-8",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "8plus"
+    },
+    {
+      "id": "2611.41417v1",
+      "source": "arxiv",
+      "title": "No Reset: Evaluating and Training Persistent Agents on Task Sequences",
+      "abstract": "AI agents are typically evaluated one task at a time, yet deployed agents work through task after task in persistent sessions where conversation history, memory, and files carry over. We build sequential versions of GAIA2 and SWE-Bench Pro in which agents solve up to 40 tasks in a single session, with tasks and graders unchanged. Task success then depends on the model: Opus 4.6 and GPT-5.4 stay near their independent baselines, whereas DeepSeek v4 Pro loses 5.9 percentage points on average. Behavior changes for every model, with up to 60% fewer output tokens and less exploration. Agents reuse scripts and knowledge from earlier tasks, but they also carry unchecked assumptions into later ones. We introduce Sequential RL (Seq-RL), which trains agents inside persistent sessions, where the same tasks yield a much stronger training signal than in isolation. Trained only on GAIA2-style data, Seq-RL narrows the sequential gaps on both GAIA2 splits and outperforms single-task RL trained on the same data. On SWE-Bench Pro, a domain and harness it never saw in training, it reduces the gap to 6.0 percentage points, against 21.9 for single-task RL. Managing accumulated experience is a distinct capability from solving isolated tasks, and training without resets directly improves it.",
+      "authors": [
+        "Romain Froger",
+        "Matteo Bettini",
+        "Théophile Laurent",
+        "Kavya Kopparapu",
+        "Grégoire Mialon",
+        "Amine Benhalloum",
+        "Djamé Seddah",
+        "Thomas Scialom"
+      ],
+      "primary_category": "cs.CL",
+      "categories": [
+        "cs.CL"
+      ],
+      "published": "2026-11-30T15:35:24+00:00",
+      "link": "https://arxiv.org/pdf/2611.41417v1",
+      "tags": [
+        "keyword:agent-memory",
+        "query:agent-memory"
+      ],
+      "llm_score": 7.0,
+      "llm_evidence_en": "persistent agents with carry-over of conversation history and memory across task sequences",
+      "llm_evidence_cn": "跨任务序列保留对话历史与记忆的持续智能体",
+      "llm_evidence": "跨任务序列保留对话历史与记忆的持续智能体",
+      "canonical_evidence": "跨任务序列保留对话历史与记忆的持续智能体",
+      "llm_tldr_en": "The paper builds sequential benchmarks and introduces Seq-RL to train agents that maintain memory and files across tasks, revealing persistence challenges.",
+      "llm_tldr_cn": "针对部署智能体持续会话中任务接任务但评估常逐任务进行的问题，本文构建GAIA2和SWE-Bench Pro的序列版本，并引入Seq-RL训练持续智能体，发现部分模型性能下降且行为变化，Seq-RL有助于保持，为持续智能体的评估与训练提供新视角。",
+      "llm_tldr": "针对部署智能体持续会话中任务接任务但评估常逐任务进行的问题，本文构建GAIA2和SWE-Bench Pro的序列版本，并引入Seq-RL训练持续智能体，发现部分模型性能下降且行为变化，Seq-RL有助于保持，为持续智能体的评估与训练提供新视角。",
+      "llm_tags": [
+        "query:agent-memory"
+      ],
+      "matched_query_tag": "query:agent-memory",
+      "matched_query_text": "long-term memory in AI agents",
+      "matched_requirement_id": "req-5",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "7"
+    },
+    {
+      "id": "2611.40479v1",
+      "source": "arxiv",
+      "title": "Enabling Formal Verification in a Common Model of Cognition",
+      "abstract": "The development of accurate and efficient cognitive models remains a central challenge in cognitive science and artificial intelligence. This paper introduces a novel methodology that integrates formal verification techniques into cognitive model development, using the Common Model of Cognition (CMoC) as a unifying framework. By translating cognitive models into state machine representations, we enable automated analysis through formal verification tools such as nuXmv. We demonstrate this approach using three toy models, covering procedural execution, memory retrieval, and problem solving, which are developed in both the ACT-R and Soar architectures. These models are transformed into state transition systems to verify properties such as correctness (i.e., task completion) and haltability (i.e., guaranteed termination). Our method offers a pathway to increasing confidence in model behavior and reveals insights into the minimal constructs required to represent and translate cognitive architectures into formal verification environments. This work highlights the viability of CMoC as a state machine framework suitable for formal reasoning, and offers a pathway toward rapid, accurate, and architecture-neutral cognitive model development. We conclude by outlining how these foundations can support the creation of a high-level modeling language and compiler that bridges symbolic cognitive architectures with formal methods from computer science.",
+      "authors": [
+        "Parth Ganeriwala",
+        "Miki Matsumuro",
+        "Frank E. Ritter",
+        "Siddhartha Bhattacharyya"
+      ],
+      "primary_category": "cs.LO",
+      "categories": [
+        "cs.LO",
+        "cs.AI"
+      ],
+      "published": "2026-11-30T05:32:32+00:00",
+      "link": "https://arxiv.org/pdf/2611.40479v1",
+      "tags": [
+        "keyword:agent-memory",
+        "query:agent-memory"
+      ],
+      "llm_score": 6.0,
+      "llm_evidence_en": "formal verification of cognitive models with memory retrieval",
+      "llm_evidence_cn": "对包含记忆检索的认知模型进行形式化验证",
+      "llm_evidence": "对包含记忆检索的认知模型进行形式化验证",
+      "canonical_evidence": "对包含记忆检索的认知模型进行形式化验证",
+      "llm_tldr_en": "Proposes a methodology to integrate formal verification into cognitive model development using CMoC, translating models to state machines and verifying properties like memory retrieval correctness in ACT-R and Soar.",
+      "llm_tldr_cn": "针对认知模型开发缺乏严格验证的问题，提出在统一框架CMoC下将认知模型转化为状态机并用形式化工具验证的方法。通过ACT-R和Soar中的三个示例模型，验证了程序执行、记忆检索和问题求解的正确性等性质。该工作为认知架构（含记忆模块）提供了形式化保障，可辅助AI智能体记忆系统的可靠设计。",
+      "llm_tldr": "针对认知模型开发缺乏严格验证的问题，提出在统一框架CMoC下将认知模型转化为状态机并用形式化工具验证的方法。通过ACT-R和Soar中的三个示例模型，验证了程序执行、记忆检索和问题求解的正确性等性质。该工作为认知架构（含记忆模块）提供了形式化保障，可辅助AI智能体记忆系统的可靠设计。",
+      "llm_tags": [
+        "query:agent-memory"
+      ],
+      "matched_query_tag": "query:agent-memory",
+      "matched_query_text": "Cognitive memory models applied to artificial intelligence agents",
+      "matched_requirement_id": "req-8",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "6"
+    },
+    {
+      "id": "2611.39321v1",
+      "source": "arxiv",
+      "title": "Preview-Guided Memory: Learning to Reread for Long-Context Reasoning",
+      "abstract": "LLM agents accumulate long contexts as they read documents, use tools, and carry out multi-step tasks. Memory-based methods handle these contexts by reading text in chunks and maintaining a compact memory. However, single-pass readers must decide what to retain before seeing later chunks, while still processing every chunk regardless of its relevance. We propose Preview-Guided Memory (PGM), which uses a preliminary preview to guide both reading and memory updates. In the first pass, PGM generates a short, question-independent preview of each chunk and groups neighboring previews into pages. A learned selector uses these pages and the question to choose which chunks to read in detail in the second pass. The reader then processes the selected chunks in order, using the corresponding preview page when updating its memory. These previews provide clues about upcoming content, while selection reduces the number of memory updates. We keep the reader fixed and train the selector with supporting-fact supervision followed by reinforcement learning, rewarding answer quality and evidence coverage, with a bonus for reduced reading when the answer is correct. PGM-Selective-7B achieved state-of-the-art on both HQA and longbench v2 with fewer tokens for reasoning.",
+      "authors": [
+        "Xirui Liang",
+        "Luotong Wang",
+        "Tianchen Zhao",
+        "Tengxuan Liu",
+        "Chao Xu",
+        "Hanting Chen",
+        "Yu Wang"
+      ],
+      "primary_category": "cs.CL",
+      "categories": [
+        "cs.CL"
+      ],
+      "published": "2026-11-29T04:31:32+00:00",
+      "link": "https://arxiv.org/pdf/2611.39321v1",
+      "tags": [
+        "keyword:agent-memory",
+        "query:agent-memory"
+      ],
+      "llm_score": 8.0,
+      "llm_evidence_en": "memory-based methods for long-context reasoning in LLM agents",
+      "llm_evidence_cn": "LLM智能体长上下文推理的基于记忆的方法",
+      "llm_evidence": "LLM智能体长上下文推理的基于记忆的方法",
+      "canonical_evidence": "LLM智能体长上下文推理的基于记忆的方法",
+      "llm_tldr_en": "Preview-Guided Memory (PGM) addresses the challenge of long-context reasoning in LLM agents by using a preliminary preview to guide chunk selection and memory updates. A learned selector picks relevant chunks for detailed reading, improving efficiency and accuracy over single-pass memory-based methods.",
+      "llm_tldr_cn": "LLM智能体在长上下文任务中常用记忆方法，但单遍阅读器难以有效选择信息。论文提出预览引导记忆（PGM），先用简短预览指导选择和记忆更新，学习的选择器根据预览和问题挑选相关块进行精读。实验表明PGM在长上下文推理上优于单遍方法。",
+      "llm_tldr": "LLM智能体在长上下文任务中常用记忆方法，但单遍阅读器难以有效选择信息。论文提出预览引导记忆（PGM），先用简短预览指导选择和记忆更新，学习的选择器根据预览和问题挑选相关块进行精读。实验表明PGM在长上下文推理上优于单遍方法。",
+      "llm_tags": [
+        "query:agent-memory"
+      ],
+      "matched_query_tag": "query:agent-memory",
+      "matched_query_text": "agent memory system design",
+      "matched_requirement_id": "req-4",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "8plus"
+    }
+  ]
+}
