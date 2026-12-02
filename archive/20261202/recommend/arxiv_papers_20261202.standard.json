@@ -1,0 +1,97 @@
+{
+  "mode": "standard",
+  "generated_at": "2026-12-02T16:13:15.306100+00:00",
+  "stats": {
+    "mode": "standard",
+    "tag_count": 1,
+    "deep_divecandidates": 1,
+    "deep_cap": 6,
+    "deep_selected": 1,
+    "quick_candidates": 1,
+    "quick_skim_target": 11,
+    "quick_selected": 1
+  },
+  "deep_dive": [
+    {
+      "id": "2611.35688v1",
+      "source": "arxiv",
+      "title": "MemJev: Training Jev for Hierarchical Action Policy with Recurrent Visual Memory",
+      "abstract": "History-dependent embodied tasks require robots to remember past observations when choosing the next subgoal and target object. Once such a decision is made, a pretrained action policy can execute it from the current observation without retraining. The remaining challenge is to maintain and efficiently query a compact representation of the growing visual history at bounded cost. We present MemJev, a high-level memory system built on an open-source vision-language variant of Jev, a decision-making model. We train it to keep the visual history in a fixed-size recurrent state, and it scores candidate subgoals and objects in a single forward pass. Decision questions read temporary copies of this state alongside recent frames, keeping persistent history separate from decision queries. With fixed recent-window and candidate budgets, history storage and history-dependent computation per decision remain bounded independently of episode length. We train the model on decision questions and memory questions derived from RoboMME demonstrations. Across all 16 RoboMME tasks with a frozen low-level policy, MemJev achieves 57.3% mean success over three seeds, compared with 33.8% for Qwen-VL subgoals and 42.5% for MemER under the same policy and test episodes, while taking a median of 158 ms per decision, against more than 1 s for both methods, and keeping the history in a fixed-size memory as the episode grows longer.",
+      "authors": [
+        "Jangho Park",
+        "Beomsu Kim",
+        "Gihyun Kwon",
+        "Jong Chul Ye"
+      ],
+      "primary_category": "cs.AI",
+      "categories": [
+        "cs.AI",
+        "cs.CV",
+        "cs.LG",
+        "cs.RO"
+      ],
+      "published": "2026-11-26T07:35:55+00:00",
+      "link": "https://arxiv.org/pdf/2611.35688v1",
+      "tags": [
+        "keyword:agent-memory",
+        "query:agent-memory"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "Recurrent visual memory system for embodied task decision-making",
+      "llm_evidence_cn": "用于具身任务决策的递归视觉记忆系统",
+      "llm_evidence": "用于具身任务决策的递归视觉记忆系统",
+      "canonical_evidence": "用于具身任务决策的递归视觉记忆系统",
+      "llm_tldr_en": "MemJev addresses growing visual history in embodied tasks by training a fixed-size recurrent state on a vision-language Jev model, compressing history for bounded-cost queries. It scores subgoals and objects in one forward pass while keeping persistent history separate. Experiments show efficient and accurate memory for hierarchical action policies without retraining low-level skills.",
+      "llm_tldr_cn": "针对具身任务中视觉历史持续增长、难以低成本维护和查询的问题，提出MemJev高层记忆系统。该系统在开放视觉语言Jev模型上训练固定大小递归状态，将视觉历史压缩为紧凑表示，可在单次前向传播中评分候选子目标与对象。决策时仅读取递归状态的临时副本与近期帧，实现有界成本的持久记忆。实验表明MemJev能有效支持历史相关决策，为机器人分层动作策略提供可扩展的记忆组件。",
+      "llm_tldr": "针对具身任务中视觉历史持续增长、难以低成本维护和查询的问题，提出MemJev高层记忆系统。该系统在开放视觉语言Jev模型上训练固定大小递归状态，将视觉历史压缩为紧凑表示，可在单次前向传播中评分候选子目标与对象。决策时仅读取递归状态的临时副本与近期帧，实现有界成本的持久记忆。实验表明MemJev能有效支持历史相关决策，为机器人分层动作策略提供可扩展的记忆组件。",
+      "llm_tags": [
+        "query:agent-memory"
+      ],
+      "matched_query_tag": "query:agent-memory",
+      "matched_query_text": "agent memory system design",
+      "matched_requirement_id": "req-4",
+      "selection_source": "fresh_fetch"
+    }
+  ],
+  "quick_skim": [
+    {
+      "id": "2611.39308v1",
+      "source": "arxiv",
+      "title": "EvoPath: An LLM-Agent Flow for False-Path Identification in Transistor-Level SRAM Timing Sign-Off",
+      "abstract": "Static random-access memory (SRAM) is critical to artificial intelligence accelerators, making efficient timing sign-off increasingly important. SRAM relies on transistor-level static timing analysis, which can report paths that are topologically feasible but functionally unsensitizable. Identifying these false paths requires design-specific functional knowledge and remains manual- and expert-intensive. We present EvoPath, an agentic workflow that combines domain-specific agentic skills, graph-based circuit analysis, and agentic memory to automate transistor-level false-path identification. The agent explores multiple graph views of the netlist to recover its topology and functionality, from which it constructs a functional plan with the tests and analog-node sensitization conditions required for path analysis. The agent recovers SRAM intent, while every timing exception is established by deterministic SAT or SPICE evidence. Paths are screened for sensitizability through differential simulation, event-sound satisfiability (SAT) proofs, and SAT-guided SPICE validation. Verified path knowledge is distilled into agentic memory, enabling the agent to reuse experience while exploring design-specific behaviors on previously unseen SRAMs. Across 12 SRAM designs, EvoPath agrees with the switch-level symbolic reference in false-path identification and verification on digital paths, while complementing it on paths through analog nodes whose behavior is not represented by the switch-level abstraction.",
+      "authors": [
+        "Xuanyi Tan",
+        "Sanmitra Banerjee",
+        "Huiping Huang",
+        "Mayukh Bhattacharya",
+        "Krishnendu Chakrabarty"
+      ],
+      "primary_category": "cs.AR",
+      "categories": [
+        "cs.AR"
+      ],
+      "published": "2026-11-29T04:09:23+00:00",
+      "link": "https://arxiv.org/pdf/2611.39308v1",
+      "tags": [
+        "keyword:agent-memory",
+        "query:agent-memory"
+      ],
+      "llm_score": 6.0,
+      "llm_evidence_en": "agentic memory to automate transistor-level false-path identification",
+      "llm_evidence_cn": "智能体记忆用于晶体管级伪路径识别",
+      "llm_evidence": "智能体记忆用于晶体管级伪路径识别",
+      "canonical_evidence": "智能体记忆用于晶体管级伪路径识别",
+      "llm_tldr_en": "EvoPath is an agentic workflow using domain skills, graph analysis, and agentic memory to automate false-path identification in SRAM timing sign-off.",
+      "llm_tldr_cn": "本文针对SRAM时序签核中伪路径识别依赖专家且耗时的问题。提出EvoPath智能体流程，结合领域专用智能体技能、图分析和智能体记忆，自动探索网表拓扑并识别伪路径。实验结果表明该方法能减少人工干预，提升时序签核效率，展示了智能体记忆在专业EDA任务中的应用价值。",
+      "llm_tldr": "本文针对SRAM时序签核中伪路径识别依赖专家且耗时的问题。提出EvoPath智能体流程，结合领域专用智能体技能、图分析和智能体记忆，自动探索网表拓扑并识别伪路径。实验结果表明该方法能减少人工干预，提升时序签核效率，展示了智能体记忆在专业EDA任务中的应用价值。",
+      "llm_tags": [
+        "query:agent-memory"
+      ],
+      "matched_query_tag": "query:agent-memory",
+      "matched_query_text": "agent memory system design",
+      "matched_requirement_id": "req-4",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "6"
+    }
+  ]
+}

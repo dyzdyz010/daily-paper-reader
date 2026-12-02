@@ -1,0 +1,315 @@
+Title: EvoPath: An LLM-Agent Flow for False-Path Identification in Transistor-Level SRAM Timing Sign-Off
+
+URL Source: https://arxiv.org/pdf/2611.39308v1
+
+Published Time: Tue, 01 Dec 2026 03:06:38 GMT
+
+Number of Pages: 7
+
+Markdown Content:
+# EvoPath: An LLM-Agent Flow for False-Path Identification in Transistor-Level SRAM Timing Sign-Off 
+
+Xuanyi Tan 1, Sanmitra Banerjee 1, Huiping Huang 2, Mayukh Bhattacharya 2 and Krishnendu Chakrabarty 1
+
+> 1
+
+School of Electrical, Computer and Energy Engineering, Arizona State University, Tempe, AZ 
+
+> 2
+
+Synopsys, Inc., Sunnyvale, CA 
+
+Abstract —Static random-access memory (SRAM) is critical to artificial intelligence accelerators, making efficient timing sign-off increasingly important. SRAM relies on transistor-level static timing analysis, which can report paths that are topologically feasible but functionally unsensitizable. Identifying these false paths requires design-specific functional knowledge and remains manual- and expert-intensive. We present EvoPath, an agentic workflow that combines domain-specific agentic skills, graph-based circuit analysis, and agentic memory to automate transistor-level false-path identification. The agent explores multiple graph views of the netlist to recover its topology and functionality, from which it constructs a functional plan with the tests and analog-node sensitization conditions required for path analysis. The agent recovers SRAM intent, while every timing exception is established by deterministic SAT or SPICE evidence. Paths are screened for sensitizability through differential simulation, event-sound satisfiability (SAT) proofs, and SAT-guided SPICE valida-tion. Verified path knowledge is distilled into agentic memory, enabling the agent to reuse experience while exploring design-specific behaviors on previously unseen SRAMs. Across 12 SRAM designs, EvoPath agrees with the switch-level symbolic reference in false-path identification and verification on digital paths, while complementing it on paths through analog nodes whose behavior is not represented by the switch-level abstraction. 
+
+I. I NTRODUCTION 
+
+The rapid growth of artificial intelligence (AI) accelerators has heightened the demand for dense, high-performance on-chip static random-access memory (SRAM) [1], making timing sign-off important. Unlike standard-cell logic, SRAM contains full-custom digital and analog structures requiring transistor-level static timing analysis (STA). Transistor-level STA con-servatively enumerates feasible paths, including unsensitizable paths in the set of paths that are deemed to be sensitizable during functional operation [2]. Identifying and excluding these false paths is essential to reduce timing pessimism but remains challenging to automate. This long-standing problem persists even though transistor-level STA has offered timing-exception mechanisms for decades [2]. The intent needed to justify these exceptions still comes from experienced designers, while algorithmic ap-proaches remain limited by their abstractions. Transistor-level timing studies focus on accuracy and scalability rather than false-path identification [3], [4]. Gate-level false-path analysis assumes Boolean gates that full-custom circuits lack [5], while switch-level symbolic abstraction does not represent analog 
+
+> *
+
+This research was supported in part by a grant from Synopsys. 
+
+behaviors common in SRAMs [6]. Manual practice remains manageable for a small set of SRAM configurations, but growing custom multi-port macros for AI accelerators and process, voltage, and temperature (PVT) sign-off make manual analysis a bottleneck. Automation therefore requires recovering SRAM functional intent from the netlist and verifying paths spanning digital and analog structures at the transistor level. Agentic AI provides a promising way to automate this process. Recent large language model (LLM)-based electronic design automation (EDA) systems show that agents can de-compose design tasks, invoke specialized tools, and refine outputs through tool feedback [7]–[15]. LLM4SDC extends this paradigm to false-path discovery from specifications and register-transfer level (RTL) designs [16], while AnalogTester and AnalogVerifier explore LLM-driven testbench generation and analog verification [17], [18]. Agentic memory further enables experience to be retained and reused across tasks without updating model weights [19]–[21]. However, existing approaches operate on higher-level design representations or specialized analog tasks, leaving agentic transistor-level circuit understanding and timing analysis largely unexplored. In this paper, we propose EvoPath, an agentic framework for false-path identification and verification in transistor-level SRAM timing sign-off. An LLM agent recovers SRAM topol-ogy and functionality from multi-view graphs of the netlist and encodes them in a functional plan that drives the entire flow. Each STA-reported path is screened by differential SPICE simulation, then settled by an event-sound satisfiability (SAT) encoding: UNSAT proves the path false independently of delay and PVT corners, while SAT seeds subsequent SPICE vali-dation. Verified results are distilled into a progressive agentic memory that accelerates, but never decides, the analysis of previously unseen SRAMs. The key contributions of this paper are as follows:  
+
+> •
+
+We present, to the best of our knowledge, the first auto-mated framework for false-path identification and verifi-cation in transistor-level SRAM timing sign-off.  
+
+> •
+
+We introduce multi-view graph analysis that enables agents to understand SRAM topology and functionality from the netlists and thereby automate false-path analysis.  
+
+> •
+
+We develop a three-stage verification flow combining differential simulation, event-sound SAT proofs, and SAT-guided SPICE validation with characterized analog thresh-arXiv:2611.39308v1 [cs.AR] 29 Nov 2026 Row decoder  
+
+> .
+> .
+> .
+> .
+> Column
+> MUX
+> Sense amplifiers
+> .
+> .
+> .
+> .
+> BL BLB
+> Pre
+> WL
+> (a)
+> ×
+> ×
+> (b)
+
+Fig. 1: (a) SRAM macro organization. (b) Channel-connected block (CCB) partitioning of a transistor netlist. olds, verifying paths spanning digital and analog structures beyond switch-level abstraction.  
+
+> •
+
+We propose a progressive agentic memory that distills verified knowledge across SRAMs, accelerating screening and exploration on unseen designs. II. B ACKGROUND 
+
+A. Transistor-Level SRAM Timing Analysis 
+
+As shown in Fig. 1(a), an SRAM macro integrates a bit-cell array with full-custom peripheral circuits [22], [23]. Its transistor-level implementation and analog behavior require timing sign-off on the transistor network [2], [3]. To make timing analysis tractable, the circuit is partitioned into channel-connected blocks (CCBs), which serve as basic timing units. A CCB is a maximal group of transistors connected through source/drain terminals and bounded by transistor gates [2]. At the timing-graph level, a CCB is analogous to a standard cell in gate-level STA. As shown in Fig. 1(b), an inverter and the pass gate it drives belong to one CCB, while the following inverter starts another. The resulting timing graph connects the channel outputs of one CCB to the gate inputs of another [3]. Transistor-level STA infers signal directions and traces paths through the CCB graph, with timing arcs characterized by local circuit simulation [2]. Operating modes and timing exceptions further constrain the analysis. Since path tracing is conserva-tive and vectorless, a topologically feasible path may not be sensitizable during functional operation. Such paths constitute the false-path problem discussed next. 
+
+B. False-Path Identification and Verification 
+
+A timing path is false if it cannot be sensitized under any functional scenario [24]. Non-robust sensitization allows propagation under some delay assignments, whereas robust sensitization requires propagation despite off-path delay vari-ations [24], [25]. Automatic test pattern generation (ATPG) and SAT have been widely used to solve such sensitization problems [5], [26]–[31]. Floating-mode sensitization assumes unknown internal states and requires the applied vector to estab-lish path propagation [32]. In its Boolean SAT encoding, SAT provides a sensitizing vector and UNSAT proves unsensitizabil-ity [27], [28], [33]. Later work adds timing-aware, path-specific, compact, and slew-aware formulations [34]–[37], but all rely on gate-level Boolean models. More recently, LLM4SDC derives false-path constraints from unexercised RTL branches [16], but remains within digital logic, and an uncovered branch alone does not prove unsensitizability. Switch-level symbolic simulation extends exhaustive analysis to transistor netlists, but resolving nodes to logic values does not directly represent ana-log behavior [6], [38]. SAT-based SPICE equivalence [39] and analog-circuit reachability [40] demonstrate formal reasoning at the transistor and analog levels, but false-path sensitization across mixed digital–analog transistor-level paths in SRAM designs remains unexplored. III. P ROPOSED METHODOLOGY 
+
+Fig. 2(a) shows EvoPath, an agentic workflow for false-path identification and verification in SRAM timing sign-off. 
+
+A. Design Understanding 
+
+1) Multi-View Circuit Representation: EvoPath parses the SPICE netlist using PySpice and constructs three cross-referenced graph views [41]. The block graph groups repeated subcircuits into functional blocks, providing a compact archi-tectural view of the SRAM. The hierarchy graph preserves the instance tree with definitions, port directions, and associated CCBs, while the CCB graph represents transistor-level signal propagation. Together, they capture architectural, hierarchical, and transistor-connectivity information at complementary ab-straction levels. The agent directly accesses the block graph and queries the larger hierarchy and CCB graphs through bounded tools for structural inspection and signal tracing. 
+
+2) Design Profiling and Testbench Generation: Using the graph views, the agent records its design understanding in two schema-constrained artifacts for subsequent analysis. The design profile captures SRAM architecture, port roles, con-trol relationships, and analog partitions, while the functional plan specifies timing parameters, functional SRAM operation modes, and legal transitions. The agent enumerates all control combinations and assigns each to a functional mode, with a deterministic coverage check ensuring that none is omitted. Simulation then verifies that the resulting plan reproduces the expected SRAM functionality. Deterministic scripts render SPICE testbenches from the functional plan using established SRAM workloads: complementary read/write patterns from March SS [42], repeated accesses from SRAM Hammer [43], and repeated reads from read-destructive tests [44]. 
+
+3) Analog Sensitization Characterization: EvoPath derives analog-node sensitization thresholds from circuit simulation, as bitline and sense-amplifier behavior depends on array loading and regeneration. At each PVT corner, EvoPath characterizes these nodes using the testbenches generated in Section III-A2. The characterization collects functional-switching observations (e.g., reads or writes) and non-switching activity caused by noise, coupling, and other circuit activity. For each observa-tion, EvoPath takes the node voltage immediately before the operation as the reference and measures the maximum voltage deviation from this value during the operation. For example, a bitline that starts at 1.0 V and discharges to 0.7 V during a read has a deviation of 0.3 V. For a given design, PVT corner, and analog-node class, let S and N denote the sets of absolute deviations of all functional-switching and non-switching observations, respectively. EvoPath defines Smin =min S and Nmax = max N as the weakest functional event and strongest non-switching activity. Characterization is accepted ① Design understanding  ② Path sources  ③ Staged verification  ④ Agentic memory    
+
+> Graph exploration
+> Author the design
+> understanding
+> SRAM.sp + technology.sp
+> across PVT corners
+> Graph construction
+> Testbench generation
+> Analog sensitization
+> characterization
+> Functional plan +
+> analog sensitization
+> condition
+> Memory retrieval
+> Path set proposed
+> by the agent
+> User selection
+> Timing sign-off
+> path extraction
+> Paths considered by the
+> timing sign-off flow
+> (path, mode, PVT) set
+> Differential simulation
+> screening
+> Event-sound SAT
+> SAT-guided
+> SPICE validation
+> 1
+> 2
+> 3
+> Reporting
+> Reflect + update
+> Progressive
+> memory
+> Agent Pipeline
+> (b)
+> (path, mode, PVT) tuple
+> Differential
+> simulation screening
+> Event-sound SAT
+> SAT-guided
+> SPICE validation
+> SAT-proven false path
+> Sensitizable Enumeration-qualified false path
+> Witness
+> No witness
+> UNSAT SAT seeds
+> Witness No witness
+> (a)
+
+Fig. 2: (a) Skill-driven agentic framework for false-path identification and verification in SRAM timing sign-off. (b) Three-stage verification flow for each (path, mode, PVT) tuple. only when Smin ≥ 2Nmax , and the sensitization threshold is 
+
+θ = ( Nmax + Smin )/2. Section IV-B evaluates its robustness to threshold variation. 
+
+B. Path Sources 
+
+EvoPath acquires paths in two ways. The STA-assisted mode extracts CCB-based paths reported by transistor-level STA, while the interactive mode allows users to explore and identify paths of interest with the agent. Each path is evaluated under a functional SRAM mode defined in the functional plan, such as read, write, or idle, and at a PVT corner, forming a (path, mode, PVT) tuple for verification in Section III-C. 
+
+C. Staged Verification 
+
+EvoPath verifies each (path, mode, PVT) tuple through three stages, as shown in Fig. 2(b). Differential SPICE simulation searches for a sensitization witness [34], followed by event-sound SAT analysis for unresolved cases and SAT-guided SPICE validation. Both simulation stages evaluate the complete CCB-level path, including analog nodes, whereas SAT operates on its Boolean prefix. The Boolean prefix is the path segment from the source to the first CCB that cannot be represented by a Boolean function, such as an analog structure. 
+
+1) Sensitization Criterion: For both SPICE simulation stages, EvoPath defines path sensitization as time-aware event propaga-tion from the source to the endpoint. The STA report provides the expected rise or fall at each path node. For digital nodes, a valid event must exceed VDD /2 with the expected polarity and arrive in path order. Analog nodes use the corner-specific thresholds derived in Section III-A3. Their arrival order is not enforced because bitline and sensing activity can begin before subsequent control signals switch, making threshold-crossing order an unreliable indicator of propagation order. The endpoint event must occur after the preceding path events to establish that the event reaches the end of the path. A path is sensitized only when the required events propagate from the source through the endpoint. 
+
+2) Differential Simulation Screening: Differential simulation first searches for sensitization witnesses using the workloads in Section III-A2. In each (path, mode, PVT) tuple, mode specifies the SRAM mode in which the path is tested, while the preceding operation may use any mode allowed by the functional plan. Thus, a path tested in read mode covers transitions such as read-to-read, idle-to-read, and write-to-read, each with address and data variations. For each sensitization check, EvoPath performs two matched SPICE simulations. The launch simulation contains the STA-reported source transition during the tested operation, whereas the control simulation suppresses only this transition. For node ni, let V Li (t) and V Ci (t) denote its launch and control waveforms. EvoPath computes ∆i(t) = V Li (t) − V Ci (t) and applies the sensitization criteria in Section III-C1, isolating the response caused by the source transition. If the event reaches the endpoint, the simulation provides a sensitization witness. Otherwise, the tuple proceeds to SAT analysis, since this stage only screens for witnesses and cannot establish a false path. 
+
+3) Event-Sound SAT Sensitization Analysis: For each case unresolved by differential simulation, EvoPath uses SAT to determine whether any legal mode transition can propagate an event through the Boolean prefix. The encoding includes only conditions necessary for a physical sensitization witness and leaves unmodeled behavior unconstrained. UNSAT therefore proves a false path independently of PVT corner, while SAT provides a condition for subsequent SPICE validation. 
+
+Settled Frames and Boolean Model. Consider a path π =(n0, n 1, . . . , n K ) with Boolean prefix πB = ( n0, n 1, . . . , n B ).The STA report specifies a rise or fall at the source node n0,the only external stimulus in the analysis window. EvoPath represents the window with two settled frames: C, the steady state before the source event, and L, the steady state after it. From πB and its fan-in cone, which captures the on-path logic and the side inputs that determine event propagation, EvoPath constructs a SAT model in which every Boolean relation of the cone is instantiated in both frames. A CCB is represented by a Boolean function only when its transistor connectivity defines a unique static output for every input assignment. The resulting function y = f (x1, . . . , x k) is encoded in conjunctive normal form (CNF). CCBs with con-tention, floating behavior, feedback, or excessive input width are not Booleanized. Their output z remains a SAT variable without defining clauses, allowing both z = 0 and z = 1 ,while cone extraction continues through the CCB inputs to preserve the upstream Boolean logic. All registers in the fan-in cone are modeled separately. Since a register latches D
+
+only at its sampling edge and holds Q otherwise, the modeling depends on whether the source event itself is a sampling edge. For a clock-launched path on the sampling edge (Fig. 3(a)), the edge lies between the frames and QL = DC , whereas Q                 
+
+> CLK CLK
+> Q
+> source event source event
+> Sampling edge Sampling edge Sampling edge
+> 𝑷 𝑪 𝑳 𝑪 𝑳 (a) (b)
+> 𝑄 𝐶 = 𝐷 𝑃 𝑄 𝐿 = 𝐷 𝐶 𝑄 𝐶 = 𝑄 𝐿 = 𝐷 𝐶
+> CLK
+> Q
+> PIN
+> source event
+> 𝑪 𝑳
+> (c)
+> 𝑄 𝐶 = 𝑄 𝐿 = 𝐷 𝐶
+
+Fig. 3: Register modeling across settled frames. (a) Sampling-edge launch: the edge falls between C and L, and the value in C
+
+comes from the preceding operation in frame P . (b) Opposite-edge launch and (c) input-pin launch: no sampling edge lies within the window, so Q holds its latched value. 
+
+QC is latched by the preceding operation, which may run in a different mode (e.g., a write before a read path). EvoPath therefore adds a predecessor frame P , constrained only to be a legal mode, and sets QC = DP . When no sampling edge occurs within the analysis window, including opposite-edge clock-launched paths (Fig. 3(b)) and input-pin-launched paths (Fig. 3(c)), each register holds its latched value, QC = QL.Specifically, QC = QL = DC if the register’s fan-in cone contains only inputs held fixed across the preceding sampling edge by the functional plan, and QC = QL = DP otherwise. 
+
+Encoding. On top of the Boolean model, EvoPath adds a source, a mode, and a blocking constraint. The source constraint assigns nC 
+
+> 0
+
+and nL 
+
+> 0
+
+the values before and after the STA-reported transition. The mode constraint reflects the operation being analyzed, such as a read or a write. For each operation, the functional plan specifies which control pins are held fixed, which pins may change, and which operations may legally precede it. An input is stable if the operation or differential simulation holds it constant across C and L, and unstable otherwise. Stable inputs are fixed in both frames, unstable inputs are left free since they may switch at any time relative to the source event, the legal predecessors bound frame P ,and registers follow the frame relations defined above. The blocking constraint asks, for each Boolean CCB on πB , whether it can guarantee blocking all events. Let the CCB output be 
+
+v = g(a, s, u), where g is its Booleanized function with inputs partitioned into the on-path input a, stable side inputs s, and unstable side inputs u. For an assignment σ of s, the CCB blocks only if g(a, σ, u) = cσ for all a and u, where cσ
+
+is the resulting constant output. EvoPath then adds a clause excluding σ. Otherwise the assignment remains feasible, since some relative timing of the unstable inputs may still produce an output event. As shown in Fig. 4, this preserves transient pulses and events entering through reconvergent side inputs. We next present a lemma and proof based on the following assumptions: (A1) Booleanized CCBs follow their extracted functions, (A2) registers follow their sampling behavior, (A3) the functional plan specifies the operations and all their legal predecessors, and (A4) an unstable input may change at any time relative to the source event. 
+
+Lemma 1 (UNSAT soundness) . Under A1–A4, if the Boolean-prefix encoding Φ( πB , m ) for operation m is UNSAT, the complete path cannot be sensitized under m.Proof. Let w be a witness: a physical execution, at any PVT (a)                                         
+
+> (b)
+> 𝑎 (on-path)
+> 𝑏 = ¬𝑎
+> 𝑣 = 𝑔 𝑎, 𝐬, 𝐮 = 𝑎 ∧ b
+> ①𝑣 = 𝑔 𝑎, 𝐬, 𝐮 , where 𝐬 = ∅, 𝐮 = {𝑏}
+> ②𝝈 = 𝐬 = ∅: 𝑔 𝑎, 𝝈, 𝑢 = 𝑎 ∧ 𝑏 →noclause
+> 𝑎 (on-path)
+> 𝑠 ∈s(stable)
+> 𝑢 ∈u(unstable) 𝑣 = 𝑔 𝑎, 𝐬, 𝐮 = 𝑎 ∧ 𝑠 ∧ 𝑢
+> ①𝑣 = 𝑔 𝑎, 𝐬, 𝐮 , where 𝐬 = 𝑠 , 𝐮 = {𝑢}
+> ②𝝈 = 𝑠 = 0: 𝑔 𝑎, 𝝈, 𝑢 ≡ 0 = 𝑐 𝝈 →
+> blocking clause ¬𝝈 = 𝒔 added
+> ③𝝈 = 𝑠 = 1: 𝑔 𝑎, 𝝈, 𝑢 = 𝑎 ∧ 𝑢 →no clause
+
+Fig. 4: Event-blocking examples: (a) an unstable side input preserves a possible transient event, so no blocking clause is added; (b) a stable side input is enumerated, with s=0 excluded by the blocking clause (s).corner, in which the source event propagates through πB
+
+under m. Reading the settled values of w in frames P , C, and 
+
+L gives an assignment αw. By A1 and A2, αw satisfies the Boolean model. By A3 and the reported transition, it satisfies the mode and source constraints. Non-Booleanized CCBs add no clauses. A blocking clause forbids a stable side-input value 
+
+σ only if, under σ, the CCB output is constant for all on-path and unstable-input values. Since by A4 an unstable input may switch at any time, this covers every possible timing, leaving the output unchanged across frames so that no event can propagate through the CCB. Since the event does pass every CCB in w, αw avoids every forbidden σ. Thus every witness satisfies Φ( πB , m ), UNSAT means that no witness exists for πB , and hence none for the complete path, which must traverse πB .Because the encoding lacks voltage or delay quantities, UNSAT proves a false path independently of the PVT corner. 
+
+4) SAT-Guided SPICE Validation: A satisfiable encoding yields candidate sensitization conditions, but many satisfying assignments differ only in internal variables and imply the same stimulus. EvoPath projects each assignment onto the control-lable variables, namely the input values, bus transitions, and the predecessor operation, to form a simulation seed. A concrete SRAM address is derived alongside each seed: EvoPath fixes the mode controls and the STA-reported transition at the last Boolean node, then solves SAT backward through the fan-in logic to obtain a matching address. For example, constraining a wordline to its active value solves the decoder backward to the address inputs. Each seed is evaluated by differential simulation. If the event propagates, the (path, mode, PVT) tuple is sensitizable. Otherwise, a blocking clause excludes the seed’s projected variables and SAT is re-solved, ensuring a distinct stimulus at each iteration. The loop terminates when a witness is found or all seeds are exhausted. Unlike an UNSAT proof, exhaustion is corner- and seed-specific, so EvoPath reports the path as an enumeration-qualified false path for that corner. 
+
+D. Progressive Agentic Memory 
+
+Most SRAMs share recurring circuit structures, making verified false-path experience reusable across designs. EvoPath organizes verified paths into structural families defined by the source transition, CCB-role sequence, and endpoint transition. These functional roles make the family representation inde-pendent of design-specific net and instance names. For a path matching a known family, EvoPath prioritizes the workloads TABLE I: SRAM designs used in the evaluation.                                                                                
+
+> Set Design Capacity Words ×bits Ports # Column MUX False-path evaluation d01 8 KB 2048 ×32 1RW 4d02 4 KB 4096 ×81RW 16 d03 16 KB 1024 ×128 1RW 4d04 16 KB 8192 ×16 1RW 16 d05 4 KB 1024 ×32 2RW 4d06 16 KB 2048 ×64 1W+1R 8d07 8 KB 512 ×128 1RW+1R 1d08 8 KB 512 ×128 1W+1R 2Memory reuse d09 128 KB 16384 ×64 1RW 8d10 64 KB 16384 ×32 1RW+1R 8d11 64 KB 2048 ×256 1RW 2d12 128 KB 32768 ×32 1RW 16
+
+and stimuli that produced witnesses in previous designs during differential simulation screening. If any stimulus sensitizes the path, screening terminates early. Otherwise, the path proceeds through the full workload set as in the standard flow. In interactive mode, the family key provides direct access to relevant experience, allowing the agent to retrieve matched en-tries rather than revisit the full history. The retrieved structural knowledge is mapped to the new SRAM to guide candidate-path exploration, reducing exploration effort and agent tokens. Unseen structures are explored separately, and all candidates undergo the same verification flow. Memory never determines a path result: it accelerates differential simulation screening and exploration, while unresolved paths still require SAT analysis and SAT-guided SPICE validation. IV. E XPERIMENTAL EVALUATION 
+
+A. Experimental Setup 
+
+All experiments are conducted on a 32-thread AMD EPYC 7313 workstation. We use Claude Code with Claude Opus 5 as the agent harness, Synopsys NanoTime for transistor-level STA, and Synopsys ESP as the switch-level symbolic reference [2], [6]. We evaluate 12 OpenRAM-generated SRAMs [22] in the Nangate 45 nm PDK with diverse configurations as shown in Table I. Designs d01–d08 are analyzed without agentic memory to accumulate verified experience, which is then evaluated on d09–d12 for memory reuse. 
+
+B. Robustness of Analog Sensitization Thresholds 
+
+To evaluate the robustness of the characterized analog sen-sitization threshold θ, we sweep the threshold from Nmax to 
+
+Smin in 20 mV steps and re-evaluate all paths involving analog nodes. Table II reports the results for sense-amplifier nodes. Their measured non-switching activity is below 10 −4 V across all tested cases, so Nmax is effectively zero. The stable interval in the table denotes the threshold range over which all detected transitions and sensitization results remain identical. Across all designs and PVT corners, the characterized θ lies well inside the stable interval, with substantial margins to both bounds. Bitline nodes are omitted because their sensitization results remain unchanged for all tested thresholds up to Smin .
+
+C. False-Path Identification 
+
+1) Switch-Level Symbolic Reference: Since no automated transistor-level false-path tool exists, we compare EvoPath’s classifications of all paths against ESP [6], a switch-level symbolic simulator. ESP models devices as switches with characterized RC delays and checks sensitization over multiple Boolean assignments simultaneously without vector enumer-ation. Agreement on digital paths cross-validates EvoPath, TABLE II: Threshold robustness for sense-amplifier nodes. Tuples report values at (SS, TT, FF), respectively.                                                      
+
+> Design Smin (V) θ(V) Stable interval (V) d01 (0.563, 0.582, 0.602) (0.282, 0.291, 0.301) ( [0 .12 ,0.56] ,[0 .16 ,0.58] ,[0 .22 ,0.60] )d02 (0.542, 0.554, 0.577) (0.271, 0.277, 0.289) ( [0 .12 ,0.54] ,[0 .16 ,0.54] ,[0 .20 ,0.56] )d03 (0.563, 0.582, 0.602) (0.282, 0.291, 0.301) ( [0 .04 ,0.56] ,[0 .14 ,0.58] ,[0 .18 ,0.60] )d04 (0.504, 0.522, 0.521) (0.252, 0.261, 0.260) ( [0 .12 ,0.50] ,[0 .16 ,0.52] ,[0 .20 ,0.52] )d05 (0.393, 0.409, 0.424) (0.196, 0.205, 0.212) ( [0 .04 ,0.38] ,[0 .02 ,0.40] ,[0 .04 ,0.42] )d06 (0.545, 0.530, 0.583) (0.273, 0.265, 0.291) ( [0 .08 ,0.54] ,[0 .04 ,0.52] ,[0 .02 ,0.58] )d07 (0.553, 0.572, 0.592) (0.277, 0.286, 0.296) ( [0 .12 ,0.54] ,[0 .12 ,0.56] ,[0 .12 ,0.58] )d08 (0.563, 0.582, 0.602) (0.282, 0.291, 0.301) ( [0 .02 ,0.56] ,[0 .02 ,0.58] ,[0 .02 ,0.60] )
+
+whereas divergence on analog-involving paths locates where switch-level abstraction departs from transistor-level simula-tion. For a matched setting, we characterize ESP transistor models for each SRAM’s device sizes and PVT corners, configure floating-node and hierarchical behavior, and calibrate switch-level RC delays against SPICE. Each path is evaluated with matched launch and control copies under the same mode transitions as EvoPath. ESP checks whether the differential event propagates with the required polarity and ordering. 
+
+2) Identification Results: Table III summarizes the false-path identification results, where NanoTime extracts all timing paths. For both EvoPath and ESP, the classifications are identical across the three PVT corners on all designs, so we report the results per (path, mode) pair, with runtime averaged across corners. Fig. 5 shows progressive screening of STA-reported pairs on d05, where only unresolved pairs proceed until all are classified. The last two columns of Table III report the pairs on which EvoPath and ESP disagree in false-path classification: those EvoPath reports false but ESP deems sensitizable, and those ESP reports false but EvoPath finds sensitizable. Two structural classes account for all disagreements. The first class spans some designs with ESP comparison and involves paths from sense enable to internal sense-amplifier nodes, contributing all ESP-false / EvoPath-sensitizable dis-agreements in d01–d05. The root cause is a limitation inherent to switch-level abstraction when modeling analog-node behav-ior. In SPICE, the internal sense node moves only slightly with the discharging bitline before sense enable and transitions during regeneration afterward, preserving the required event order. In switch-level model, the conducting transistor transfers the bitline logic value to the sense node before sense enable, violating the event order and causing a false classification. Replaying the stimuli extracted from ESP in transistor-level SPICE reproduces the sensitizable behavior, confirming that the disagreement stems from the abstraction. The second class, observed in d05, d06 and d08, arises in the column multiplexer. When the column address changes, timing skew between the outgoing and incoming column-select signals briefly enables two pass transistors simultaneously, causing charge sharing between a discharged and a precharged bitline. In SPICE, the resulting perturbation on the precharged bitline remains well below the characterized sensitization threshold, and EvoPath classifies these paths as false. The switch-level model, however, resolves the shared node to logic 0, interpret-ing the perturbation as a complete switching event. This artifact causes ESP to report 3840, 2066, and 2048 (path, mode) pairs in d05, d06, and d08, respectively, as sensitizable. All involve idle or read-port modes in which the affected bitline is not accessed. TABLE III: False-path identification results reported by (path, mode) pair. All classifications are corner-independent across three evaluated PVT corners. Runtime is averaged across corners. A pair is digital-only when every node on its path is a digital node. The remaining pairs cross at least one analog node.                                                                                                          
+
+> Design NanoTime EvoPath ESP Disagreement (# pairs) # Extracted # Digital-only pairs # Pairs with analog nodes Runtime (h) # Sensitizable # SAT-proven false # Enumeration-qualified false Runtime (h) # False Runtime (h) EvoPath false ESP sensitizable ESP false EvoPath sensitizable d01 16599 16191 408 0.30 14727 1803 69 1.38 1936 0.21 064 d02 8217 8097 120 0.14 7353 843 21 0.52 880 0.10 016 d03 80931 79371 1560 1.99 67342 13325 264 1.59 13845 0.77 0256 d04 80631 80451 180 3.16 68197 12403 31 2.24 12460 0.21 026 d05 81414 58374 23040 31.29 58368 12768 10278 19.70 19590 64.00 3840 384 d06 219468 189772 29696 4.85 125422 85538 8508 36.67 92358 162.50 2066 378 d07 81288 67272 14016 1.57 59820 11845 9623 23.23 21468 1.73 00d08 46668 30284 16384 2.68 30246 10754 5668 7.91 14886 0.75 2048 512 Stage 1
+> Differential SPICE
+> Stage 2
+> Event-sound SAT
+> Stage 3
+> SAT-guided
+> SPICE
+> STA paths
+> 81414
+> Sensitizable
+> 58368
+> Enumeration-
+> qualified false
+> (path, mode) pair
+> 10278
+> SAT-proven false
+> (path, mode) pair
+> 12768
+> witness
+> 50000
+> no witness
+> 31414
+> SAT 18646
+> UNSAT 12768
+> witness 8368
+> exhausted
+> 10278
+
+Fig. 5: Progressive screening of STA-reported pairs on d05. In d06 and d08, the same charge-sharing artifact resolves the selected read bitline to logic 0, masking its true state at the sense-amplifier input. ESP thus further classifies 378 and 512 clock-to-output read path pairs through the column multiplexer, respectively, as false, whereas EvoPath’s SPICE witnesses show the read output switching. The divergence direction is safety-critical. Classifying asensitizable path as false removes a timing constraint and may mask a true violation, whereas reporting an unsensitizable path as sensitizable wastes engineering effort. In d01–d04, all ESP disagreements fall in the dangerous direction. The same artifact appears in other designs and produces divergences in both directions for some multi-port SRAMs. Every EvoPath result is established by a SPICE witness, an UNSAT proof, or exhaustive SAT-guided enumeration. These results expose a limitation of switch-level abstraction in representing analog-node behavior on transistor-level paths spanning digital and analog circuitry, making EvoPath a complementary approach for false-path identification and verification in this regime. 
+
+3) Runtime Comparison: EvoPath’s runtime is dominated by differential SPICE simulation, with multi-port designs requiring more simulations due to larger mode-transition spaces. ESP is generally faster, using switch-level analysis and hierarchical compression. For d05 and d06, compression fails to preserve multi-port array behavior and is disabled, increasing runtime. Since ESP is a mature commercial tool and EvoPath a research prototype, runtimes are not directly comparable. 
+
+D. Progressive Agentic Memory Evaluation 
+
+1) Memory Growth: Fig. 6(a) reports the cumulative number of structural families and new families from each design, while Fig. 6(b) shows the fraction of each design’s families already in memory. Memory growth is driven by structural diversity rather than design size. After the first single-port SRAM, varying capacity, array organization, and column-mux ratio add few or no new families, as these changes increase paths within existing families rather than creating new ones. New port architectures introduce more unseen families, but subsequent designs of the same architecture achieve high reuse. Memory therefore tends to saturate within an architecture rather than growing with the number of designs. 050 100             
+
+> Structural families in memory
+> 36
+> +36
+> 36 42
+> +6
+> 42 57
+> +15
+> 65
+> +8
+> 79
+> +14
+> 85
+> +6
+> single-port designs (a) multi-port designs
+> d01 d02 d03 d04 d05 d06 d07 d08 Design added to memory (verification order)
+> 025 50 75 100
+> Families already in memory (%)
+> 0100 85.0 100 71.7 83.0 70.8 87.5 (b)
+
+Fig. 6: Memory growth across eight designs. (a) Cumulative and newly added structural families. (b) Fraction of each design’s families already present in memory. 
+
+2) Memory Reuse: We run EvoPath on d09–d12 with the fam-ily memory accumulated from d01–d08 and compare against the same runs with memory disabled. Classifications are iden-tical in both settings. Prioritizing workloads that produced witnesses in earlier designs reduces total runtime by 32%, 22%, 27%, and 30%, respectively. 
+
+3) Interactive Path Exploration: We evaluate interactive mode on d09–d12 using 20 designer queries per design. Each query specifies a functional source and SRAM mode and asks the agent to explore for a candidate false path. The agent localizes a candidate in the graph views, predicts whether it is false, and submits it for verification. Hypothesis accuracy is the fraction of predictions matching verified results. Each design is evaluated with and without the family memory accumulated from d01–d08. All candidate paths are successfully localized in the CCB graphs. Hypothesis accuracy without memory is 85%, 80%, 75%, and 75% on d09–d12, and rises to 95%, 95%, 95%, and 85% with memory, as matched families provide verified experience. Relative to no memory, agent-token consumption decreases by 22%, 28%, and 35% on d09, d10, and d12, re-spectively, and changes little on d11. Importantly, memory only guides exploration and hypothesis generation. Every candidate is still resolved by the same verification flow. V. C ONCLUSION 
+
+We have presented EvoPath, an agentic framework for false-path identification in transistor-level SRAM timing sign-off. An agent with graph-based circuit understanding and domain skills recovers SRAM intent, while every timing exception is established by deterministic SAT or SPICE evidence. Verified experience is distilled into family memory for reuse across related SRAMs. On 12 SRAM designs, EvoPath agrees with switch-level symbolic analysis on digital paths and comple-ments it where analog behavior lies beyond that abstraction, while memory reuse reduces effort on unseen designs and makes agent reasoning cheaper and more accurate. REFERENCES [1] V. Sze et al. , “Efficient processing of deep neural networks: A tutorial and survey,” Proceedings of the IEEE , vol. 105, no. 12, pp. 2295–2329, 2017. [2] NanoTime User Guide , Version x-2025.06-sp2 ed., Synopsys, Inc., Oct. 2025. [3] P. Kulshreshtha et al. , “Transistor-level timing analysis using embedded simulation,” in IEEE/ACM International Conference on Computer Aided Design. ICCAD-2000. IEEE/ACM Digest of Technical Papers (Cat. No. 00CH37140) . IEEE, 2000, pp. 344–348. [4] J. Lee et al. , “Fast timing analysis of transistor-level full custom digital circuits,” in 2018 IEEE International Symposium on Circuits and Systems (ISCAS) . IEEE, 2018, pp. 1–4. [5] S. Roy et al. , “Event propagation for accurate circuit delay calculation using SAT,” ACM Transactions on Design Automation of Electronic Systems (TODAES) , vol. 12, no. 3, pp. 1–23, 2008. [6] ESP User Guide , Version y-2026.03-sp2 ed., Synopsys, Inc., Jul. 2026. [7] H. Wu et al. , “ChatEDA: A large language model powered autonomous agent for eda,” IEEE Transactions on Computer-Aided Design of Inte-grated Circuits and Systems , vol. 43, no. 10, pp. 3184–3197, 2024. [8] R. Qiu et al. , “Autobench: Automatic testbench generation and evaluation using llms for hdl design,” in Proceedings of the 2024 ACM/IEEE International Symposium on Machine Learning for CAD , 2024, pp. 1–10. [9] Z. Zhang et al. , “Llm4dv: Using large language models for hardware test stimuli generation,” in 2025 IEEE 33rd Annual International Symposium on Field-Programmable Custom Computing Machines (FCCM) . IEEE, 2025, pp. 133–137. [10] X. Tan et al. , “SafeGen: LLM-Driven Assertion Generation and Fault Criticality Evaluation for Functional Safety,” in Proceedings of the 63rd ACM/IEEE Design Automation Conference (DAC) , 2026, pp. 1–7. [11] Y. Wang et al. , “CoverAssert: Iterative LLM Assertion Generation Driven by Functional Coverage via Syntax-Semantic Representations,” in 2026 Design, Automation & Test in Europe Conference (DATE) . IEEE, 2026, pp. 1–3. [12] H. Lyu et al. , “Assertminer: Module-level spec generation and assertion mining using static analysis guided llms,” in 2026 31st Asia and South Pacific Design Automation Conference (ASP-DAC) . IEEE, 2026, pp. 432–438. [13] Z. He et al. , “Large language models for eda: Future or mirage?” ACM Transactions on Design Automation of Electronic Systems , vol. 30, no. 6, pp. 1–53, 2025. [14] Z. Yan et al. , “NeuroAbs: A Neuro-Symbolic RTL Abstraction Framework for Property Checking Acceleration,” arXiv preprint arXiv:2608.17304 , 2026. [15] Y. Tan et al. , “COTIA: Concolic Testing with Intelligent Agent,” in 
+
+2025 IEEE/ACM International Conference On Computer Aided Design (ICCAD) . IEEE, 2025, pp. 1–9. [16] P. Han et al. , “LLM4SDC: Leveraging Multi-Agent System for Auto-mated SDC Generation and Benchmarking,” in Proceedings of the 63rd ACM/IEEE Design Automation Conference (DAC) , 2026, pp. 1–7. [17] W. Chen et al. , “Analogtester: A large language model-based framework for automatic testbench generation in analog circuit design,” in 2025 International Symposium of Electronics Design Automation (ISEDA) .IEEE, 2025, pp. 201–207. [18] Y. Liu et al. , “AnalogVerifier: A Neuro-Symbolic Framework for Analog Circuit Verification,” in Proceedings of the 43rd International Conference on Machine Learning , 2026. [19] A. Zhao et al. , “Expel: Llm agents are experiential learners,” in Proceed-ings of the AAAI Conference on Artificial Intelligence , vol. 38, no. 17, 2024, pp. 19 632–19 642. [20] Z. Z. Wang et al. , “Agent workflow memory,” arXiv preprint arXiv:2409.07429 , 2024. [21] R. Fang et al. , “Memp: Exploring agent procedural memory,” in Findings of the Association for Computational Linguistics: ACL 2026 , 2026, pp. 17 490–17 502. [22] M. R. Guthaus et al. , “OpenRAM: An open-source memory compiler,” in Proceedings of the 35th International Conference on Computer-Aided Design , 2016, pp. 1–6. [23] B. S. Amrutur et al. , “A replica technique for wordline and sense control in low-power SRAM’s,” IEEE Journal of solid-state circuits , vol. 33, no. 8, pp. 1208–1219, 1998. [24] J. Benkoski et al. , “Timing verification using statically sensitizable paths,” 
+
+IEEE transactions on computer-aided design of integrated circuits and systems , vol. 9, no. 10, pp. 10 723–10 784, 1990. [25] H.-C. Chen et al. , “Path sensitization in critical path problem (logic circuit design),” IEEE Transactions on Computer-Aided Design of Integrated Circuits and Systems , vol. 12, no. 2, pp. 196–207, 1993. [26] P. Ashar et al. , “Functional timing analysis using ATPG,” IEEE transac-tions on computer-aided design of integrated circuits and systems , vol. 14, no. 8, pp. 1025–1030, 1995. [27] L. Silva et al. , “Timing analysis using propositional satisfiability,” in 1998 IEEE International Conference on Electronics, Circuits and Systems. Surfing the Waves of Science and Technology (Cat. No. 98EX196) , vol. 3. IEEE, 1998, pp. 95–98. [28] L. G. e Silva et al. , “Satisfiability models and algorithms for circuit delay computation,” ACM Transactions on Design Automation of Electronic Systems , vol. 7, no. 1, pp. 137–158, 2002. [29] S. Eggergluss et al. , “SAT-based ATPG for path delay faults in sequential circuits,” in 2007 IEEE International Symposium on Circuits and Systems (ISCAS) . IEEE, 2007, pp. 3671–3674. [30] S. Eggersgl¨ uß et al. , “MONSOON: SAT-based ATPG for path delay faults using multiple-valued logics,” Journal of Electronic Testing , vol. 26, no. 3, pp. 307–322, 2010. [31] D. Große et al. , “Contradictory antecedent debugging in bounded model checking,” in Proceedings of the 19th ACM Great Lakes symposium on VLSI , 2009, pp. 173–176. [32] S. Devadas et al. , “Computation of floating mode delay in combinational circuits: Theory and algorithms,” IEEE Transactions on Computer-Aided Design of Integrated Circuits and Systems , vol. 12, no. 12, pp. 1913– 1923, 1993. [33] M. Ringe et al. , “Path verification using Boolean satisfiability,” in 
+
+Proceedings Design, Automation and Test in Europe . IEEE, 1998, pp. 965–966. [34] M. Sauer et al. , “PHAETON: A SAT-based framework for timing-aware path sensitization,” IEEE Transactions on Computers , vol. 65, no. 6, pp. 1869–1881, 2015. [35] C.-N. Lai et al. , “Path-specific functional timing verification under floating and transition modes of operation,” in Proceedings of the 54th Annual Design Automation Conference 2017 , 2017, pp. 1–6. [36] D. C.-Y. Wu et al. , “Speeding up functional timing analysis by concise formulation of timed characteristic functions,” IEEE Transactions on Computer-Aided Design of Integrated Circuits and Systems , vol. 39, no. 12, pp. 5281–5294, 2020. [37] Z.-H. Tsai et al. , “SlewFTA: Functional Timing Analysis Considering Slew Propagation,” in 2022 International Symposium on VLSI Design, Automation and Test (VLSI-DAT) . IEEE, 2022, pp. 1–4. [38] T. Nopper et al. , “Symbolic model checking for incomplete designs with flexible modeling of unknowns,” IEEE Transactions on Computers ,vol. 62, no. 6, pp. 1234–1254, 2012. [39] C. K. Jha et al. , “verisim: Formal verification of spice netlists for magic-based logic-in-memory,” IEEE Transactions on Computer-Aided Design of Integrated Circuits and Systems , vol. 45, no. 2, pp. 845–854, 2025. [40] T. Dang et al. , “Verification of analog and mixed-signal circuits using hy-brid system techniques,” in International Conference on Formal Methods in Computer-Aided Design . Springer, 2004, pp. 21–36. [41] PySpice Developers, “PySpice: Python Interface to SPICE Circuit Sim-ulators,” https://github.com/PySpice-org/PySpice. [42] S. Hamdioui et al. , “March SS: A test for all static simple RAM faults,” in Proceedings of the 2002 IEEE International Workshop on Memory Technology, Design and Testing (MTDT2002) . IEEE, 2002, pp. 95–100. [43] ——, “Memory test experiment: Industrial results and data,” IEE Proceedings-Computers and Digital Techniques , vol. 153, no. 1, pp. 1–8, 2006. [44] A. Bosio et al. , Advanced test methods for SRAMs: effective solutions for dynamic fault detection in nanoscaled technologies . Springer Science & Business Media, 2009.
