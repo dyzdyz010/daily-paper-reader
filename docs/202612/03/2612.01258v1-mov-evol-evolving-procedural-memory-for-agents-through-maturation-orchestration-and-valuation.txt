@@ -1,0 +1,1431 @@
+Title: MOV-Evol: Evolving Procedural Memory for Agents Through Maturation, Orchestration, and Valuation
+
+URL Source: https://arxiv.org/pdf/2612.01258v1
+
+Published Time: Wed, 02 Dec 2026 03:08:06 GMT
+
+Number of Pages: 31
+
+Markdown Content:
+# MOV-Evol: Evolving Procedural Memory for Agents Through Maturation, Orchestration, and Valuation 
+
+Jiayi Tan 
+
+National University of Singapore 
+
+e0546291@u.nus.edu 
+
+Abstract 
+
+MOV-Evol’s memory stores instructions the agent writes from its own experience and can consult on later tasks. One ALFWorld proce-dure for examining an object tells the agent to pick it up before turning on the desk lamp. During Maturation , the agent chooses which task records to combine and proposes when the resulting procedure applies. Its procedural memory keeps each procedure with the records it came from. Orchestration assigns roles to selected entries. Primary entries guide action, while supporting entries qualify instructions or flag unresolved conflicts. Offline Valuation as-sesses later uses of each exact version, discount-ing redundant positive evidence and tracking reuse quality and harm separately. On 134 un-seen ALFWorld games, MOV-Evol solves 130 with GLM-5.3 and 123 with Qwen3.8 using frozen GLM-derived memories. With Qwen3.8, No Memory solves 101 games. Half of the 22-game difference comes from two-object tasks, where MOV-Evol solves 15 of 17 and No Mem-ory solves four. Memento-Skills solves 122 games with the same actor. Only the compari-son with No Memory clears the threshold after correction for five Qwen3.8 comparisons. Sep-arate memory-removal and fixed-role ablations remain inconclusive. We compared Maturation with a one-pass control that wrote procedures directly from the same episodes. Maturation retained one more rule in five of six matched bank pairs (one tie, exact p = 0 .0625 ). In a separate study, the actor received Maturation’s placement procedure on all 12 unseen games and the control’s on 10. Both agents solved all 12. 
+
+1 Introduction 
+
+An ALFWorld agent’s memory contained three records about examining a pillow or a newspaper under a desk lamp. Each task required the agent to hold the object before turning on the light. Dur-ing training, the agent combined those records into a procedure for examining a portable object (Fig-ure 4). Its procedural memory kept the original examples alongside the shared instruction. On a new task, the agent must decide which parts still apply. Agents can save feedback from earlier at-tempts (Shinn et al., 2023) and extract lessons across tasks (Zhao et al., 2024). Agent Work-flow Memory extracts reusable routines (Wang et al., 2025b), and MemP retrieves procedures with their source trajectories (Fang et al., 2026). Ever-MemOS preserves links to source experiences (Hu et al., 2026). MSCE and BASM specify when a skill applies (Tang et al., 2026; Lin et al., 2026). When several entries guide one task, its outcome alone says little about which instruction helped. We ask how an agent builds procedures from its own experience, how those procedures work together on a new task, and what later uses reveal about their value. In MOV-Evol, the agent writes and revises mem-ory during training (Figure 1). Before acting, it receives written guidance from selected entries and current observations. The system logs the versions the agent saw and how the task ended. 
+
+RQ1. Can an agent write procedures that re-main useful on later tasks? During Maturation ,an agent-written procedure can become a source for another procedure. Our one-pass control writes each procedure directly from the same episodes un-der the same budget. We check which requirements each method preserves, which procedures reach the agent, and how often it solves unseen tasks. 
+
+RQ2. How should several memory entries guide the same decision? MemWeaver retrieves memo-ries with their source passages (Ye et al., 2026), and XSkill adapts retrieved experience to the current task (Jiang et al., 2026). In Orchestration , primary entries and current observations guide the initial plan. A supporting entry can say when a step needs to change or flag a disagreement. System failures 1arXiv:2612.01258v1 [cs.AI] 1 Dec 2026 Figure 1: Three complementary interfaces, illustrated with separate cases. Through Maturation the agent builds a lamp-use procedure from earlier tasks and keeps its sources available (Figure 4). Orchestration combines a sealed set and current facts in the constructed held-object task; support qualifies the primary action. Completed logs inform later bank updates and independent offline Valuation of an exact version. The constructed comparison uses five equal positive contributions totaling 1 and one harmful impact of −0.2: mutually dissimilar versus identical positive uses yield N eff = 5 versus 1 and breadth 0.74 versus 0 at τ = 3 . Figures 5–6 detail the interfaces and arithmetic; these examples do not establish a behavioral benefit. 
+
+limited our comparison of role policies on identi-cal memory versions. A separate test would hold the roles fixed and vary how the same entries are combined. 
+
+RQ3. Does evidence from different situations help predict when a procedure will be useful again? 
+
+Skill-Pro and Memento-Skills use outcomes to re-vise stored skills (Mi et al., 2026; Zhou et al., 2026). 
+
+Valuation treats repeated positive uses in similar sit-uations as overlapping evidence about a particular version. Its offline score accounts separately for the quality of positive uses and for harm. We propose testing whether it predicts later usefulness better than reuse counts or the ordinary credit assigned from earlier outcomes. We evaluate six systems on the same 134 un-seen ALFWorld games. With GLM-5.3, MOV-Evol solves 130 games and MemP solves 128. With Qwen3.8 and frozen GLM-derived memories, MOV-Evol solves 123 and Memento-Skills solves 122 (Figure 2). Only the 22-game net gain over No Memory is significant after Holm correction for the five Qwen3.8 comparisons. Tasks that require finding and placing two objects account for 11 of those games (Table 10). Separate memory-removal and fixed-role ablations are inconclusive. In the placement study, the agent received Maturation’s procedure on all 12 unseen games and the one-pass procedure on 10. Both agents solved all 12 (Sec-tion 5.4). The procedure’s usefulness after further rounds of learning remains open. 
+
+Proposed contributions. 
+
+• Evidence-Guided Maturation. Each proce-dure links to the records the agent selected and states when the agent expects it to apply. The source records remain available (RQ1). • Situation-Adaptive Orchestration. Role as-signment determines which entries guide the plan. A separate composition step links qual-ifications to particular instructions, so each decision can be tested on the same selected evidence (RQ2). • Transfer-Horizon Valuation. The score weights the quality of a version’s positive uses by how much the situations differ. Evidence of harm carries a separate penalty (RQ3). 
+
+2 Related Work 
+
+Experience formation and applicability (RQ1). 
+
+MemP compares trajectories, abstract scripts, their combination, and retrieval and update policies 2for procedural memory (Fang et al., 2026). Ev-erMemOS consolidates source-linked memory cells into thematic scenes (Hu et al., 2026), while Nemori combines episodic integration and prediction-error distillation (Ma et al., 2026). MSCE grounds policies and use boundaries in evi-dence (Tang et al., 2026); BASM represents appli-cability, avoidance, and repair conditions and sep-arately tests boundary prompting and runtime re-pair (Lin et al., 2026). Source retention, abstraction, and explicit conditions are established comparison points. MOV-Evol’s narrower proposal separates source-derived stage labels from the conditions pro-posed for each version. Testing its value requires a same-evidence comparison with flat and one-shot formation, including a condition-aware comparator. The conditions alone cannot show whether building on earlier records helps. 
+
+Selection and joint use (RQ2). MemWeaver combines linked facts, induced experience, source identifiers, and original passages in its retrieval con-text (Ye et al., 2026). Memory-R1 trains memory-management and answer agents (Yan et al., 2026); AgeMem jointly controls short- and long-term memory (Yu et al., 2026). MemRL learns episodic retrieval utility (Zhang et al., 2026), XSkill adapts retrieved experience (Jiang et al., 2026), and Skill-Smith models interactions among co-activated skills (Wei et al., 2026). MOV-Evol studies how experience is expressed after selected identities and exact versions are fixed. Role interventions hold the composition rule fixed; composition interven-tions hold roles fixed. Candidate quality, context length, record order, and computation must also be controlled as alternative explanations. 
+
+Outcome evidence and revision (RQ3). 
+
+Memento-Skills and Skill-Pro revise external procedures using later outcomes (Zhou et al., 2026; Mi et al., 2026); ASSAY uses exposure interventions to estimate skill effects (Wang et al., 2026). MOV-Evol’s Valuation proposal asks whether an exact version’s diversity of positive support improves prediction of later reuse beyond counts and ordinary credit when quality and harm remain separate. The current score is offline and summarizes version-associated evidence. Observational prediction does not identify causal contribution under joint exposure, and a score alone does not qualify a revision for deployment. 
+
+Related adaptation and evaluation settings. 
+
+Agent-Pro uses gradient-free prompt optimization and belief calibration (Zhang et al., 2024); Agentic Reasoning organizes within-episode reasoning con-text as a graph (Wu et al., 2025). Failure-aware text-agent learning examines failed actions and task-family outcomes in ALFWorld (Kruengkrai and Yoshino, 2025), while ImplicitMemBench sep-arates learning, interference, and first-attempt pro-cedural testing (Qin et al., 2026). They inform evaluation design, but their training regimes and budgets differ from our 20-action frozen evaluation. Appendix O retains additional comparison targets. 
+
+3 Method 
+
+MOV-Evol addresses the three questions through source-linked formation (RQ1), post-selection roles and composition (RQ2), and offline version assessment (RQ3; Figure 1). We describe the cur-rent design. The archived ALFWorld outcomes do not establish that every current relation inter-face was exercised or improved behavior. Algo-rithms and implementation boundaries appear in Appendix A. 
+
+3.1 Problem setting 
+
+An agent encounters tasks xt with a goal, observa-tions, and an action interface. Its actor can receive guidance before acting. Execution yields a trace 
+
+yt, task utility Jt ∈ [0 , 1] , and separately measured costs. The log identifies the memory versions pre-sented to the actor. Our implementation supplies textual guidance to a frozen language model. In ALFWorld, Jt is binary goal completion. Memory and its control policy can change during formation. We freeze both for evaluation. The bank Bt contains exact versions v =(i, r, ℓ, c, a, S, m ): identity, revision, derivation stage, content, proposed applicability, source ver-sions, and usage/review metadata. The selector seals Ct ⊆ B t, with at most one version per stage in the reported configuration. A primary/support role map zt determines initial actor guidance: 
+
+gt = Compose( Ct, z t, x t). (1) Current observations supply authoritative task facts, separately from stored records. Maturation updates the bank after execution; Orchestration expresses the sealed set before execution; Valuation reads completed-use logs offline. The role controller’s shaped reward Rt and the offline version score hv
+
+are distinct from evaluation utility Jt.33.2 Maturation 
+
+Maturation lets the agent build its own procedural memory as it works. After a successful interaction it can write a task record (ST). Once enough related records accumulate, the agent can select a group of ST records and consolidate them into an MT pro-cedure. It can do the same with MT procedures to form an LT procedure, or defer either consolidation. The source records remain available alongside the new procedure. These stages describe how a record was formed. Its useful lifetime depends on what happens on later tasks. Given a source set S, the agent proposes both the procedure c and its conditions of use a, or abstains. A deterministic validator accepts or rejects (c, a, S)
+
+without rewriting it. The writing prompt withholds the stage label, and initial bind and transfer scores are stage-blind means over sources (or 0.5 with-out sources). A derived procedure can therefore propose narrower conditions than its sources. Eligibility and usage scores determine when con-solidation can be attempted. A successful recovery can supply an ST record. A terminally unsuccess-ful recovery chain yields none. Later review can keep, rewrite, retire or defer an exposed record, committing only against a fresh revision and usage snapshot. The archived lamp procedure illustrates how an agent can build on earlier episodes (Fig-ure 4). Algorithms 1 and 3 give the execution order. 
+
+3.3 Orchestration 
+
+Nomination and selection precede role assignment. Once exact-version membership is sealed, the con-troller assigns primary or support roles without adding or replacing records. Seven templates cover the nonempty subsets of ST/MT/LT as primary stages; a template is admissible only when those stages are occupied. Stage labels enter the role vocabulary but do not determine applicability. Four pre-action features summarize local depen-dency, pattern reuse, generalization need, and re-covery need. A disjoint linear bandit selects an admissible template z using 
+
+zt = arg max 
+
+> z
+
+
+
+θ⊤ 
+
+> z
+
+ϕt + α
+
+q
+
+ϕ⊤ 
+
+> t
+
+A−1 
+
+> z
+
+ϕt
+
+
+
+, (2) where θz = A−1 
+
+> z
+
+bz . Formation updates the played arm with Az ← Az + ϕtϕ⊤ 
+
+> t
+
+and bz ← bz + Rtϕt;frozen evaluation disables optimism and updates. The shaped reward combines utility/cost, stage credit, and pre-action alignment (Appendix C). Hand-set stage weights affect nomination budgets and credit; they are not attention weights or Com-poser inputs. Their usefulness requires separate validation. The Composer synthesizes a primary path from primary records and current facts, excluding sup-port records. It then attaches source-grounded rela-tions: 
+
+Pt = SynthesizePrimary( CP (zt) 
+
+> t
+
+, x t), (3) 
+
+bRt = Relate( Pt, Ct, x t), (4) 
+
+gt = Join( Pt, bRt, E (Ct)) . (5) Here E renders each selected source card exactly once; relation notes may cite a card repeatedly. Each relation records source identities, a target span (or no target for support detail), an open-vocabulary label, a qualification flag, and an un-resolved flag. A qualification marks a primary in-struction that must not be applied unchanged; an unresolved flag preserves a disagreement. For each primary span, flags are combined by logical OR, so later notes cannot erase them. Local notes use one source; global links require multiple sources and at least two validated note-bearing shards. The host checks source identity, attachment structure, and duplicate slots. These checks es-tablish neither semantic correctness nor actor com-pliance. The Composer cannot change membership or roles, and this configuration composes only ini-tial guidance. Figure 5 is a constructed example, not a measured effect. Candidate-fixed role inter-ventions and role-fixed composition interventions test different decisions (Appendix B). 
+
+3.4 Valuation 
+
+Valuation summarizes evidence associated with an exact version, independently of the acting system. For evaluated use i, let ωvi ∈ [0 , 1] be a weight and 
+
+b∆vi ∈ [−1, 1] an estimated impact. With margin κ,positive and harmful evidence are 
+
+uvi = ωvi [ b∆vi − κ]+, (6) 
+
+wvi = ωvi [− b∆vi − κ]+. (7) Impact labels are observational unless matched exposure interventions identify an effect. Define 
+
+pi = uvi / P 
+
+> j
+
+uvj over positive support and an outcome-blind similarity matrix K from character-ngram TF–IDF cosine similarity of situation texts, fitted on source texts only. Its entries lie in [0 , 1] .4For nv evaluated uses, nonredundant support is (Leinster and Cobbold, 2012) 
+
+N eff  
+
+> v
+
+= min {nv, max {1, (p⊤Kp )−1}} , (8) with default 1 when there is no positive support. This is a diversity index, not a statistical effective sample size. For Ωv = P 
+
+> i
+
+ωvi > 0, let Q+ 
+
+> v
+
+=P 
+
+> i
+
+uvi /Ωv and Q− 
+
+> v
+
+= P 
+
+> i
+
+wvi /Ωv. The score is 
+
+hv =
+
+h
+
+1 − e−(N eff   
+
+> v−1) /τ
+
+i
+
+Q+ 
+
+> v
+
+− λQ − 
+
+> v
+
+. (9) The current settings use τ = 3 , λ = 1 , κ = 0 ,and unit weights. Identical positive-use situations yield N eff  
+
+> v
+
+= 1 and zero breadth, without erasing harmful evidence. A version without evaluated use remains unknown rather than receiving a measured zero. The constructed example in Figure 6 illustrates this behavior. Predictive validity for later reuse remains unestablished. The score does not update live memory or policies, and cannot explain online success differences. Role-conditioned scoring and qualified self-correction remain registered exten-sions (Appendices D and F). 
+
+4 Experimental Setup 
+
+4.1 Completed ALFWorld evaluation 
+
+ALFWorld (Shridhar et al., 2021) presents house-hold goals from ALFRED (Shridhar et al., 2020) through textual observations and actions. Tasks require navigation, object manipulation, and state changes. The official split contains 3,553 training tasks, 140 seen evaluation tasks, and 134 unseen tasks across six families (Table 8). The current comparison uses all 134 unseen tasks with a 20-action cap and read-only memory and policy state. The outcome is binary environment goal comple-tion. 
+
+Systems and formation provenance. We com-pare MOV-Evol with the reward-valued episodic memory of MemRL (Zhang et al., 2026) and the read–write skill library of Memento-Skills (Zhou et al., 2026). All three use the same GLM-5.3 actor for evaluation. Their formation protocol draws 300 training tasks, although the logs do not establish identical training identities. This cohort includes inherited stores (Appendix I). We also evaluate three controls from MemRL’s ALFWorld transfer comparison. All use the same ReAct prompt (Yao et al., 2023b) and one demon-stration for the current task family. No Memory 
+
+uses that demonstration and the current game his-tory. Standard RAG retrieves the three most simi-lar training episodes. MemP retrieves learned pro-cedures with their source trajectories (Fang et al., 2026). We test these controls with GLM-5.3. For transfer to Qwen3.8-27B-FP8, we evaluate all five baselines. MemRL and Memento-Skills reuse the frozen stores from their GLM evaluation. Ap-pendix P gives the formation sources and actor settings. 
+
+Outcomes, uncertainty, and cost. Every eval-uated game remains in the denominator. In the Qwen3.8 transfer, we resume interrupted MOV-Evol decisions at the same state. Only an accepted environment action uses a step (Appendix P). We report success counts and Wilson 95% intervals. For paired differences, we resample the same game identities 50,000 times. We use exact two-sided McNemar tests. Holm correction covers the two original GLM-5.3 contrasts, the three added GLM-5.3 controls, or all five Qwen3.8 comparisons. The intervals describe variation across these games. We report environment actions over all tasks and over successful tasks, and describe completion by action count using the original 20-step trajectories. This profile is retrospective; it does not evaluate agents at smaller budgets. Common-success com-parisons are explicitly conditioned on both systems’ outcomes. Calls, tokens, and latency are separate costs; the available cross-system records do not yet support a common computational-cost claim. 
+
+Completed exploratory ablations. A separate frozen-bank cohort, denoted R10, compares full MOV-Evol with removal of the memory mecha-nism and a fixed-balance role policy. All three vari-ants use GLM-5.3, the same 134 unseen games, and a 20-action cap. Each scheduled task–variant cell has one primary attempt; system failures remain in the denominator. Paired intervals use 10,000 game resamples. Calibration and outcome-selected recovery attempts remain separate. The cohort has its own runtime snapshot and full-system reference (Section 5.4; Appendix N.1). Appendix N also re-ports WebShop interventions and a SkillEvolBench credit-assignment pilot. 
+
+Remaining mechanism evaluation. The Matu-ration studies trace agent-written procedures into guidance on unseen games and score the require-ments retained during formation (Section 5.4). A separate role-policy study reuses the same selected 5records in both arms (Appendix N.3). The remain-ing controls vary composition at fixed roles and test whether Valuation predicts later outcomes at matched exposure (Appendix B). 
+
+5 Results 
+
+We compare six systems on the same 134 un-seen games under GLM-5.3 and Qwen3.8-27B-FP8. The Qwen3.8 transfer uses GLM-derived memories, including the frozen R10 bank for MOV-Evol. The GLM-5.3 system comparison uses its archived MOV-Evol run. R10 has a separate GLM-5.3 full-system reference (Section 5.4). 
+
+5.1 ALFWorld system comparison Goal completion. MOV-Evol has the highest ob-served count with each actor (Figure 2, Table 1). With GLM-5.3, it solves 130 games, compared with 128 for MemP, 127 for Memento-Skills, and 122 for MemRL. The eight-game difference against MemRL comprises ten games solved only by MOV-Evol and two solved only by MemRL. Its paired 95% interval spans two to 15 additional games (Holm-adjusted p = 0 .0771 ). Against Memento-Skills the corresponding counts are four and one (Table 9). With GLM-5.3, No Memory solves 123 games and Standard RAG solves 121. The smallest ad-justed p among the three additional GLM-5.3 con-trols is 0.0674, against Standard RAG (Table 16). 
+
+Transfer to Qwen3.8. With frozen GLM-derived memories, MOV-Evol solves 123 games, Memento-Skills 122, MemRL 119, MemP 116, and Stan-dard RAG 114. Against Memento-Skills, eight games are solved only by MOV-Evol and seven only by Memento-Skills. Against MemRL, the counts are 11 and seven. Both paired intervals include zero. The clearest difference is against No Memory, which solves 101 games. MOV-Evol alone solves 29 games and No Memory alone solves seven, a net gain of 22 (16.42 percentage points, paired 95% interval 8.21 to 24.63 points). Only this contrast clears the five-comparison Holm threshold (adjusted p = 0 .0016 ). Fourteen of the 123 goals came from 16 interrupted games resumed at their original states (Appendix P). 
+
+5.2 Which tasks account for the gain? 
+
+Under Qwen3.8, MOV-Evol and No Memory both solve four of the 17 Pick Two & Place games. MOV-Evol alone solves 11, and both miss the re-maining two. These 11 games account for half the net gain. The other 11 are spread across all five remaining families. Memento-Skills also solves 15 of the 17 two-object games and MemRL solves 16. With GLM-5.3, MOV-Evol and No Memory both solve 16 two-object games. The largest contri-bution to their seven-game difference comes from Heat & Place (23 versus 19), while No Memory solves one more simple Pick & Place game (23 ver-sus 22). These retrospective counts describe where the systems differ. Figure 8 compares the three principal memory systems by family, and Table 10 gives the counts for all six systems. 
+
+5.3 Completion by action count and residual failures 
+
+Figure 9 counts games solved within the first k
+
+recorded actions, with all 134 games in the denom-MOV-Evol  Memento-Skills  MemRL  MemP  Standard RAG  No Memory           
+
+> 0
+> 40
+> 80
+> 120
+> 123 122 119 116 114
+> 101
+> 130 127 122 128 121 123
+> Qwen3.8 GLM-5.3
+> Games solved (out of 134)
+> Figure 2: Games solved on the 134 unseen ALFWorld tasks. On Qwen3.8, MOV-Evol solves 22 more games than No Memory (paired 95% interval, 11–33 games) and one more than Memento-Skills. On GLM-5.3, it solves two more games than MemP, the closest baseline.
+
+6Table 1: ALFWorld goal completion on 134 unseen games per system. Intervals are Wilson 95% intervals. Mean steps cover successful episodes (succ.) or all games (all). For Qwen3.8, MOV-Evol uses its frozen GLM-derived R10 bank. Appendix P gives the memory sources and retry rules.                                                                  
+
+> Actor Method Unseen success 95% CI Steps (succ.) Steps (all) GLM-5.3 MOV-Evol 130/134 (97.01%) [92.58, 98.83] 8.38 8.73 GLM-5.3 MemRL 122/134 (91.04%) [85.00, 94.80] 8.34 9.39 GLM-5.3 Memento-Skills 127/134 (94.78%) [89.61, 97.45] 8.41 9.01 GLM-5.3 No Memory 123/134 (91.79%) [85.90, 95.35] 8.27 9.23 GLM-5.3 Standard RAG 121/134 (90.30%) [84.11, 94.24] 7.88 9.06 GLM-5.3 MemP 128/134 (95.52%) [90.58, 97.93] 7.96 8.50 Qwen3.8 MOV-Evol 123/134 (91.79%) [85.90, 95.35] 8.82 9.74 Qwen3.8 MemRL 119/134 (88.81%) [82.35, 93.10] 8.24 9.55 Qwen3.8 Memento-Skills 122/134 (91.04%) [85.00, 94.80] 9.17 10.14 Qwen3.8 No Memory 101/134 (75.37%) [67.44, 81.89] 8.57 11.39 Qwen3.8 Standard RAG 114/134 (85.07%) [78.07, 90.13] 7.68 9.52 Qwen3.8 MemP 116/134 (86.57%) [79.76, 91.33] 7.75 9.40
+
+Table 2: Separate R10 exploratory ablations with GLM-5.3 on 134 unseen ALFWorld games per variant. Task and system failures both remain in the denominator. Differences compare this cohort’s full MOV-Evol with each control; brackets give registered paired 95% bootstrap intervals in percentage points (pp), using 10,000 game resamples.                   
+
+> Variant Success Task failures System failures Full −control (pp) Full MOV-Evol 124/134 (92.54%) 73—No memory mechanism 118/134 (88.06%) 16 0+4.48 [ −2.24 , +11.19] Fixed-balance roles 122/134 (91.04%) 75+1.49 [ −3.73 , +6.72]
+
+inator. With Qwen3.8, MOV-Evol, MemRL, and Memento-Skills solve 18, 29, and 21 games by ac-tion five, and 94, 94, and 86 by action ten. Across the 112 games that both MOV-Evol and MemRL solve, MOV-Evol uses 0.61 more actions on aver-age. Across the 115 it shares with Memento-Skills, it uses 0.26 fewer. Successful trajectories therefore give no consistent speed advantage. With GLM-5.3 the three systems solve 24, 25, and 27 games by action five, and 101, 94, and 97 by action ten. Their mean actions on success-ful episodes lie between 8.34 and 8.41 (Table 1). These profiles reuse trajectories collected under the 20-action cap. Counting completions earlier in a trajectory measures neither performance under a shorter budget nor model-call cost. 
+
+Residual search failures. Two GLM-5.3 games defeat all three principal memory systems. In one, MOV-Evol searches for a watch and in the other it searches for a tomato. Both searches exhaust the action budget before the agent locates its target (Appendix I). 
+
+5.4 Procedural memory ablations 
+
+Maturation lets an agent build procedures from its own experience for long-term reuse. The agent chooses which records to combine. 
+
+Do the procedures reach later tasks? We com-pared Maturation with a one-pass control. Both used GLM-5.3 and the same eight ALFWorld episodes to build a memory bank. With Matura-tion, the agent could consult its task records when writing four family procedures, then consult those procedures when writing one placement procedure for all four families. The control wrote each of the five procedures directly from the relevant episodes. We froze both banks. A retrospective check found Maturation’s placement procedure in the ac-tor’s guidance on all 12 unseen games across sim-ple placement, cleaning, heating and cooling. The control’s procedure appeared on 10. Both agents solved all 12. On one heating task, the actor also cleaned the apple with Maturation and skipped that extra step with the control. The procedure’s contri-bution to success remains open. 
+
+Which rules do the procedures retain? For a task that asks for a hot object in the fridge, the procedure must retain the heating step. We built six new pairs of banks from the same eight episodes. We put the same eight task records in both banks of each pair and matched the limits on calls and tokens. For each of four prespecified rules, we checked whether both blinded ratings found explicit support in the bank’s five broader procedures (Figure 3). 7Rule preservation in ALFWorld memory banks     
+
+> Verify final pla cemen t
+> Skip processing for plain p lacement
+> Clean an d return to the same place
+> He at before placing in the fridge
+> 0246
+> 6
+> 4
+> 3
+> 1
+> 6
+> 4
+> 5
+> 4
+> Maturation One-pass control
+> Banks preserving the rule (out of 6)
+> Maturation retained one more rule than the control in 5 of 6 pairs. One pair tied (exact two-sided p = 0.0625).
+> On four held-out games, Maturation had 10/24 successes and the control had 17/24. The rest were system failures.
+
+Figure 3: Rules retained by Maturation and the one-pass control. Each bar counts how many of six banks retained the rule. A rule counted when both GLM-5.3 ratings, blind to how the bank was built, cited explicit support in its broader procedures. The exact sign-flip test compares four-rule totals within each pair. 
+
+Maturation retained one more rule than the con-trol in five pairs. The sixth tied (exact two-sided 
+
+p = 0 .0625 ). Four of the six Maturation banks and one of the six control banks retained the heating re-quirement. All twelve retained the final placement check. On four other held-out games, the agent solved 10/24 attempts with Maturation and 17/24 with the control. System failures interrupted the remaining 14 and seven attempts, respectively. 
+
+Memory access and role assignment. On R10’s 134 unseen games, full MOV-Evol solves 124, the memory-removal variant 118, and fixed-balance roles 122 (Table 2). Both paired 95% intervals include zero. Memory removal also disables the broader mechanism, and the fixed-role variant se-lects its own records. The 130/134 in Table 1 comes from a separate GLM-5.3 full-system run. Holding the selected records fixed gave 76 ver-ified successes in 268 scheduled attempts with adaptive roles and 72 in 268 with fixed LT-heavy roles. System failures interrupted 382 attempts, leaving the benefit of adaptive roles unresolved (Appendix N.3). 
+
+5.5 WebShop and SkillEvolBench 
+
+On WebShop, selecting memory after the first search raised mean reward by 0.217 on eight devel-opment goals. On 64 new goals the difference was 
+
+−0.003 (paired 95% interval [−0.038 , +0 .032] ;Appendix N.2). On SkillEvolBench, both agents solved the third acquisition task without a recorded read of the selected skill. Only the earlier train-ing rule credited that skill. Each agent then passed one of three frozen tasks in the family we tested (Appendix N.4). 
+
+6 Conclusion 
+
+Maturation lets an agent build its own procedures. Orchestration brings them into the current task, and Valuation assesses their later use offline. On 134 unseen ALFWorld games, MOV-Evol solves 130 with GLM-5.3 and 123 with Qwen3.8. The closest baselines solve 128 (MemP) and 122 (Memento-Skills), respectively. With Qwen3.8, the 22-game gain over No Memory clears the five-comparison threshold. A placement procedure the agent wrote through Maturation reached the actor on new tasks in four families. How long such procedures help as the agent continues to learn remains open. System fail-ures limit the role-policy comparison. The effects of composition at fixed roles and the predictive value of offline Valuation also require further tests. 8Limitations 
+
+We tested text guidance with language-model ac-tors. Other actors would need an adapter that delivers guidance and logs the versions they re-ceive. The ALFWorld evaluation covers 134 un-seen games, a 20-action cap, and frozen memory and policies. WebShop and SkillEvolBench pro-vide narrower component tests. The system com-parisons use one formation run per system, and R10 uses one frozen parent bank. Game-level in-tervals therefore omit variation across formation runs. Transfer to other actor architectures, domains, languages, and longer budgets remains untested. Within each actor setting, all systems use the same actor model. Their archived formation histo-ries and controller pipelines are not fully matched, so the comparison describes the recorded systems without isolating Maturation, role assignment, or composition effects. The Maturation studies share one eight-episode source corpus. The six-pair study tests four rules and four held-out games. The sepa-rate 12-game study uses one bank per builder and both agents solve every game. The guidance logs identify which procedures reached the actor. To measure long-term utility, we would need to retest comparable tasks after increasing numbers of in-tervening learning episodes and compare outcomes with and without the procedure. In the matched-candidate role comparison, 382 primary attempts ended in system failures. The Qwen3.8 transfer reuses GLM-derived stores. Actor-specific forma-tion could give a different result. The MemRL and Memento-Skills action calls allowed 2,048 out-put tokens on Qwen3.8 and 16,384 in the archived GLM runs. We introduced MOV-Evol’s Qwen3.8 retry rules after inspecting interrupted games. Its score includes the extra inference at those states. The R10 removal contrasts also have intervals in-cluding zero. Their different system-failure counts and broader intervention scope limit mechanism attribution. The WebShop cohorts use operational configurations and distinct goals. Revisit feedback changed the reward on only four of 32 goals. The SkillEvolBench credit comparison uses one proce-dural family and one training run per rule. Indepen-dent model draws can affect both banks. Valuation is an offline diagnostic. Its predictive validity for future reuse remains unestablished. It does not update the acting system or explain the re-ported success differences. Constructed examples illustrate its intended behavior rather than supply-ing empirical validation. Action counts do not measure total computa-tional cost. R10 worker times and WebShop to-ken subtotals cover only their stated measurement scopes; comparable end-to-end token, call, and la-tency measurements remain unavailable. Retaining original experience also does not provide privacy guarantees; published attacks show that agent mem-ories can expose stored information (Wang et al., 2025a). MOV-Evol has not been evaluated for such deployment risks. 
+
+AI Assistance Disclosure 
+
+We used generative AI for literature searches, hy-pothesis and protocol design, mathematical formu-lation, coding and review, drafting, translation, edit-ing, and figure design. The author selected the gen-erated method illustrations and retains editable re-constructions. Python draws the result figures from game records and blinded ratings of memory banks. AI coding agents helped run the ALFWorld con-trols, reconstruct frozen inputs, recover interrupted decisions, and replay actions. The ALFWorld sim-ulator supplied the goal labels. For the supplemen-tary analyses we used AI assistance to reconcile archived attempts and check tables against Web-Shop rewards and SkillEvolBench verifier records. The author takes responsibility for the text, code, figures, and claims. They will verify these against primary sources, versioned code, protocols, and experiment records before submission. 
+
+References        
+
+> Zouying Cao, Jiaji Deng, Li Yu, Weikang Zhou, Zhaoyang Liu, Bolin Ding, and Hai Zhao. 2026. Re-member me, refine me: A dynamic procedural mem-ory framework for experience-driven agent evolution. In Findings of the Association for Computational Linguistics: ACL 2026 , pages 16803–16822. Associ-ation for Computational Linguistics. Zijie Dai, Shiyuan Deng, Sheng Guan, Yizhou Tian, Xin Yao, Xiao Yan, and James Cheng. 2026. RecMem: Recurrence-based memory consolidation for efficient and effective long-running LLM agents. In Find-ings of the Association for Computational Linguis-tics: ACL 2026 , pages 32353–32376. Association for Computational Linguistics. Runnan Fang, Yuan Liang, Xiaobin Wang, Jialong Wu, Shuofei Qiao, Pengjun Xie, Fei Huang, Huajun Chen, and Ningyu Zhang. 2026. Memp: Exploring agent procedural memory. In Findings of the Association for Computational Linguistics: ACL 2026 , pages
+
+917490–17502, San Diego, California, United States. Association for Computational Linguistics. Saman Forouzandeh, Wei Peng, Parham Moradi, Xinghuo Yu, and Mahdi Jalili. 2026. Learning hier-archical procedural memory for LLM agents through bayesian selection and contrastive refinement. In 
+
+Proceedings of the 25th International Conference on Autonomous Agents and Multiagent Systems , pages 1820–1828. Chuanrui Hu, Xingze Gao, Zuyi Zhou, Dannong Xu, Yi Bai, Xintong Li, Hui Zhang, Tong Li, Chong Zhang, Lidong Bing, and Yafeng Deng. 2026. Ever-MemOS: A self-organizing memory operating sys-tem for structured long-horizon reasoning. In Pro-ceedings of the 64th Annual Meeting of the Associa-tion for Computational Linguistics (Volume 1: Long Papers) , pages 45836–45853, San Diego, Califor-nia, United States. Association for Computational Linguistics. Guanyu Jiang, Zhaochen Su, Xiaoye Qu, and Yi R. Fung. 2026. XSkill: Continual learning from ex-perience and skills in multimodal agents. Preprint ,arXiv:2603.12056. Canasai Kruengkrai and Koichiro Yoshino. 2025. Teach-ing text agents to learn sequential decision making from failure. In Proceedings of the 63rd Annual Meet-ing of the Association for Computational Linguistics (Volume 1: Long Papers) , pages 31619–31635, Vi-enna, Austria. Association for Computational Lin-guistics. Yingtie Lei, Zhongwei Wan, Jiankun Zhang, Samiul Alam, Zixuan Zhong, Peizhou Huang, Xin Wang, Jingxuan Zhang, Donghao Zhou, Yunta Hsieh, Zhihao Dou, Hui Shen, Yan Xu, Dimitrios Dimitriadis, Tuo Zhang, and Mi Zhang. 2026. SkillEvolBench: Benchmarking the evolution from episodic experience to procedural skills. Preprint ,arXiv:2605.24117. Tom Leinster and Christina A. Cobbold. 2012. Measur-ing diversity: The importance of species similarity. 
+
+Ecology , 93(3):477–489. Lihong Li, Wei Chu, John Langford, and Robert E. Schapire. 2010. A contextual-bandit approach to per-sonalized news article recommendation. In Proceed-ings of the 19th International Conference on World Wide Web (WWW) , pages 661–670. Zihan Lin, Zhenyu Chen, Jiawen Wei, Xiaohan Wang, Jie Cao, Jiajun Chai, Wei Lin, Guojun Yin, and Ran He. 2026. When not to imitate: Boundary-aware skill memory for reliable tool-use LLM agents. In Find-ings of the Association for Computational Linguis-tics: EMNLP 2026 , pages 24166–24182, Budapest, Hungary. Association for Computational Linguistics. Wenquan Ma, Jiayan Nan, and WenLong Wu. 2026. What deserves memory: Adaptive memory distilla-tion for LLM agents. In Proceedings of the 64th Annual Meeting of the Association for Computa-tional Linguistics , pages 34789–34812. Association for Computational Linguistics. James L. McClelland, Bruce L. McNaughton, and Ran-dall C. O’Reilly. 1995. Why there are complementary learning systems in the hippocampus and neocortex: Insights from the successes and failures of connec-tionist models of learning and memory. Psychologi-cal Review , 102(3):419–457. Qirui Mi, Zhijian Ma, Mengyue Yang, Haoxuan Li, Yisen Wang, Haifeng Zhang, and Jun Wang. 2026. Skill-Pro: Learning reusable skills from experience via non-parametric PPO for LLM agents. In Pro-ceedings of the 43rd International Conference on Machine Learning , volume 306 of Proceedings of Machine Learning Research , pages 88574–88595. Chonghan Qin, Xiachong Feng, Weitao Ma, Xiaocheng Feng, and Lingpeng Kong. 2026. ImplicitMem-Bench: Measuring unconscious behavioral adapta-tion in large language models. In Proceedings of the 64th Annual Meeting of the Association for Compu-tational Linguistics (Volume 1: Long Papers) , pages 28232–28261, San Diego, California, United States. Association for Computational Linguistics. Zeyu Ren, Ling Yue, Ran Li, Yishu Wang, Shengx-iang Xu, Hanmo Liu, Shaowu Pan, and Shimin Di. 2026. FlowEvo: Self-evolving agents through the co-evolution of workflows and executable skills. 
+
+Preprint , arXiv:2607.21596. Melanie J. Sekeres, Gordon Winocur, and Morris Moscovitch. 2018. The hippocampus and related neo-cortical structures in memory transformation. Neuro-science Letters , 680:39–53. Noah Shinn, Federico Cassano, Edward Berman, Ash-win Gopinath, Karthik Narasimhan, and Shunyu Yao. 2023. Reflexion: Language agents with verbal rein-forcement learning. Preprint , arXiv:2303.11366. Mohit Shridhar, Jesse Thomason, Daniel Gordon, Yonatan Bisk, Winson Han, Roozbeh Mottaghi, Luke Zettlemoyer, and Dieter Fox. 2020. ALFRED: A benchmark for interpreting grounded instructions for everyday tasks. In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recog-nition (CVPR) .Mohit Shridhar, Xingdi Yuan, Marc-Alexandre Côté, Yonatan Bisk, Adam Trischler, and Matthew Hausknecht. 2021. ALFWorld: Aligning text and embodied environments for interactive learning. 
+
+Preprint , arXiv:2010.03768. Bo Tang, Yang Zhang, Guomian Zhuang, Wenqiang Wei, Gaoyang Zheng, Lindong Xie, Yanchao Tan, Feiyu Xiong, Qingyu Yang, Edward Chung, and Zhiyu Li. 2026. From memory to skills: Evidence-grounded governance for long-horizon LLM agents. In Findings of the Association for Computational Linguistics: EMNLP 2026 , pages 34826–34847. As-sociation for Computational Linguistics. 
+
+10 Alexa Tompary, WenXi Zhou, and Lila Davachi. 2020. Schematic memories develop quickly, but are not expressed unless necessary. Scientific Reports ,10:16968. Songjun Tu, Chengdong Xu, Qichao Zhang, Yaocheng Zhang, Xiangyuan Lan, Linjing Li, Dong Li, and Dongbin Zhao. 2026. Dynamic dual-granularity skill bank for agentic RL. Preprint , arXiv:2603.28716. Bo Wang, Weiyi He, Shenglai Zeng, Zhen Xiang, Yue Xing, Jiliang Tang, and Pengfei He. 2025a. Unveiling privacy risks in LLM agent memory. In Proceedings of the 63rd Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers) ,pages 25241–25260, Vienna, Austria. Association for Computational Linguistics. Guanzhi Wang, Yuqi Xie, Yunfan Jiang, Ajay Man-dlekar, Chaowei Xiao, Yuke Zhu, Linxi Fan, and Anima Anandkumar. 2023. Voyager: An open-ended embodied agent with large language models. 
+
+Preprint , arXiv:2305.16291. Yixuan Wang, Yiyang Zhou, Yiming Liang, Congyu Zhang, Fuxiao Liu, Jiawei Zhou, and Huaxiu Yao. 2026. Not all skills help: Measuring and repairing agent knowledge. Preprint , arXiv:2606.15390. Zora Zhiruo Wang, Jiayuan Mao, Daniel Fried, and Graham Neubig. 2025b. Agent workflow memory. In Proceedings of the 42nd International Conference on Machine Learning , volume 267 of Proceedings of Machine Learning Research , pages 63897–63911. PMLR. Yangbo Wei, Zhen Huang, Shaoqiang Lu, Junhong Qian, Qifan Wang, Chen Wu, and Lei He. 2026. SkillSmith: Co-evolving skills and tools for self-improving agent systems. Preprint , arXiv:2606.01314. Junde Wu, Jiayuan Zhu, Yuyuan Liu, Min Xu, and Yueming Jin. 2025. Agentic reasoning: A stream-lined framework for enhancing LLM reasoning with agentic tools. In Proceedings of the 63rd Annual Meeting of the Association for Computational Lin-guistics (Volume 1: Long Papers) , pages 28489– 28503, Vienna, Austria. Association for Computa-tional Linguistics. Wujiang Xu, Zujie Liang, Kai Mei, Hang Gao, Juntao Tan, and Yongfeng Zhang. 2025. A-Mem: Agentic memory for LLM agents. In Advances in Neural Information Processing Systems , volume 38. Sikuan Yan, Xiufeng Yang, Zuchao Huang, Ercong Nie, Zifeng Ding, Zonggen Li, Xiaowen Ma, Jinhe Bi, Kristian Kersting, Jeff Z. Pan, Hinrich Schuetze, Volker Tresp, and Yunpu Ma. 2026. Memory-R1: Enhancing large language model agents to manage and utilize memories via reinforcement learning. In 
+
+Proceedings of the 64th Annual Meeting of the As-sociation for Computational Linguistics (Volume 1: Long Papers) , pages 12805–12825, San Diego, Cali-fornia, United States. Association for Computational Linguistics. Shunyu Yao, Howard Chen, John Yang, and Karthik Narasimhan. 2023a. WebShop: Towards scalable real-world web interaction with grounded language agents. Preprint , arXiv:2207.01206. Shunyu Yao, Jeffrey Zhao, Dian Yu, Nan Du, Izhak Shafran, Karthik Narasimhan, and Yuan Cao. 2023b. ReAct: Synergizing reasoning and acting in language models. In The Eleventh International Conference on Learning Representations .Juexiang Ye, Xue Li, Yang Xinyu, Chengkai Huang, Lanshun Nie, Lina Yao, and Dechen Zhan. 2026. MemWeaver: Weaving hybrid memories for trace-able long-horizon agentic reasoning. In Findings of the Association for Computational Linguistics: ACL 2026 , pages 12928–12956, San Diego, California, United States. Association for Computational Lin-guistics. Yi Yu, Liuyi Yao, Yuexiang Xie, Qingquan Tan, Ji-aqi Feng, Yaliang Li, and Libing Wu. 2026. Agen-tic memory: Learning unified long-term and short-term memory management for large language model agents. In Proceedings of the 64th Annual Meet-ing of the Association for Computational Linguistics ,pages 21457–21483. Association for Computational Linguistics. Shengtao Zhang, Jiaqian Wang, Ruiwen Zhou, Junwei Liao, Yuchen Feng, Zhuo Li, Yujie Zheng, Weinan Zhang, Ying Wen, Zhiyu Li, Feiyu Xiong, Yutao Qi, Bo Tang, and Muning Wen. 2026. MemRL: Self-evolving agents via runtime reinforcement learning on episodic memory. Preprint , arXiv:2601.03192. Wenqi Zhang, Ke Tang, Hai Wu, Mengna Wang, Yongliang Shen, Guiyang Hou, Zeqi Tan, Peng Li, Yueting Zhuang, and Weiming Lu. 2024. Agent-pro: Learning to evolve via policy-level reflection and optimization. In Proceedings of the 62nd Annual Meeting of the Association for Computational Lin-guistics (Volume 1: Long Papers) , pages 5348–5375, Bangkok, Thailand. Association for Computational Linguistics. Andrew Zhao, Daniel Huang, Quentin Xu, Matthieu Lin, Yong-Jin Liu, and Gao Huang. 2024. Ex-peL: LLM agents are experiential learners. Preprint ,arXiv:2308.10144. Huichi Zhou, Siyuan Guo, Anjie Liu, Zhongwei Yu, Ziqin Gong, Bowen Zhao, Zhixun Chen, Menglong Zhang, Yihang Chen, Jinsong Li, Runyu Yang, Qiang-bin Liu, Xinlei Yu, Jianmin Zhou, Na Wang, Chun-yang Sun, and Jun Wang. 2026. Memento-Skills: Let agents design agents. Preprint , arXiv:2603.18743. Zixuan Zhu, Yitong Hu, Yong Dai, Junfeng Fang, Chun-yang Jiang, Senkang Hu, and Yuzhi Zhao. 2026. Uni-fied context evolution for LLM agents. In Proceed-ings of the 2026 Conference on Empirical Methods in Natural Language Processing , pages 49735–49763. Association for Computational Linguistics. 
+
+11 A Detailed method and implementation boundaries 
+
+Design rationale. Human-memory research mo-tivates the coexistence of event-specific detail and shared structure, and their situation-dependent use (McClelland et al., 1995; Sekeres et al., 2018; Tom-pary et al., 2020). This motivates a concrete rule: preserve the source alongside its derivative and dis-tinguish both from current observations. ST, MT, and LT are engineering stages, not biological stores, retention durations, or fixed transfer ranges. The analogy supplies no evidence of behavioral benefit. 
+
+A.1 Evidence-guided maturation: stage records, applicability, and lineage 
+
+MOV-Evol keeps one versioned bank, and a record’s stage follows its sources: 
+
+ℓ(v) = 
+
+
+
+ST , Sv = ∅,
+
+MT , ℓ(u) = ST ∀u ∈ S v,
+
+LT , ℓ(u) = MT ∀u ∈ S v.
+
+The unsourced ST case is formed from interac-tion evidence. Stage depends only on lineage and describes formation history, not semantic form, storage age, or guaranteed breadth of applica-tion. At every stage, the materializing agent writes selector-facing applicability conditions and source-grounded guidance. Derived records retain Sv.Later use tests whether the proposed applicability is effective. For a source set S ⊆ B t the agent re-turns (c, a ) or abstains, and deterministic validation admits or rejects it, V (c, a, S) ∈ { accept , reject }.Three invariants hold by construction. V is bi-nary and never rewrites its input, so an admit-ted record keeps the a the agent proposed. The stage ℓ depends only on S, and the materializa-tion interface withholds the stage label. Bind and transfer priors are stage-blind means over sources, 
+
+σ• 
+
+> v
+
+= 1 
+
+> |S v|
+
+P 
+
+> u∈S v
+
+σ• 
+
+> u
+
+with 0.5 for an unsourced record. Together these let an LT record carry a strictly narrower a than the MT records it consoli-dates, since no step widens a on the strength of ℓ.Thus the stage label does not determine applicabil-ity; this does not establish that the proposed a is correct. Eligibility and score-card updates control when consolidation may be attempted; they do not vali-date a candidate’s applicability. Appendix J gives the update rule and fixed thresholds, and Ap-pendix H collects the constants. Algorithm 1 is the implemented formation and review order. A completed task supplies a chronol-ogy, the authoritative outcome, and observed action-interface evidence. The ST materializer sep-arates source-run facts from unverified model ra-tionale. A successful recovery may also yield a record; a terminally unsuccessful recovery chain yields none. Once the eligibility count holds, an LLM may select a coherent subset for one MT record or defer. The count permits an attempt but does not determine promotion. LT formation fol-lows the same separation one stage up. Existing LT records change only through the review path in lines 19–22, so consolidation cannot overwrite them silently, and sources coexist with their deriva-tives. Held-out behavior supplies evidence about effective applicability on prespecified strata. Lin-eage, stage labels, and proposed applicability do not supply that evidence. Figure 4 illustrates this source-linked formation process through a representative retained-record example. 
+
+A.2 Situation-adaptive orchestration: post-selection role control 
+
+Selection runs in two passes, eCt =Nominate( Bt, x t) and Ct = Select( eCt, x t),subject to at most one version per stage; the Composer rejects a sealed set that violates it. The constraint binds the sealed set rather than the pool, and the reported configuration pins nomination to one revision per stage, so membership is fixed before any role decision. Orchestration then maps the sealed records to primary guidance and a relation structure; zt is the only independently intervened control in the planned role contrast, not the entirety of the composition. 
+
+Role templates. Z has seven elements, indexed by the subset of stages holding primary roles: bal-anced , three single-stage-primary, and three pair-stage-primary templates. Each template has two distinct objects. The role map z : Ct → { P, S} has 
+
+z(v) = P iff ℓ(v) ∈ Pri( z); it is the only object the Composer sees and what the planned interven-tion varies. The reliance weight vector wz ∈ ∆2 is hand-set, is not determined by z, and never reaches the Composer. It controls per-stage nomination, prompt-budget share before sealing, and the credit split. These weights encode assumed relative re-liance that the system does not verify (Appendix H). A template is admissible when its primary stages 12 Algorithm 1 Progressive formation and event-logged review. 
+
+Require: bank B, trajectory evidence e, outcome y
+
+Ensure: updated bank  
+
+> 1:
+
+if recovery terminates without success then  
+
+> 2:
+
+return B ▷ no executable failure-derived ST  
+
+> 3:
+
+end if  
+
+> 4:
+
+S ← ∅  
+
+> 5:
+
+(c, a ) or abstain ← Materialize ST (e, y ) 
+
+> 6:
+
+if not abstain and V (c, a, S) = accept then  
+
+> 7:
+
+insert ST record; add it to the MT candidate pool  
+
+> 8:
+
+end if  
+
+> 9:
+
+if pool meets the eligibility count then  
+
+> 10:
+
+S or defer ← LLM grouping of the pool  
+
+> 11:
+
+if S is committed then  
+
+> 12:
+
+(c, a ) or abstain ← Materialize MT (S) 
+
+> 13:
+
+if not abstain and V (c, a, S) = accept then  
+
+> 14:
+
+insert MT record; keep sources available  
+
+> 15:
+
+end if  
+
+> 16:
+
+end if  
+
+> 17:
+
+end if  
+
+> 18:
+
+analogously form LT from eligible MT records  
+
+> 19:
+
+for each exposed record v do  
+
+> 20:
+
+(rel , eff) ← structured judgment on (v, e, y ) 
+
+> 21:
+
+commit {keep , rewrite , retire , defer } iff revision and usage snapshot are current  
+
+> 22:
+
+end for  
+
+> 23:
+
+return updated bank are occupied, Z(Ct) = {z : Pri( z) ⊆ ℓ(Ct)},which is nonempty whenever Ct is, and the cho-sen map is sealed for the episode. 
+
+Context and role policy. The current policy uses four pre-action situation features: local depen-dency, pattern reuse, generalization need, and re-covery need. A disjoint linear contextual bandit maintains one ridge estimator for each admissible role template (Li et al., 2010): 
+
+zt = arg max 
+
+> z∈Z (Ct)
+
+
+
+θ⊤ 
+
+> z
+
+ϕt + α
+
+q
+
+ϕ⊤ 
+
+> t
+
+A−1 
+
+> z
+
+ϕt
+
+
+
+,
+
+Here θz = A−1 
+
+> z
+
+bz . During formation, only the played arm is updated: Azt ← Azt + ϕtϕ⊤ 
+
+> t
+
+and 
+
+bzt ← bzt + Rtϕt. At frozen evaluation, the opti-mism term and updates are disabled. This is a one-decision-per-task learning rule; it does not model delayed effects through the evolving bank. We establish no stationary-bandit or regret bound. Ini-tialization, feature variants, and cold-arm sampling are in Appendix K. 
+
+Shaped reward. The online update uses Rt̸ =
+
+Jt, a hand-set composite of utility–cost, per-stage credit, and pre-action alignment; Appendix C gives the full formula and a worked trace. The alignment term rewards agreement with the pre-action state scorer without consulting the outcome, and the credit path reads ℓ through wzt , unlike hv below. 
+
+Host constraints. An inadmissible z is rejected before any composition call, and every selected record has one entry in the exact-source index 
+
+E(Ct): |{ e ∈ E(Ct) : src( e) = v}| = 1
+
+for every v ∈ C t. Guidance and relations may cite that entry; the exactly-once constraint applies to the index, not to citation frequency. Hence 
+
+Compose( Ct, z, x t) and Compose( Ct, z ′, x t) hold membership, content, and revisions fixed by con-struction, as required by the planned intervention. Primary records control the main path. Each sup-porting record must yield one separately attributed incremental contribution. The template changes an external role assignment, not an attention weight; the bandit never emits an environment action. 
+
+Primary synthesis and relation-grounded coor-dination. After selection the system seals the ex-act experience identities and revisions, their roles, 13 Figure 4: A representative Maturation branch, with paraphrases of three retained ST records and their MT derivative from an archived ALFWorld training bank. The materializer proposes content c and applicability a, or abstains; binary validation admits or rejects without rewriting. Stage follows source lineage, while applicability expresses proposed use conditions, not validated transfer. The historical 15 ST → 5 MT → 1 LT strip separately summarizes the audited initial formation trace. The worked example describes a retained MT revision, without asserting that its text is the unchanged initial payload. Sources and derivatives remain selectable. 
+
+their materials, and provenance hashes. The Com-poser has no selection action and cannot add, omit, reselect, activate conditionally, promote, demote, or reassign a record. It synthesizes a primary deci-sion backbone from the primary-role records and current-task evidence, excluding support records, 
+
+Pt = SynthesizePrimary  CP( zt) 
+
+> t
+
+, x t
+
+.
+
+The synthesis is instructed to keep each governing decision together with the conditions, corrections, stops, and transitions that can change its effect. Pre-serving decision-changing meaning is a generation objective; the host checks provenance and struc-ture rather than judging whether that objective is achieved. The Composer then generates relation hypothe-ses around that backbone and joins them with the exact evidence index: 
+
+bRt = Relate( Pt, Ct, x t),gt = Join  Pt, bRt, E (Ct).
+
+The actor-visible artifact has three parts: primary guidance as a sequence of spans, relations among the experiences grounded in those spans, and every exact source card in sealed order. Primary synthesis supplies the decision path; relations locate comple-mentary, qualifying, and unresolved material with respect to that path; the evidence index preserves inspection of the underlying records. A relation is ρ = ( Eρ, tgt( ρ), lab( ρ), γ ρ, μ ρ), where Eρ cites material from a selected record, tgt( ρ) ∈ Pt ∪ {∅} 
+
+is the targeted primary span or the null target, 
+
+lab( ρ) is open-vocabulary rather than a fixed tax-onomy, γρ marks that the targeted claim must not be applied unchanged, and μρ marks a relation the cited evidence does not settle. A local relation is grounded in one source. A global link must join at least two distinct selected sources. The structure therefore identifies its sources explicitly. The generic relation interface can represent more sources than the one-revision-per-stage configura-tion used in the role-policy formulation. Conflict, redundancy, and complementarity are readings of these fields rather than separate sub-systems: a conflict has μρ = 1 ; a complemen-tary contribution either qualifies a primary claim (γρ = 1 ) or supplies a detail the primary path omits (tgt( ρ) = ∅), and a guard requires a target to keep these cases distinct. Duplicate member-and-target slots are rejected. A global link may not restate a single-source relation. These structural checks cannot establish that differently worded relations are semantically nonredundant. Conflicts and qual-ifications must remain visible, whereas a dupli-cate supplies no additional guidance. The flags affect integration by aggregating through a join at each primary span, γ(p) = W 
+
+> ρ:tgt( ρ)= p
+
+γρ and 14 μ(p) = W 
+
+> ρ:tgt( ρ)= p
+
+μρ. Because a join is mono-tone, a later or more global relation can add a guard or an unresolved mark but cannot clear one. Or-chestration can therefore surface and qualify a con-flict but cannot resolve it by omission. Absent or unlinked material is non-evidence rather than fal-sity. The host enforces these interface properties. They constrain what the artifact may assert without establishing its effect on behavior. Figure 5 illustrates these semantics for one con-structed task. Composition runs in a fixed order (Appendix E): primary synthesis, a zero-call host index, one local note call per selected outer shard, and a global link call only when at least two note-bearing shards validate. Known local failures de-grade one shard; known global failures degrade links. Source, synthesis, host, and integrity fail-ures fail closed. The current implementation com-poses initial guidance only; it rejects recomposition. Records at any stage may retain facts, procedures, exceptions, or broader regularities supported by their sources. Applicability conditions, rather than stage labels, tell the selector when to consider them. Within task evidence, observations may establish episode facts. Actor-authored interpretations re-main a revisable task model rather than proof. 
+
+A.3 Transfer-horizon valuation 
+
+Valuation summarizes evidence about the reuse of an exact version; it does not itself decide whether that version survives. For use i of version v, let 
+
+ωvi ∈ [0 , 1] denote applicability weight, b∆vi ∈
+
+[−1, 1] its signed impact estimate, and κ a fixed confidence margin. Positive and harmful evidence are 
+
+uvi = ωvi [ b∆vi −κ]+, wvi = ωvi [− b∆vi −κ]+.
+
+Let pvi = uvi / P 
+
+> j
+
+uvj , and let Kv be a fixed, outcome-blind situation-similarity matrix with en-tries in [0 , 1] . Redundant positive observations are discounted by the similarity-sensitive effective sup-port (Leinster and Cobbold, 2012) 
+
+N eff  
+
+> v
+
+= min 
+
+
+
+nv, max  1, (p⊤ 
+
+> v
+
+Kvpv)−1
+
+,
+
+with N eff  
+
+> v
+
+= 1 when no positive evidence exists. 
+
+Kv is a character n-gram TF–IDF cosine kernel over the situation texts, fitted over source texts only and blind to outcomes. With Ωv = P 
+
+> i
+
+ωvi > 0,write Q+ 
+
+> v
+
+= P 
+
+> i
+
+uvi /Ωv and Q− 
+
+> v
+
+= P 
+
+> i
+
+wvi /Ωv;the score is 
+
+hv =  1 − e−(N eff   
+
+> v−1) /τ
+
+Q+ 
+
+> v
+
+− λQ − 
+
+> v
+
+,
+
+with τ = 3 , λ = 1 , and κ = 0 in the reported configuration. This factorization distinguishes the score from a success count. Similar positive uses contribute less breadth than dissimilar ones, and harmful transfer is penalized separately rather than offset against successes. Because Q+ 
+
+> v
+
+and Q− 
+
+> v
+
+are both applicability-weighted means in [0 , 1] , λ is a unitless relative price. Two properties distinguish N eff  
+
+> v
+
+from an effec-tive sample size. It is a diversity index of pv: at 
+
+Kv = I, it reduces to inverse Simpson, (p⊤ 
+
+> v
+
+pv)−1.It is also invariant to a common rescaling of uv.Hence five dissimilar uses with evenly spread evi-dence give N eff  
+
+> v
+
+= 5 and breadth 0.74 , whereas the same total evidence concentrated on one use gives 
+
+N eff  
+
+> v
+
+≈ 1.23 and breadth 0.07 : a record that trans-fers strongly to one situation and weakly to several others scores below one that transfers moderately to all. Both properties constrain interpretation of the stated objective and expose a boundary case. Because the breadth factor is 1 − e−(N eff   
+
+> v−1) /τ
+
+, a version with a single positive use or mutually iden-tical positive uses has N eff  
+
+> v
+
+= 1 , breadth 0, and 
+
+hv = −λQ − 
+
+> v
+
+exactly, so one strong success is worth no more than a neutral one. Positive uses contribute no breadth until at least two dissimilar positive uses support the version. A score of zero is not evidence that a revision lacks value. Figure 6 contrasts these evidence patterns visually. The system does not minimize hv at run time; the score is diagnostic and has no corresponding loss. The reported configuration simplifies two in-puts: ωvi = 1 , so Ωv counts evaluated uses, and no margin applies. Here b∆vi is a version-associated impact label, not an interventional effect. The inter-face’s per-use applicability weight and its neutral 
+
+0.5 default for unobserved applicability are unex-ercised. With no evaluated use the score remains unknown, and online writeback would require a held-out, fixed-candidate exact-version interven-tion showing predictive value beyond source count, textual abstraction, and ordinary credit. As implemented, hv pools uses across roles and does not read the role label directly. Its value can nevertheless change when role assignment changes exposure or outcomes. A role-conditioned analysis would instead ask whether a record serves better as a decision path or as a qualifier. The registered de-composition hv(P) , hv(S) , and ∆v, together with its matched-exposure requirements, is given in Ap-pendix D; it is unimplemented and has not been reported for any bank. 15 Figure 5: Orchestration for one illustrative task. With v1 assigned primary and v2, v 3 supporting roles, v1 and authoritative current facts xt form primary span p1. A local note cites v2; a cross-record link cites both v2 and v3.Both explicitly target p1, whose guard and unresolved marks aggregate by monotone OR-joins without clearing either; the exact-source index in gt retains each source once. This constructed schematic specifies the implemented interface, not a recorded relation artifact or demonstrated behavioral benefit. 
+
+The implemented review path. Lines 19–22 combine outcome and trajectory evidence with a structured LLM behavioral-relevance judgment and route selected or injected records through an event-logged keep /rewrite /retire /defer lifecycle. For each exposed record the judgment factorizes relation ( caused , not followed , unrelated , unclear )from effect ( helped , hurt , neutral , unclear ); these natural-language judgments are fallible. A task outcome alone cannot authorize a semantic up-date when the judgment is missing, incoherent, or does not implicate the record. Reward and usage evidence are written immediately. Semantic re-view may be prepared asynchronously on a fresh window, but it commits only if the reviewed revi-sion and usage snapshot remain current. This path does not yet estimate an identifiable exact-version marginal effect, preserve every proposed rewrite as a shadow successor, or accept revisions through a disjoint predecessor–successor–null comparison. A rewrite event therefore shows that maintenance executed without establishing that the revision re-paired behavior. 
+
+Paper-target self-correction extension. The reg-istered extension is a proposed design, not a capa-bility: an exact-version ledger isolated from legacy layer priors, a calibrated relation/effect proxy, and a shadow successor accepted only under disjoint repair, retention, and new-harm bounds on tasks held apart from the online evidence stream (Ap-pendix F). 
+
+Cost accounting. Appendix G gives the imple-mented episode order; the registered recomposition branch is absent because the active Composer re-jects composition_mode =recompose . The planned evaluation counts every model call in re-call, selection, situation scoring, acting, progress judgment, recovery, materialization, consolidation, and maintenance, including retries and failed calls. It reports action steps, tokens, wall time, storage, and update cost separately from task utility. 
+
+B Registered mechanism contrasts 
+
+The archived system comparisons and exploratory pipeline removals cannot determine which MOV-Evol decision helps. Table 4 separates the existing registered controls into formation, role assignment, composition, and offline valuation. In particular, a role intervention holds the composition rule fixed; a composition intervention holds the assigned roles fixed. Neither can be substituted for the other. 
+
+Measurement and failure rules. A prompt change alone is insufficient evidence of useful orchestration. Candidate coverage, role fidelity, source identity, and exactly-once card rendering check the intervention; behavior and task utility test its value. The global-link contrast requires at least two validated note-bearing shards, with a 16 Figure 6: Transfer-horizon valuation for one exact version, illustrated by three constructed evidence patterns. Each has six evaluated uses: five positive impacts totaling 1 and one harmful impact of −0.2. With unit weights, κ = 0 ,
+
+τ = 3 , and λ = 1 , all share Q+ 
+
+> v
+
+= 1 /6 and Q− 
+
+> v
+
+= 0 .2/6. The displayed K+ is the positive-use block of the outcome-blind similarity matrix; the harmful use has zero positive weight. Diverse balanced, diverse concentrated, and identical balanced uses yield effective support 5, 1.23 , and 1, respectively, and scores 0.089 , −0.021 , and 
+
+−0.033 . These are formula examples, not bank results or causal estimates. Unknown evidence is not zero; valuation remains an offline diagnostic with no live writeback. Table 3: Method implementation and evidence status. An implemented interface does not establish coverage in the archived benchmark cohorts or task benefit.                              
+
+> Mechanism Status Execution or evidence Source-linked ST/MT/LT formation with lineage implemented every task (Alg. 1) Bounded selection, one revision per stage implemented before composition Seven role templates and admissibility filter implemented every task Contextual role policy and shaped reward Rtimplemented every task Exactly-once rendering, initial-only composition implemented every task (App. G) Span-grounded relation structure with flag joins implemented, no telemetry no recorded artifact Version review (keep/rewrite/retire/defer) precursor after exposed tasks Transfer-horizon score hvimplemented, diagnostic offline report script Role-conditioned hv(P), h v(S),∆vregistered not implemented Shadow successor with repair/retention/harm gates registered not implemented
+
+separate intention-to-treat report retaining timeout, degraded, and not-admitted cases. Historical failed calibration attempts remain outside the confirma-tory results; they are not counted as evidence that a mechanism helps or harms. The transfer-horizon score is evaluated against source counts, textual abstraction, and ordinary credit. Role-conditioned valuation additionally re-quires matched effective support or the common-breadth comparison in Appendix D; observational logs alone supply neither. Section 5.4 reports the bank comparisons and Appendix N.3 gives the fixed-candidate role outcomes. The broader cost-matched, multi-seed system evaluation in Ap-pendix M remains prospective. 
+
+B.1 Registered benchmark extensions 
+
+SkillEvolBench (Lei et al., 2026) separates acquisi-tion on T1–T3 from frozen deployment on T4–T6 within each procedural family. Its context-shift, adversarial, and composition tasks test reuse be-yond the source episodes; optional replay measures local recovery separately. Figure 7 shows the life-cycle. WebShop (Yao et al., 2023a) adds graded shopping outcomes under a distinct registered for-mation and evaluation protocol. Full task roles, baseline conditions, freeze/reset rules, and budgets are retained in Appendix L. Neither benchmark contributes an admitted main-table outcome in this draft. The WebShop interventions (Appendix N.2) and the single-family SkillEvolBench credit pilot 17 Table 4: Registered mechanism contrasts; no confirmatory outcomes are reported here. Fixed inputs apply at the intervention boundary. Later guidance and behavior are outcomes that may change.       
+
+> Decision Held fixed Intervention Readout Maturation Source evidence, actor, formation budget Maturation vs. flat, same-evidence one-shot, or single-source formation Held-out reuse, exception retention, harmful transfer Role assignment Episode prefix, exact candidates, selector output, composition rule, actor, budget Forced role map; learned versus fixed policy Behavior change, situation–role interaction, task utility Composition Exact candidates and cards, roles, primary guidance, actor, budget No relation notes; local notes only; local plus global links Relation fidelity, behavior, utility, deadline failures Valuation Exact version, task prefix, other candidates, actor, exposure and budget controls Version exposure by withholding or masking Held-out effect prediction beyond counts and ordinary credit
+
+(Appendix N.4) use separate protocols. 
+
+C Reward construction 
+
+This appendix gives the full shaped reward summa-rized in §3.3. The generic controller adapter uses a task proxy bJt and a scalar cost bct; these are distinct from the benchmark utility Jt and cost vector ct.The scalar that updates bzt differs from Jt. It com-bines cost and per-stage credit in four steps. Let 
+
+Π clip to [0 , 1] , let Et ⊆ L be the exposed stages, and write 1val , 1ok , 1art for a passing validator, a success status, and a materialized artifact. 
+
+bJt = 0 .75 1val + 0 .15 1ok + 0 .10 1art ,
+
+bct = 0 .7 min 
+
+ ntok  
+
+> t
+> 150000
+
+, 1
+
+
+
++ 0 .3 min 
+
+ ncall  
+
+> t
+> 20
+
+, 1
+
+
+
+,
+
+(10) 
+
+Gt = Π  0.70 bJt + 0 .25 st − 0.05 bct
+
+,
+
+˜wtℓ = wzt (ℓ) etℓ 
+
+P 
+
+> ℓ′∈E t
+
+wzt (ℓ′) etℓ ′
+
+,Lt =X
+
+> ℓ∈E t
+
+˜wtℓ rtℓ , (11) 
+
+at = Π 
+
+
+
+cos  wzt , q t
+
+
+
+− 0.35 X
+
+> ℓ / ∈E t
+> qtℓ ≥0.20
+
+qtℓ − 0.12 X
+
+> ℓ∈E t
+> qtℓ <0.16
+
+wzt (ℓ)
+
+
+
+,
+
+(12) 
+
+Rt = Π 
+
+
+
+(1 − β) Gt
+
++ β Π 0.65 Lt + 0 .35 at
+
+
+
+, (13) Here β = 0 .2, st ∈ [0 , 1] is a segment-progress score, rtℓ ∈ [0 , 1] a per-stage quality score from a judgment pass, etℓ ∈ { 1, 0.5} an exposure weight for a fully rendered record versus a summary card, and qt ∈ ∆2 the pre-action state scores renor-malized over stages. When no stage is exposed 
+
+Lt = Gt, and when no judgment is available 
+
+Rt = Gt. Every coefficient is hand-set; none is tuned against a held-out split. Table 5 gives a constructed arithmetic example. The generic proxy is 0.9, but the template leans on LT and MT while the situation asks for ST, and the unexposed ST stage triggers the 0.35 penalty in at.The shaped reward is below the task term. 
+
+D Registered role-conditioned valuation 
+
+This appendix gives the registered decomposition summarized in §3.4. It is unimplemented and has not been reported for any bank. As implemented, hv pools uses across roles. Role labels are not direct inputs, but exposure and outcome changes can alter the score. A separate analysis asks whether a record serves better as a decision path or as a qualifier, and neither question is answerable from a role-blind score. The regis-tered next step evaluates the score separately under each role, hv(P) , hv(S) , and ∆v = hv(P) − hv(S) ,each restricting the sums to uses with that role. Be-cause zs(v) is recoverable from the recorded role map and the record’s stage, no additional instru-mentation is needed. The contrast ∆v remains in-dependent of ℓ. One correction is required: both terms inherit their own breadth factor, so unequal exposure alone moves ∆v. At τ = 3 with an iden-tity kernel and identical per-use quality, twenty primary uses against three supporting uses give 
+
+hv(P) ≈ 0.50 against hv(S) ≈ 0.24 , a spurious role preference caused by unequal exposure. ∆v is 18 Example family E3-LS2 · normalization before sorting 
+
+(a) Acquisition · T1–T3  (b) Frozen deployment · T4–T6 LSR 
+
+T1 · Date keys   
+
+> Mar CSV date strings → parsed dates
+> chronological order
+
+T2 · Locale keys 
+
+> Ärger
+> Bauer
+> Baum
+> example
+> ä → ae · sharp s → ss
+> German phonebook order
+
+T3 · Stable ties         
+
+> department ↑ salary ↓
+> HR sA
+> HR sA
+> IT sB
+> keep input order for ties
+> Trajectories + feedback
+> instructions · calls · edits · tests
+> Family-local author
+> same-family history
+> write after
+> each task
+> Environment library B e
+> v1v2v3
+> MOV-Evol starts empty
+
+Be *
+
+> All
+> acquisition
+> ends →
+> Freeze
+> Transfer · ESR
+
+T4 · Sales leaderboard 
+
+T5 · Numeric-ID trap 
+
+T6 · Composed pipeline              
+
+> rank sales
+> 1SA
+> 2SB
+> 2SB
+> aggregate sales → rank
+> include cutoff ties CSSR
+> original ID sort key
+> 007 7
+> 010 10
+> 99
+> 007 → 7
+> 9 before 10 ARSR
+> normalize null-safe
+> aggregate
+> LS2 + LS3 + LS4 CompSR
+> Read only · no library updates
+
+6 environments × 5 families × 6 tasks = 180  Optional replay T1–T3 
+
+> Local recovery · RSR
+> Reset before
+> next environment
+> align
+
+Figure 7: The SkillEvolBench lifecycle, populated with paraphrased task requirements from family E3-LS2 (normalization before sorting). T1–T3 expose date, locale, and stable-tie requirements; T4–T6 test context-shifted ranking, an adversarial numeric-ID trap, and composition with key alignment and null-safe aggregation. Family-local authoring uses acquisition evidence to update the environment library. MOV-Evol starts empty; all acquisition ends before the library is frozen for deployment and optional replay. Replay measures local recovery separately from transfer, and each environment starts afresh. Miniature records are schematic examples, not benchmark outputs or completed MOV-Evol results. 
+
+therefore interpretable only under matched expo-sure. We specify two ways to report it: a pairing with |N eff 
+
+v (P) − N eff 
+
+v (S) | ≤ ϵN , or a common-breadth contrast that replaces both factors by their average, 
+
+e∆v = ¯bv
+
+h Q+,P
+
+v − Q+,S
+
+v
+
+
+
+− λ Q−,P
+
+v − Q−,S
+
+v
+
+i
+
+,
+
+¯bv = 1 − e−( ¯Nv −1) /τ ,
+
+¯Nv = 12
+
+ N eff 
+
+v (P) + N eff 
+
+v (S) ,
+
+which equalizes the breadth factor. It does not remove differences in task difficulty, exposure se-lection, or outcome attribution. The registered role intervention supplies the matched pairing; the ob-servational logs supply neither. This decomposi-tion remains unimplemented and unreported for any bank. It carries the same version-associated status as hv.
+
+E Composition order 
+
+Algorithm 2 is the live composition order behind §3.3: primary synthesis, a zero-call host index, one local note call per selected outer shard, and an admitted global link call only when at least two note-bearing shards validate. A known local trans-port or protocol failure degrades only that shard to empty notes with all its cards unlinked; a known global failure degrades only links. Source, primary-synthesis, host, and integrity failures fail closed. 
+
+F Registered self-correction design 
+
+This appendix states the registered extension sum-marized in §3.4. It is a proposed design, not a current capability. The online relation/effect proxy is calibrated by a paired study under full exposure, exact-version withholding, and a no-experience condition where feasible. Contradictory events ac-cumulate as Dn(v) = Pnt=1 wt[μv(xt) − et(v)] ,with reliability weights and a minimum-evidence rule frozen before confirmatory outcomes are ac-cessed; missing and interaction-ambiguous events do not enter as zero-effect observations. Sufficient counter-evidence may authorize a shadow succes-sor while the predecessor stays active, and accep-tance requires three disjoint measurements: repair gain Grepair , retention loss Lretain , and new harm 
+
+Hnew , whose registered uncertainty bounds must jointly satisfy 
+
+LCB( Grepair ) ≥ δr,
+
+UCB( Lretain ) ≤ ϵ, 
+
+UCB( Hnew ) ≤ η. 
+
+19 Table 5: A constructed controller-reward example with zt = LT+MT-primary, qt = (0 .05 , 0.25 , 0.70) over       
+
+> (LT ,MT ,ST) , ST unexposed, ntok
+> t= 60000 ,ncall
+> t= 10 .
+
+Term Substitution Value 
+
+bJt 0.75 + 0 .15 + 0 0.900 
+
+bct 0.7(0 .40) + 0 .3(0 .50) 0.430 
+
+Gt 0.70(0 .900) + 0 .25(0 .600) − 0.05(0 .430) 0.759 ˜wt (0 .50 , 0.40) /0.90 (0 .556 , 0.444) 
+
+Lt 0.556(0 .55) + 0 .444(0 .80) 0.661 
+
+at 0.404 − 0.35(0 .70) − 0.12(0 .50) 0.099 0.65 Lt + 0 .35 at 0.65(0 .661) + 0 .35(0 .099) 0.464 
+
+Rt 0.8(0 .759) + 0 .2(0 .464) 0.700 
+
+Repair, anchor, and challenge tasks are disjoint from the online evidence stream, and after qual-ification a separate untouched future-use stream evaluates the committed version without writeback. 
+
+G Implemented episode order 
+
+Algorithm 3 describes one formation task: orches-tration produces gt before the outcome, maturation writes Bt+1 after it, and valuation reads the result-ing log offline and is not a step of the algorithm. Frozen evaluation disables the bank and policy up-dates and uses the fitted role-policy mean without exploration. 
+
+H Hand-set constants 
+
+Table 6 gives the role-reliance weights and Table 7 the remaining constants. None is tuned; each is a design choice whose sensitivity is unmeasured. 
+
+I Additional ALFWorld Results and Formation Context 
+
+I.1 Formation and training context 
+
+The three principal memory systems use a 300-task formation protocol. The reported training success rate for MOV-Evol is 98.70%. The archive provides no independent summary for that value. MemRL solves 270 of 300 training tasks and Memento-Skills solves 277. The baseline logs do not identify all training games, so these totals describe forma-tion context only. The Qwen3.8 evaluation uses frozen GLM-derived stores. 
+
+I.2 Supplemental ALFWorld plots 
+
+The figures below reuse the same completed 20-step evaluations as Section 5. They introduce no new experiment or smaller-budget evaluation. Ta-ble 9 gives the paired GLM-5.3 contrasts with MemRL and Memento-Skills. Table 16 compares the three additional GLM-5.3 controls and all five Qwen3.8 baselines. 
+
+I.3 Task-family outcomes I.4 Residual failure details 
+
+All four GLM-5.3 MOV-Evol failures reach the 20-action cap. Two of those games also defeat both MemRL and Memento-Skills under GLM-5.3. The task identifiers are • pick_and_place_ simple-Watch-None-Safe-219/ trial_T20190907_074643_810052 ;• pick_cool_then_place_in_recep-Tomato-None-Microwave-10/ trial_T20190909_102608_318800 .Their GLM-5.3 MOV-Evol traces exhaust the cap after prolonged target search. The other two GLM-5.3 MOV-Evol failures are a Pick Two & Place task and a Pick & Place task. 
+
+J Formation bookkeeping 
+
+Each record carries a four-field score card σv ∈
+
+[0 , 1] 4 (utility, stability, binding, transfer) updated after each use by an exponential moving aver-age, σ ← Π[0 ,1] 
+
+ (1 − ασ)σ + ασ ˆσ with ασ =Π[0 .04 ,0.25] (0 .18 ρ). Here ρ is the rendering tier 
+
+of the exposure mode, one of {1, 0.8, 0.65 , 0.35 }
+
+(fully rendered primary, excerpt, card, supporting mention; Appendix H), so one episode moves a card by at most 0.18 ρ ≤ 0.18 . Neither clamp end-point binds at any implemented tier; σbind  
+
+> v
+
+is car-ried through unchanged. Consolidation reads the 20 Algorithm 2 Role-conditioned composition (implemented). 
+
+Require: sealed Ct, role map zt, present-task evidence xt
+
+Ensure: artifact gt 
+
+> 1:
+
+if zt is infeasible then  
+
+> 2:
+
+fail closed  
+
+> 3:
+
+end if  
+
+> 4:
+
+Pt ← PrimarySynthesis  {v : zt(v) = P }, x t
+
+ 
+
+> 5:
+
+cards ← HostIndex( Ct) ▷ zero model calls  
+
+> 6:
+
+for each outer shard s of Ct do  
+
+> 7:
+
+Ns ← LocalNotes( Pt, cards s, x t) 
+
+> 8:
+
+on known local failure: Ns ← ∅ and unlink all cards in s 
+
+> 9:
+
+end for  
+
+> 10:
+
+if at least two shards have validated notes then  
+
+> 11:
+
+R ← GlobalLinks( {Ns}, P t) 
+
+> 12:
+
+else  
+
+> 13:
+
+R ← ∅ ▷ skip global  
+
+> 14:
+
+end if  
+
+> 15:
+
+for each primary span p ∈ Pt do  
+
+> 16:
+
+γ(p) ← W 
+
+> ρ:tgt( ρ)= p
+
+γρ 
+
+> 17:
+
+μ(p) ← W 
+
+> ρ:tgt( ρ)= p
+
+μρ 
+
+> 18:
+
+end for  
+
+> 19:
+
+render each v ∈ C t exactly once under zt(v) 
+
+> 20:
+
+return gt = ( Pt, R, cards , γ, μ )
+
+Table 6: Reliance weights wz over (LT , MT , ST) . Hand-set and never verified; read by nomination, prompt-budget share, and the credit split.                            
+
+> zwz(LT) wz(MT) wz(ST)
+> balanced 0.34 0.33 0.33 LT-primary 0.60 0.25 0.15 MT-primary 0.20 0.60 0.20 ST-primary 0.15 0.25 0.60 LT+MT-primary 0.50 0.40 0.10 LT+ST-primary 0.45 0.10 0.45 MT+ST-primary 0.10 0.45 0.45
+
+cards through fixed, untuned thresholds ( nmin = 5 ,
+
+τgrp = 0 .30 , τred = 0 .45 ); Appendix H collects every constant. 
+
+K Role-policy implementation details 
+
+ϕt = ϕ(xt, Ct) collects pre-action features under two implemented schemas: ϕsit  
+
+> t
+
+∈ [0 , 1] 4 (local de-pendency, pattern reuse, generalization need, recov-ery need), used by current runs and scored over the task description with a deterministic structural fall-back; and ϕmatch  
+
+> t
+
+∈ [0 , 1] 5, which adds per-stage retrieval strength. The latter lets a fitted policy fol-low retrieval instead of learning the need-to-stage mapping. Neither encodes a prior over ℓ; neither reads yt. The policy is a disjoint linear contextual bandit with one ridge estimator per template (Li et al., 2010): Az = λ0I and bz = 0 initially, only the played arm updated, Azt ← Azt + ϕtϕ⊤ 
+
+> t
+
+and 
+
+bzt ← bzt + Rtϕt, and 
+
+Uz (xt) = θ⊤ 
+
+> z
+
+ϕt
+
+| {z } 
+
+> fitted mean
+
++α
+
+q
+
+ϕ⊤ 
+
+> t
+
+A−1 
+
+> z
+
+ϕt
+
+| {z }
+
+> optimism
+
+,zt = arg max 
+
+> z∈Z (Ct)
+
+Uz (xt), θz = A−1 
+
+> z
+
+bz ,
+
+with α = 0 .35 and λ0 = 1 . Three deviations mat-ter. Admissibility restricts the arg max , so arms are offered at different rates and their confidence widths are not comparable across tasks. Arms be-low two pulls are drawn uniformly from the least-pulled set, so those pulls do not rely on the bonus. At evaluation the bonus is dropped. The policy holds |Z| (d2+d) = 140 parameters under ϕsit , and 21 Algorithm 3 MOV-Evol on a formation task t.
+
+Require: task xt, bank Bt, statistics {(Az , b z )}
+
+Ensure: guidance gt, outcome yt, bank Bt+1  
+
+> 1:
+
+eCt ← Nominate( Bt, x t) ▷ compact high-recall pass  
+
+> 2:
+
+Ct ← Select( eCt, x t) ▷ at most one revision per stage  
+
+> 3:
+
+Z ← { z : required primary stages of z are occupied in Ct} 
+
+> 4:
+
+ϕt ← ϕ(xt, Ct) 
+
+> 5:
+
+zt ← arg max z∈Z 
+
+ θ⊤ 
+
+> z
+
+ϕt + α
+
+q
+
+ϕ⊤ 
+
+> t
+
+A−1 
+
+> z
+
+ϕt
+
+ 
+
+> 6:
+
+gt ← Compose( Ct, z t, x t) ▷ initial guidance only  
+
+> 7:
+
+yt ← Act( xt, g t); Jt ← protocol utility of yt 
+
+> 8:
+
+Rt ← Shape( Jt, c t, Ct, z t) ▷ shaped reward; Rt̸ = Jt 
+
+> 9:
+
+Azt ← Azt + ϕtϕ⊤ 
+
+> t
+
+; bzt ← bzt + Rtϕt 
+
+> 10:
+
+write version-associated usage evidence for each v ∈ C t 
+
+> 11:
+
+Bt+1 ← Form( Bt, x t, y t) ▷ Algorithm 1  
+
+> 12:
+
+return gt, y t, Bt+1 
+
+Table 7: Remaining hand-set constants, by decision.                                           
+
+> Decision Symbol Value Role Maturation ασΠ[0 .04 ,0.25] (0 .18 ρ)score-card EMA rate
+> ρ{1.0,0.8,0.65 ,0.35 }rendering weight per exposure mode
+> σ•
+> v0.5prior for an unsourced record
+> nmin 5sources before MT grouping is eligible
+> τgrp 0.30 similarity to group
+> τred 0.45 redundancy to prune Orchestration α0.35 LinUCB optimism
+> λ01ridge initialization, Az=λ0Iβ0.2shaping weight in (13)
+> d4feature dimension under ϕsit
+> Valuation τ3breadth saturation in hv
+> λ1unitless price of harmful transfer
+> κ0confidence margin (no margin applied)
+> ωvi 1applicability weight in reported runs
+
+θz is a coefficient of an external exposure choice, not a model weight. During formation, the estima-tor is enabled: zt is selected over the admissible templates by the bandit, and θz is updated online from Rt. At evaluation, the policy statistics are frozen. No regret result is established. 
+
+L Registered benchmark extensions 
+
+These protocols remain prospective. Partial, re-covered, cross-version, and failed runs described here remain outside the admitted main-table out-comes. The completed exploratory ablations in Appendix N are separate studies and do not com-plete these registrations. 
+
+SkillEvolBench. SkillEvolBench (Lei et al., 2026) tests whether episodic experience becomes a reusable procedure rather than remaining a task-local trace. Its 180 tasks cover code modification, API orchestration, data processing, document trans-formation, research synthesis, and communication operations. The six environments contain five la-tent procedural families each, and every family contains the six role-conditioned tasks in Table 11. Tasks within a family share an underlying proce-dure but vary their surface form, failure modes, and deployment context. Each task supplies an instruc-tion and fixture, deterministic public and hidden outcome tests, and process verifiers that inspect the execution trace and resulting artifacts. A shallow or hard-coded solution therefore need not count as successful procedural reuse. Each environment is an independent lifelong episode with a fresh, environment-scoped library. During T1–T3, logged instructions, tool calls, file operations, commands, edits, outputs, tests, and final responses are compacted into trajectory ev-idence and paired with verifier feedback. Skill 22 Table 8: ALFWorld task families and official split sizes. The recorded system comparisons evaluate all 134 official unseen tasks. Formation uses the training split; the seen split is reserved for development.                                             
+
+> Task family Train Seen eval Unseen eval Pick & Place 790 35 24 Examine in Light 308 13 18 Clean & Place 650 27 31 Heat & Place 459 16 23 Cool & Place 533 25 21 Pick Two & Place 813 24 17 All 3,553 140 134
+> Table 9: Paired differences in success for MOV-Evol (ours) minus MemRL or Memento-Skills on identical GLM-5.3 games. Bootstrap intervals use 50,000 task resamples. McNemar tests are exact and two-sided; Holm correction is applied across these two contrasts.
+> Actor Baseline Ours only Other only ∆(pp) 95% CI (pp) Holm p
+> GLM-5.3 MemRL 10 2+5.97 [+1.49, +11.19] 0.0771 GLM-5.3 Memento-Skills 41+2.24 [-0.75, +5.97] 0.3750
+
+authoring is family-local: the task-solving agent may use the environment library, whereas the au-thor receives only same-family acquisition history and skill state. Before T4–T6, the final library is frozen; the agent may retrieve and apply it but can-not create, revise, retire, or otherwise modify it. The library is reset before the next environment, preventing cross-environment leakage. This sep-aration tests maturation by requiring deployment success to use experience formed before the evalua-tion instance, without test-time repair. When replay is enabled, the original acquisition tasks are rerun under the same frozen library, providing a sepa-rate local-recovery readout rather than evidence of transfer. We retain the six canonical official condi-tions: no_skill , raw_trajectory_rag ,
+
+selfgen_zero_shot ,
+
+selfgen_experience_always ,
+
+curated_static , and 
+
+curated_with_revision_always . To-gether they separate persistent experience from base capability, direct episodic reuse, metadata-only skill generation, and a gap-exposed curated initialization. MOV-Evol starts from an empty bank and follows the same acquisition–freeze lifecycle. raw_trajectory_rag , which retrieves same-family acquisition trajectories without procedural abstraction, is the primary control: the contrast asks whether maturation preserves useful evidence beyond direct trace replay, while no_skill measures the value of persistence itself. We follow official order A for the canonical ma-trix and use official orders A/B/C for MOV-Evol and raw_trajectory_rag to measure order sensitivity. The five-seed ALFWorld rule is not imposed here, and no additional non-canonical or-der is introduced. The verifier returns outcome, process, and overall scores together with a binary success indicator; success rates are averaged over the corresponding task sets. We report learning success rate (LSR) on T1–T3 and, as the primary transfer endpoint, evaluation success rate (ESR) on frozen T4–T6. ESR is decomposed into context-shift (CSSR), adversarial (ARSR), and composition (CompSR) success. Replay success rate (RSR) is reported separately when replay is enabled and is never substituted for ESR. Model calls, tokens, la-tency, and library-update counts record the cost of additional skill authoring alongside these readouts. Figure 7 summarizes this lifecycle and its write boundary. 
+
+WebShop. WebShop (Yao et al., 2023a) supplies a continuous task score rather than only a binary outcome. The registered system-level protocol uses the full product index and human instructions un-der the same frozen GLM-5.3 actor for MOV-Evol, MemRL, and Memento-Skills. Each system ac-quires experience on 200 tasks and is then evalu-ated on 500 disjoint tasks with a 15-step cap and independent frozen state snapshots; no memory or control-policy writeback is allowed during evalua-tion. Mean graded reward and exact/full-match pur-chases are reported separately, alongside capped 23 0 50 100 
+
+> Success rate (%)
+> Pick & Place Examine in Light Clean & Place Heat & Place Cool & Place Pick Two & Place
+> 20/24
+> 21/24 21/24
+> 18/18
+> 15/18 18/18
+> 30/31
+> 28/31 28/31
+> 20/23
+> 19/23 21/23
+> 20/21
+> 20/21 19/21
+> 15/17
+> 16/17 15/17
+
+(a) Qwen3.8   
+
+> 050 100
+> Success rate (%)
+> 22/24
+> 21/24 22/24
+> 18/18
+> 18/18 18/18
+> 31/31
+> 29/31 30/31
+> 23/23
+> 21/23 21/23
+> 20/21
+> 20/21 20/21
+> 16/17
+> 13/17 16/17
+
+(b) GLM-5.3   
+
+> Labels: successful / evaluated tasks. All 134 tasks retained per method.
+> MOV-Evol MemRL Memento-Skills
+
+Figure 8: Task-family success on the 134 official unseen ALFWorld tasks. Both actor panels use a 0–100% scale. Labels give successful and evaluated task counts. Hatching distinguishes methods in grayscale. The 20-step cap and read-only store apply throughout. Family cells are descriptive, and the actor panels are not matched-formation actor-effect estimates. 
+
+steps and scoped model-call, token, and latency costs. This single-formation-run comparison sup-ports no mechanism-attribution or multi-seed sta-bility claim. Role-fixed composition and exposure-matched studies remain separate. If the protocol is not completed, no WebShop result is substituted from the earlier 1,000-product synthetic-goal pilot. 
+
+M Registered common-protocol system evaluation 
+
+The confirmatory ALFWorld extension uses 120 training tasks (20 per family), five independent formation/order seeds, and initially empty banks and policies. All 134 unseen tasks use frozen state. A separate 30-task development subset supplies calibration. At most three recovery attempts are allowed during formation, with no evaluation-time memory repair. This extension is distinct from the archived 300-task protocol. Matched conditions share the actor, source iden-tities, train/test separation, and budgets, with no fallback model. Outcomes are clustered by task and formation seed. Cost records include failed calls, retries, tokens, latency, storage, and updates; native and cost-adjusted utility receive a common-token ceiling sensitivity analysis. The external roster adds FlowEvo (Ren et al., 2026) and Skill-Pro (Mi et al., 2026). Parameter-trained D2Skill (Tu et al., 2026) remains a separate native-protocol comparison. No-memory, same-content flat, fixed hierarchy, and component re-movals are internal controls. Failed identity, bud-get, or freeze gates exclude admission, not the record of the attempt. Separate calibration tasks test formation differences, role manipulability, and exact-version withholding. Calibration outcomes and post-result diagnostics are never pooled with confirmatory outcomes; the current system results do not replace these tests. 
+
+N Completed exploratory ablations 
+
+N.1 ALFWorld memory and role-policy controls 
+
+R10 is an exploratory comparison of three frozen evaluation pipelines. Earlier outcomes on this benchmark were already known when its proto-24 0 5 10 15 20       
+
+> Recorded environment actions
+> 025 50 75 100
+> Tasks completed by this count (%)  (a) Qwen3.8
+> 0510 15 20
+> Recorded environment actions
+> (b) GLM-5.3
+> ALFWorld · same 134 unseen tasks per method; all failures retained. Descriptive profiles of recorded trajectories under the 20-action cap.
+> MOV-Evol MemRL Memento-Skills
+
+Figure 9: Cumulative task completion in the recorded ALFWorld evaluations. Each curve reports the fraction of all 134 tasks with a successful trajectory ending by k environment actions; failures remain in the denominator. Endpoints match the success rates in Table 1. The profiles reuse existing 20-step evaluations from one formation run per system and describe environment operations rather than computational cost. 
+
+col was registered. It is therefore not an untouched confirmatory test. All variants use GLM-5.3 with high reasoning, no fallback model, and a 20-action cap. Full MOV-Evol and fixed-balance roles share the same frozen parent bank; no-memory disables access to that bank. The source snapshot, task man-ifests, configurations, and result records identify the cohort separately from Table 1. 
+
+Interventions and outcome accounting. No-memory changes the memory-enabled and broader mechanism-enabled flags. Fixed-balance changes only the role-policy-enabled flag in the frozen con-figuration. Candidate selection is performed in-dependently across variants. These are pipeline interventions, not a fixed-candidate role compari-son or a test that removes only semantic memory content. Each of the 134 evaluation games has one pri-mary attempt per variant. Table 2 retains all 402 attempts, including system failures. An 18-attempt calibration phase is separate. A later recovery queue contains 39 outcome-selected attempts, in-cluding one calibration retry; none replaces a pri-mary outcome. Exact result, configuration, and memory-binding hashes were rechecked for all 402 primary evaluation cells. Model identity and copied-bank immutability use the existing verified execution attestations; this reanalysis does not re-run the experiments. 
+
+Paired uncertainty and sampling dependence. 
+
+The registered analysis resamples 134 game iden-tities jointly across variants, using 10,000 draws and seed 20261111. Full MOV-Evol succeeds on 13 games where no-memory fails, while no-memory succeeds on seven where full MOV-Evol fails. The corresponding discordant counts against fixed-balance are eight and six. The games span 47 goal-task directories. An existing post-result sensitivity analysis resamples these directories, retaining all their games and vari-ant outcomes together. It uses 20,000 draws and seed 20261113, with the ratio of sampled success differences to sampled game counts as its estimator. The 95% intervals are [ −2.96 , +12.59] points for full minus no-memory and [ −3.01 , +6.02] for full minus fixed-balance. Both include zero, consistent with the registered game-level analysis. Additional shared-scene dependence is not modeled. 
+
+Recorded overhead and role choices. Mean recorded worker time is 40.08 minutes per primary attempt for full MOV-Evol, 11.97 for no-memory, and 40.71 for fixed-balance. These measurements include service conditions and omit some setup and probe costs. They are neither complete billed cost nor a controlled latency benchmark. Initial role re-25 Table 10: Games solved by each system and actor. Column headings give the official unseen family sizes. Pick denotes Pick & Place, and Two denotes Pick Two & Place.                                                                                            
+
+> Method Pick (24) Light (18) Clean (31) Heat (23) Cool (21) Two (17) Total
+> Qwen3.8
+> MOV-Evol 20 18 30 20 20 15 123 Memento-Skills 21 18 28 21 19 15 122 MemRL 21 15 28 19 20 16 119 MemP 20 17 26 20 18 15 116 Standard RAG 20 18 25 19 18 14 114 No Memory 19 16 26 19 17 4101
+> GLM-5.3
+> MOV-Evol 22 18 31 23 20 16 130 Memento-Skills 22 18 30 21 20 16 127 MemRL 21 18 29 21 20 13 122 MemP 23 18 31 21 20 15 128 Standard RAG 21 18 28 20 19 15 121 No Memory 23 18 29 19 18 16 123
+
+Table 11: SkillEvolBench task roles. Each of the 30 families follows the same acquisition–deployment progression; all acquisition tasks precede frozen deployment within an environment.                      
+
+> Task Phase Role Readout T1 Acquisition Base-procedure acquisition task LSR T2 Acquisition Enriched follow-up exposing a missing sub-capability LSR T3 Acquisition Surface-form variant preserving the procedure LSR T4 Deployment Skill need embedded in a broader context-shifted request CSSR T5 Deployment Adversarial variant offering brittle shortcut solutions ARSR T6 Deployment Target procedure composed with other skills CompSR
+
+ports are available for 131 full-MOV-Evol attempts: 122 use MT-heavy, eight LT-heavy, and one ST-heavy; three reports remain missing. This distribu-tion motivates a development-selected fixed-policy comparator, without establishing adaptive-role ben-efit. 
+
+N.2 WebShop selection and actor interventions 
+
+WebShop (Yao et al., 2023a) assigns graded re-wards in [0 , 1] for how well a purchase meets a goal. We compare each variant with its own op-erational MOV-Evol control on matching session IDs and goal text. Both arms had the same 200-task formation exposure, a GLM-5.3 actor and a 15-action cap. Table 12 covers memory and se-lector removals, two changes to selection, and an intervention on the actor. The source gives the paired rewards for all 18 completed cohorts, includ-ing development screens and replications. Each comparison uses its own task roster. 
+
+Which memory fields and selectors matter? 
+
+Removing the summary field preserved use con-ditions, steps, and verification fields. The two arms selected different records on all 16 goals, yet every paired reward tied. Removing the whole selection and guidance stack jointly disabled re-trieval, shortlisting, final selection, decision-state prefetch, learned reliance, guidance and credit. The variant left the bank unconsulted. Mean reward rose by 0.02188. The paired 95% interval was 
+
+[−0.04688 , +0 .11250] (20,000 bootstrap draws, seed 0). Across these 16 tasks, recorded actor, final-selector and shortlist tokens totaled 1,594,025 for the control and 113,959 for the variant. Formation and preparation costs fall outside these totals. An earlier whole-stack cohort had 16 complete MOV-Evol pairs but stopped during its native-baseline evaluation. Its control and variant mean rewards were 0.61667 and 0.58958, reversing the direction observed on the later cohort. Disabling only progressive shortlisting changed two of 16 re-wards. Requiring the final selector to use a named tool changed three of 32. The table retains the direction of each paired change. 
+
+When to select memory. The search-first variant let the actor search once, then selected its memory records with the first search result in view. In devel-opment it raised mean reward by 0.21667 on eight goals. We froze the variant for two further blocks 26 Table 12: WebShop interventions on matched goals. Rewards are means on the [0 , 1] scale. ∆ is variant minus control. Perfect gives counts for control and variant, in that order. W/T/L counts goals on which the variant earned a higher, equal, or lower reward. The 64-goal confirmation combines two prespecified blocks of 32.                                                 
+
+> Intervention Goals Control Variant ∆Perfect W/T/L Omit summary field 16 0.74583 0.74583 0.00000 7/7 0/16/0 Remove selection and guidance 16 0.78438 0.80625 +0 .02188 8/8 1/14/1 Disable progressive shortlisting 16 0.69688 0.71250 +0 .01563 5/6 1/14/1 Use a tool for final selection 32 0.69732 0.71243 +0 .01510 12/13 2/29/1 Select after first search (development) 80.68542 0.90208 +0 .21667 3/5 4/4/0 Select after first search (confirmation) 64 0.78483 0.78145 −0.00339 38/37 4/56/4 Give feedback on a repeated page 32 0.70729 0.76823 +0 .06094 15/17 3/28/1
+
+of 32 goals. The differences reversed sign across blocks ( +0 .01406 and −0.02083 ). Across the 64 goals the mean difference was −0.00339 with a paired 95% interval of [−0.03802 , +0 .03177] . The bootstrap resampled paired goals within each block (20,000 draws, seed 20261117). 
+
+Feedback when a page recurs. A separate pilot supplied feedback about the actor’s earlier action when it encountered the same observation and ac-tion menu again. Both arms used the same selector policy before acting. Perfect outcomes rose from 15 to 17 in 32 sessions. Mean reward rose from 0.70729 to 0.76823, with three improvements, one decline, and 28 ties. Four changed rewards account for the entire difference. Independent confirmation of this actor intervention remains open. 
+
+N.3 ALFWorld role assignment with fixed candidates 
+
+We compared adaptive roles with a fixed policy that favors long-term records. The two arms received the same selected records for each game from one frozen parent bank. We chose the fixed policy on 12 development games (96 attempts across the poli-cies). Two fixed policies solved all 12. The pre-specified action-count tie-break selected LT-heavy, with 98 valid actions versus 100. On the 536 scheduled attempts, adaptive roles had 76 verified successes and fixed roles had 72 (Ta-ble 13). Six required actor reports were missing for one adaptive attempt. Its score remains unknown. Allowing that outcome to range from failure to suc-cess gives an observed adaptive-minus-fixed gap of +1 .49 to +1 .87 percentage points. This range reflects the missing outcome only. System fail-ures accounted for 382 attempts. They remain in the scheduled denominator as a separate outcome class. The final recovery run completed 336 attempts 
+
+Table 13: ALFWorld role-policy outcomes. Each pri-mary arm had two attempts on each of 134 games. Task and Sys. denote task and system failures. Unk. denotes missing evidence. Recovery counts refer to a later set selected from failed primary attempts.                          
+
+> Policy nSolved Task Sys. Unk.
+> Scheduled primary attempts
+> Adaptive 268 76 1190 1Fixed LT-heavy 268 72 4192 0
+> Selected recovery attempts
+> Adaptive 165 150 10 50Fixed LT-heavy 171 155 511 0
+
+selected from 332 primary system failures and four primary task failures. Adaptive roles solved 150 of 165, and fixed roles solved 155 of 171. The arms retried different sets of failed attempts. Those rates describe recovery on the selected cases. They can-not identify how often either policy would succeed on the full held-out roster under reliable execution. 
+
+N.4 SkillEvolBench credit assignment 
+
+We compared two training rules in one SkillEvol-Bench procedural family (E2-LS1). Each version started with an empty bank and used GLM-5.3 on the same three acquisition tasks. Under the ear-lier rule (R55), a selected skill could receive credit even when its use was unobserved. The revised rule (R63) credited the coordination action for the episode and required a recorded actor read before updating an individual skill. On the third acquisi-tion task, both actors earned full reward without a recorded read of the selected skill. Only R55 updated that skill. We froze each resulting bank for T4–T6. After an interruption before the actor ran, R63 resumed from its archived frozen bank. All three deploy-ment tasks have paired verifier scores (Table 14). Both versions earned 1.0000 on T4 and 0.7500 on T5. On T6, reward was 0.5333 for R55 and 0.4917 27 Table 14: SkillEvolBench mean verifier reward and full passes (in parentheses) on E2-LS1. Both arms used the same three tasks within each phase.       
+
+> Phase Earlier rule Access-based credit Acquisition 0.86110 (2/3) 0.81943 (1/3) Frozen deployment 0.76110 (1/3) 0.74723 (1/3)
+
+for R63. One training run per rule in one family leaves the effect on other tasks unresolved. The intervention changed which skills received training credit. Testing Valuation requires predicting later outcomes for exact versions at matched exposure. 
+
+A separate check on Maturation. We compared Maturation with the one-pass control on nine acqui-sition traces from families E3-LS2 through E3-LS4. The final run produced all three planned pairs of banks. The protocol called for two blinded rat-ings per bank on three rules about sorting, missing values and join keys. Both methods retained all three rules in the two pairs with complete ratings. One control bank received only one rating, leaving its pair unscored. This study ended before native deployment. Its rule scores describe the stored procedures. 
+
+O Additional comparison targets 
+
+Forming reusable experience. Reflexion con-verts task feedback into verbal memory (Shinn et al., 2023). ExpeL combines edited cross-task insights with retrieved successful trajecto-ries (Zhao et al., 2024), while Voyager and Agent Workflow Memory build executable skills and reusable workflows, respectively (Wang et al., 2023, 2025b). Adaptive organization is also es-tablished: A-Mem creates links and evolves con-textual descriptions (Xu et al., 2025); RecMem consolidates recurrent information while retain-ing fine-grained records (Dai et al., 2026); and MSCE grounds policies, applicability boundaries, and lifecycle decisions in stored evidence (Tang et al., 2026). MACLA combines hierarchical pro-cedures, Bayesian selection, contrastive refinement, and conditional playbooks (Forouzandeh et al., 2026). UCE organizes Memory, Strategy, Work-flow, and Skill entries with type-specific generation and usage-based fitness (Zhu et al., 2026). These methods already cover abstraction, source retention, hierarchy, and boundary revision. MOV-Evol’s formation proposal separates a record’s derivation stage from the content and applicabil-ity proposed for that version. The relevant test holds source evidence and formation budget fixed, then measures reuse and exception retention. A one-shot method using the same evidence or a flat bank could match Maturation on either mea-sure. Counting ST/MT/LT records alone cannot re-solve that question. SkillEvolBench’s acquisition– deployment split offers a direct way to distin-guish learning a source task from reusing its proce-dure (Lei et al., 2026). 
+
+Retrieval, adaptation, and joint expression. 
+
+MemRL combines semantic retrieval with learned episodic-memory utility (Zhang et al., 2026). AS-SAY uses randomized masking to estimate task-conditioned skill effects and suppress predicted harmful skills (Wang et al., 2026); SkillSmith mod-els interactions among co-activated skills for con-text allocation (Wei et al., 2026). XSkill rewrites retrieved experiences and integrates them with task-level skills (Jiang et al., 2026), and ReMe adapts retrieved experience to the current task (Cao et al., 2026). Contextual selection, interaction model-ing, and post-retrieval adaptation are established capabilities. MOV-Evol studies expression after membership and exact source versions are fixed. Its role intervention changes which records sup-ply the primary path; its composition intervention fixes those roles and changes the attached relations. Both require behavior and utility measurements, because an inspectable prompt does not establish how the action model uses it. Candidate quality, context length, and record position remain alterna-tive explanations unless controlled. 
+
+Outcome-driven revision and version evidence. 
+
+Memento-Skills updates external skill artifacts through a read–write loop (Zhou et al., 2026). Skill-Pro proposes procedural edits, verifies candidates against prior trajectories, and maintains scores for pruning (Mi et al., 2026). MSCE backfills out-come evidence, and SkillSmith retains version-scoped failure information (Tang et al., 2026; Wei et al., 2026). MOV-Evol therefore treats mainte-nance and exact-version history as existing capabil-ities. Its Valuation proposal asks: does separating nonredundant positive support, positive-use quality, and harmful evidence improve prediction of future reuse? The current score is an offline diagnostic. It neither identifies a version’s causal contribution under joint exposure nor qualifies a successor for live deployment. 28 Table 15: Representative comparison targets, grouped by the decision they make explicit. Entries describe inspected mechanisms, not an exhaustive feature matrix or a claim that each method lacks the other operations. The final column gives the control for each proposed distinction. Section 5.4 reports the formation and role-policy evidence.        
+
+> Reference Explicit decision or represented object Discriminating MOV-Evol control ExpeL; AWM Edited insights; induced reusable workflows Matched-source flat and one-shot formation A-Mem; MSCE Memory links and context; evidence-grounded policies and boundaries Stage labels separated from proposed applicability MACLA; UCE Hierarchical procedures and playbooks; typed context units Same-evidence structural controls; matched complete systems MemRL Outcome-valued episodic retrieval Fixed candidates before varying roles ASSAY; XSkill Skill exposure; task-conditioned experience rewriting Exact-version role and role-fixed expression contrasts Memento-Skills; Skill-Pro Skill-artifact revision and candidate scoring Offline transfer prediction beyond ordinary credit
+
+Scope of the comparison. Table 15 identifies controls, not a priority claim. The ALFWorld runs cover MemRL, Memento-Skills, MemP, episodic retrieval with Standard RAG, and the No Memory control. The remaining papers inform the design of the mechanism tests. UCE’s published ALF-World evaluation uses a different actor/generator configuration and a 50-step cap (Zhu et al., 2026), so its result cannot be ranked directly against MOV-Evol’s 20-step outcomes. Published gains under another protocol do not supply missing matched baselines for this paper. Human-memory research provides a functional motivation for retaining both event-specific and shared representations (McClel-land et al., 1995; Sekeres et al., 2018); it supplies neither a biological equivalence nor evidence that MOV-Evol’s design improves behavior. 
+
+P Additional ALFWorld baselines 
+
+Table 2 of Zhang et al. (2026) compares No Mem-ory, RAG, Self-RAG, Mem0, and MemP on 140 seen ALFWorld games with GPT-5-mini. We se-lected three of these comparisons to vary what the actor can read about past games. We use MemRL’s retrieval depth of three and run the methods on our 134 unseen games. Memento-Skills evaluates its Read–Write control on GAIA and HLE. That con-trol retains skill retrieval and execution while dis-abling attribution, rewriting, and discovery (Zhou et al., 2026). 
+
+Shared actor and memory. All three controls use the local MemRL actor’s ReAct prompt, one fixed demonstration for the current task family, ac-tion parser, and current game history. No Memory uses these inputs alone. The separate R10 memory-removal arm uses the MOV-Evol controller (Sec-tion 5.4). Standard RAG adds the observations, actions, and outcomes of the three training goals nearest to the test goal by E5-base-v2 cosine sim-ilarity. Its pool contains all 120 available GLM training episodes, 20 per family, including 12 fail-ures. Replay against the training manifest verified the identities, actions, and terminal rewards. For MemP, we adapted the authors’ Procedu-ralization, Query, and Validation variant (Fang et al., 2026). GLM-5.3 wrote one procedure for each of the 108 successful source episodes, us-ing the ALFWorld action vocabulary. The actor receives the three nearest procedures with their supporting trajectories. Both retrieval methods use the local MemRL implementation’s E5 en-coder. The published MemRL experiment used 
+
+text-embedding-3-large (Zhang et al., 2026). The archived source trajectories were col-lected with GLM-5.2. The actor in the GLM evalu-ation is GLM-5.3 throughout. These 120 recovered histories give the added controls a different for-mation budget from the 300-task protocol in the original comparison. 
+
+Transfer to a new actor. We selected 
+
+qwen3.8-27b-fp8 on four training states before testing. It returned an admissible command on all four. Median response time was 5.67 seconds (GLM-5.3, 6.85). In the full evaluations, Qwen3.8 and GLM-5.3 took 3.70 and 6.23 seconds per No Memory action at the median. The respective medians were 5.81 and 8.93 seconds for Standard RAG, and 6.06 and 8.68 for MemP. Timings exclude earlier failed requests and retry delays. One GLM RAG action lacks timing 29 Table 16: Added systems on the same 134 unseen games for each actor. The last three columns pair each control with MOV-Evol under that actor. Discordant counts are games solved only by MOV-Evol or only by the control, in that order. Intervals for the percentage-point difference use 50,000 paired game resamples. Holm correction covers the three added GLM-5.3 controls or all five Qwen3.8 baselines.                                                                     
+
+> Actor System Solved Success (%) Discordant ∆pp [95% CI] Holm p
+> GLM-5.3 MOV-Evol 130/134 97.01 ———GLM-5.3 No Memory 123/134 91.79 9/2 +5.22 [+0.75, +10.45] 0.1309 GLM-5.3 Standard RAG 121/134 90.30 11/2 +6.72 [+1.49, +11.94] 0.0674 GLM-5.3 MemP 128/134 95.52 4/2 +1.49 [-2.24, +5.22] 0.6875 Qwen3.8 MOV-Evol 123/134 91.79 ———Qwen3.8 MemRL 119/134 88.81 11/7 +2.99 [-2.99, +8.96] 0.9614 Qwen3.8 Memento-Skills 122/134 91.04 8/7 +0.75 [-5.22, +6.72] 1.0000 Qwen3.8 No Memory 101/134 75.37 29/7 +16.42 [+8.21, +24.63] 0.0016 Qwen3.8 Standard RAG 114/134 85.07 15/6 +6.72 [+0.00, +13.43] 0.3134 Qwen3.8 MemP 116/134 86.57 12/5 +5.22 [-0.75, +11.19] 0.4304
+
+metadata. Histories and reply lengths varied by actor. For Qwen3.8 we froze the GLM-derived stores of the five memory-equipped systems. MOV-Evol used the R10 full controller with its 300-episode terminal bank and learned role policy, with test-time updates disabled. The R10 full configuration completed 124/134 games with GLM-5.3 (Table 2). The 130/134 GLM-5.3 result in Table 1 comes from the original system comparison. All six systems act on identical game files with Qwen3.8 and thinking disabled. The Qwen template takes one leading sys-tem message. Where the native prompts supplied two, we joined their contents in order. 
+
+MemRL and Memento-Skills transfer. We re-stored the exact stores used to evaluate both base-lines with GLM-5.3. They were formed with GLM-5.2. MemRL’s checkpoint holds 120 records and their learned Q-values. Its native reader searches five query clusters and ranks candidates by equally weighted normalized similarity and Q. It retrieved the same three records on all 134 games, in two or-ders. The reconstructed initial prompts matched the archived message and character counts on all 134 games. Memento-Skills ranks 28 learned skills by similarity, utility, and task family. We reproduced all five selected skill IDs in order on each game and rendered the archived retrieval scores in the prompt. Both stores remained frozen throughout evaluation. 
+
+Scoring and recovery. No Memory, Standard RAG and MemP map an empty reply to look .This occurred nine times with GLM-5.3 and never with Qwen3.8. All unsuccessful games for these controls reached the action limit. In the MemRL and Memento-Skills Qwen3.8 runs, malformed replies triggered a retry at the same state. Well-formed commands consumed a step even when they had no effect. After an initial MOV-Evol run lost seven workers simultaneously, we repeated all 134 games with the frozen configuration. The simulator recorded 109 goals and nine action-limit failures. The other 16 games had technical interruptions. Twelve stopped before the first environment action. Eight had in-valid actor replies, five had selector errors, one had a guidance composer error, and two had valid empty selections that the runner rejected. We recorded the retry rules before resuming all 16 interrupted games. We kept the other 118 out-comes. Replay restored all 24 earlier environment actions and matched all 83 archived actor inputs byte for byte. At the same state we allowed five more format corrections after the original three, or up to three retries for a failed setup call. Avalid empty selection supplied no retrieved mem-ory. Model retries consumed no environment ac-tions. One game still stopped. Before continu-ing it, we specified a parser change that moves a single misplaced decision annotation to its ex-pected field. The host validated the original model-selected action and annotation. Fourteen resumed games reached the goal. The two with empty selec-tions exhausted their actions. All 11 final failures used 20 actions. MemRL retried 13 empty action fields. Memento-Skills retried one truncated reply. In two Memento-Skills games the gateway returned six consecutive errors before delivering a reply. We resent the same request without streaming and continued from the nine or six actions already 30 executed. Both games reached the 20-action limit. Independent simulator replays reproduced all 1,280 MemRL actions, 1,359 Memento-Skills actions, 1,305 MOV-Evol actions under Qwen3.8, and 7,651 actions for the six earlier control evaluations. 
+
+Q Reproducibility and artifact status 
+
+The source includes all 1,608 game-level outcomes for the 12 actor–system combinations. Each row records the game identity, task family, goal com-pletion, and action count. The plotting code joins systems by game and reproduces Figure 2, the fam-ily breakdown, and the action profiles. A separate script verifies the 16 Qwen3.8 continuations and reproduces the eight paired tests in Table 16. Sec-tion 4 specifies the splits, and Appendix N docu-ments the R10 protocol. For Figure 3, the source includes the two blinded ratings for each bank and rule and the 48 scheduled held-out outcomes. The figure script recomputes the paired sign-flip test. The source also contains outcomes, recorded ex-tra actions and counts of steps with the frozen place-ment procedure in guidance for all 24 episodes in the 12-game Maturation study, outcome records for the role-policy comparison and its selected recov-eries, paired rewards from 18 completed WebShop cohorts, and the 12 SkillEvolBench credit-pilot scores. A Python script recomputes the supplemen-tary tables and the two-block WebShop interval. 31

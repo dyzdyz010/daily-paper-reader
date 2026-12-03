@@ -1,0 +1,501 @@
+{
+  "mode": "standard",
+  "generated_at": "2026-12-03T20:26:45.516475+00:00",
+  "stats": {
+    "mode": "standard",
+    "tag_count": 1,
+    "deep_divecandidates": 11,
+    "deep_cap": 6,
+    "deep_selected": 10,
+    "quick_candidates": 2,
+    "quick_skim_target": 11,
+    "quick_selected": 2
+  },
+  "deep_dive": [
+    {
+      "id": "2611.35465v2",
+      "source": "arxiv",
+      "title": "VideoNPC: Agentic Navigation with Multimodal Memory and Predictive Control for Long-Video Understanding",
+      "abstract": "Agentic long-video understanding requires an agent to locate sparse, temporally distributed evidence to answer complex questions. Despite advances, existing video agents commonly rely on text-centric, flat memories and select actions myopically, without evaluating whether an action can reduce uncertainty in subsequent retrieval steps before executing it. In this paper, we propose VideoNPC, an agentic Navigation framework that includes a multimodal navigational memory with Predictive Control for long-video understanding. To organize long videos for relational navigation, the memory consists of a multimodal index that encodes visual streams and text captions into a unified space and a locator-concept-evidence graph that retrieves multifaceted and grounded relations. In parallel, we introduce model predictive retrieval control (MPRC), which asks the agent to plan candidate proposals and tool-execution actions and then selects one for execution using a verifier that evaluates the expected utility gain estimated by a dynamics model. Unlike conventional direct reason-then-act pipelines, MPRC anticipates downstream information consequences through receding-horizon planning. Experiments on EgoSchema, LVBench, VideoMME, and LongVideoBench demonstrate that VideoNPC achieves relative improvements of 5.4% over agentic baselines and 7.8% over its strongest base model, highlighting the benefits of combining multimodal navigational memory with uncertainty-aware receding-horizon planning.",
+      "authors": [
+        "Wei-Yao Wang",
+        "Kazuya Tateishi",
+        "Takashi Shibuya",
+        "Shusuke Takahashi",
+        "Yuki Mitsufuji"
+      ],
+      "primary_category": "cs.CV",
+      "categories": [
+        "cs.CV",
+        "cs.AI"
+      ],
+      "published": "2026-11-26T03:23:48+00:00",
+      "link": "https://arxiv.org/pdf/2611.35465v2",
+      "tags": [
+        "keyword:agent-memory",
+        "query:agent-memory"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "proposes a multimodal navigational memory with predictive control for agentic long-video understanding",
+      "llm_evidence_cn": "面向智能体长视频理解，提出多模态导航记忆与预测控制",
+      "llm_evidence": "面向智能体长视频理解，提出多模态导航记忆与预测控制",
+      "canonical_evidence": "面向智能体长视频理解，提出多模态导航记忆与预测控制",
+      "llm_tldr_en": "Addresses flat text-centric memories in video agents by introducing VideoNPC, which uses a multimodal index and a locator-concept-evidence graph, along with predictive control to guide navigation and retrieval.",
+      "llm_tldr_cn": "现有视频智能体采用文本为中心的扁平记忆，行动选择短视，无法评估行动对后续检索不确定性的影响。本文提出VideoNPC框架，包含多模态导航记忆（统一编码视觉与文本，构建定位器-概念-证据图）和预测控制。实验表明该框架能有效组织长视频并为复杂问答定位稀疏证据，提升智能体长视频理解性能。",
+      "llm_tldr": "现有视频智能体采用文本为中心的扁平记忆，行动选择短视，无法评估行动对后续检索不确定性的影响。本文提出VideoNPC框架，包含多模态导航记忆（统一编码视觉与文本，构建定位器-概念-证据图）和预测控制。实验表明该框架能有效组织长视频并为复杂问答定位稀疏证据，提升智能体长视频理解性能。",
+      "llm_tags": [
+        "query:agent-memory"
+      ],
+      "matched_query_tag": "query:agent-memory",
+      "matched_query_text": "agent memory system design",
+      "matched_requirement_id": "req-4",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2611.39847v2",
+      "source": "arxiv",
+      "title": "Where Self-Evolving Memory Systems Lose Their Gains: Failure Modes of the Evolution Loop",
+      "abstract": "Self-evolving memory systems use large language model (LLM) agents to evaluate performance, diagnose failures, and revise shared memory components. These loops often improve early and then plateau. Their logic rests on three assumptions: evaluation identifies failures, edits repair them, and accepted repairs persist. Using question-level evidence independent of the agent, we test where each assumption fails in several self-evolution methods for memory systems on three conversational memory benchmarks and identify three failure modes. (1) Evaluation provides unstable feedback for repair. When an unchanged system is evaluated again, its set of failed questions changes, and at least half of the accepted single-step gains fall within this evaluation noise. (2) Edits break questions they do not target. Edits aimed at the stage with the most failures raise scores much more often than other edits, yet do not reduce regressions, largely because the components they change are shared across queries. (3) Across rounds, repairs do not accumulate reliably. Repairs decline toward the level of answer flips observed in an unchanged system, while regressions persist. To address these failure modes, we extend MemPro, one of the methods we study, with verified feedback, repair rounds, and paired acceptance. Each mechanism reduces the loss it targets and raises development accuracy. Held-out accuracy also improves by about 3-5 points with much lower run-to-run variation. Our results suggest that self-evolving loops should evaluate each revision more than once and track repairs and regressions at the question level.",
+      "authors": [
+        "Bowen Fang",
+        "Xiaobin Wang",
+        "Tianshu Xiao",
+        "Kangning Zhang",
+        "Xiaoqing Zhang",
+        "Liang Wang",
+        "Xiaonan Shi",
+        "Junming Chen",
+        "Pengjun Xie"
+      ],
+      "primary_category": "cs.AI",
+      "categories": [
+        "cs.AI"
+      ],
+      "published": "2026-11-29T16:38:04+00:00",
+      "link": "https://arxiv.org/pdf/2611.39847v2",
+      "tags": [
+        "keyword:agent-memory",
+        "query:agent-memory"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "Analyzes failure modes in self-evolving memory systems for LLM agents",
+      "llm_evidence_cn": "分析 LLM 智能体自进化记忆系统的失败模式",
+      "llm_evidence": "分析 LLM 智能体自进化记忆系统的失败模式",
+      "canonical_evidence": "分析 LLM 智能体自进化记忆系统的失败模式",
+      "llm_tldr_en": "Identifies failure modes in self-evolving memory systems that limit performance gains, providing insights for memory system design.",
+      "llm_tldr_cn": "针对自进化记忆系统在早期改进后停滞的问题，该论文通过独立于智能体的问题级证据，检验了评估识别失败、编辑修复和接受修复持久三个假设的失效情况。在三个对话记忆基准上识别出三种失败模式：评估反馈不稳定、单步增益部分在噪声内、修复无法可靠持久。该工作为改进智能体自进化记忆系统提供了关键诊断，推动了记忆系统设计的可靠性研究。",
+      "llm_tldr": "针对自进化记忆系统在早期改进后停滞的问题，该论文通过独立于智能体的问题级证据，检验了评估识别失败、编辑修复和接受修复持久三个假设的失效情况。在三个对话记忆基准上识别出三种失败模式：评估反馈不稳定、单步增益部分在噪声内、修复无法可靠持久。该工作为改进智能体自进化记忆系统提供了关键诊断，推动了记忆系统设计的可靠性研究。",
+      "llm_tags": [
+        "query:agent-memory"
+      ],
+      "matched_query_tag": "query:agent-memory",
+      "matched_query_text": "agent memory system design",
+      "matched_requirement_id": "req-4",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2612.00098v1",
+      "source": "arxiv",
+      "title": "EvoMA: Evolving Entity Memory Agent for Consistent Long Video Generation",
+      "abstract": "Consistent long video generation requires preserving entity identity while tracking evolving states. Existing planning-based methods typically predefine entity-state trajectories and visual references, which can diverge from the actual content of generated clips and continuing user inputs. We introduce EvoMA, an Evolving Entity Memory Agent that treats memory management as an online decision-making process. EvoMA maintains a structured memory that separates persistent identities from evolving states and records state histories for characters, scenes, and objects using textual descriptions and visual references. A vision-language agent updates and queries this memory through an observe-think-act-verify loop, dynamically performing add, update, noop, and retrieve operations based on newly generated clips. Memory changes are verified against visual evidence before being committed, while retrieved entity-state references guide subsequent generation. We further train the memory agent with reinforcement learning to improve both memory updates and state retrieval. Experiments show that EvoMA improves identity consistency and state alignment in long and interactive video generation.",
+      "authors": [
+        "Yifei Jia",
+        "Pengjun Fang",
+        "Yazhou Xing",
+        "Jingyi Fa",
+        "Junhong Ruan",
+        "Runtao Liu",
+        "Yingqing He",
+        "Yaguang Wu",
+        "Xiangjun Huang",
+        "Qifeng Chen"
+      ],
+      "primary_category": "cs.CV",
+      "categories": [
+        "cs.CV"
+      ],
+      "published": "2026-11-30T16:33:46+00:00",
+      "link": "https://arxiv.org/pdf/2612.00098v1",
+      "tags": [
+        "keyword:agent-memory",
+        "query:agent-memory"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "Entity memory agent with online memory management for consistent video generation",
+      "llm_evidence_cn": "用于一致视频生成的实体记忆智能体在线记忆管理",
+      "llm_evidence": "用于一致视频生成的实体记忆智能体在线记忆管理",
+      "canonical_evidence": "用于一致视频生成的实体记忆智能体在线记忆管理",
+      "llm_tldr_en": "Proposes EvoMA, an evolving entity memory agent that dynamically manages structured memory for consistent long video generation.",
+      "llm_tldr_cn": "针对现有长视频生成方法预定义实体轨迹与视觉参考导致与实际生成内容偏离的问题，提出演化实体记忆智能体 EvoMA。EvoMA 维护结构化记忆，分离持久身份与演化状态，并通过视觉-语言智能体的观察-思考-行动-验证循环动态更新与查询记忆。实验表明 EvoMA 能提升长视频生成中的实体一致性。该工作为智能体在生成任务中的记忆管理提供了范例。",
+      "llm_tldr": "针对现有长视频生成方法预定义实体轨迹与视觉参考导致与实际生成内容偏离的问题，提出演化实体记忆智能体 EvoMA。EvoMA 维护结构化记忆，分离持久身份与演化状态，并通过视觉-语言智能体的观察-思考-行动-验证循环动态更新与查询记忆。实验表明 EvoMA 能提升长视频生成中的实体一致性。该工作为智能体在生成任务中的记忆管理提供了范例。",
+      "llm_tags": [
+        "query:agent-memory"
+      ],
+      "matched_query_tag": "query:agent-memory",
+      "matched_query_text": "agent memory system design",
+      "matched_requirement_id": "req-4",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2612.01187v1",
+      "source": "arxiv",
+      "title": "CoReMem: Coverage-Aware Multi-Resolution Spatial Memory for Vision-Language Navigation",
+      "abstract": "Vision-language navigation (VLN) requires agents to integrate spatial information across time under partial observability. However, accumulated environmental information poses a challenge to the bounded context of vision-language models (VLMs), making it difficult to balance global spatial coverage and fine-grained local geometry. We propose CoReMem, a coverage-aware multi-resolution spatial memory framework that enables effective utilization of long-term spatial information under a fixed representation budget through structured bird's-eye-view (BEV) representations and adaptive spatial organization. CoReMem incrementally fuses cross-view RGB-depth (RGB-D) observations in a unified world coordinate system to construct persistent multi-resolution BEV memory. We introduce a coverage-guided coarse-to-fine spatial allocation mechanism that preserves the structure of explored environments while adaptively refining local geometry within a fixed node budget. In addition, an object-centric semantic memory with ownership-consistent region organization, together with a type-aware spatial interaction encoder, integrates multi-scale geometric structures and cross-view semantic relationships into compact spatial representations that condition a frozen vision-language navigation policy. Experiments on Room-to-Room Continuous Environments (R2R-CE) and Room-Across-Room (RxR-CE) unseen validation splits achieve success rate/path-length-weighted success (SR/SPL) of 63.8%/57.6% and 61.8%/53.5%, respectively.",
+      "authors": [
+        "Han Zhou",
+        "Ruiqi Zeng",
+        "Lucy Jiao",
+        "Zhejia Wen",
+        "Jianya Guo",
+        "Tengteng Pan",
+        "Xiao Song"
+      ],
+      "primary_category": "cs.RO",
+      "categories": [
+        "cs.RO"
+      ],
+      "published": "2026-12-01T07:36:44+00:00",
+      "link": "https://arxiv.org/pdf/2612.01187v1",
+      "tags": [
+        "keyword:agent-memory",
+        "query:agent-memory"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "proposes a coverage-aware multi-resolution spatial memory framework for vision-language navigation agents",
+      "llm_evidence_cn": "面向视觉语言导航智能体，提出覆盖感知的多分辨率空间记忆框架",
+      "llm_evidence": "面向视觉语言导航智能体，提出覆盖感知的多分辨率空间记忆框架",
+      "canonical_evidence": "面向视觉语言导航智能体，提出覆盖感知的多分辨率空间记忆框架",
+      "llm_tldr_en": "Addresses bounded context in VLN agents by proposing CoReMem, which incrementally fuses RGB-D observations into a persistent multi-resolution BEV representation under a fixed budget, enabling effective long-term spatial memory.",
+      "llm_tldr_cn": "针对视觉语言导航智能体在部分可观测环境下积累的空间信息受限于VLM上下文窗口的问题，提出CoReMem框架。该框架通过统一世界坐标系下增量融合跨视角RGB-D观测，构建持久的多分辨率鸟瞰图表示，并在固定表示预算下自适应组织空间结构。实验表明该方法能有效平衡全局覆盖与局部几何细节，提升导航性能。",
+      "llm_tldr": "针对视觉语言导航智能体在部分可观测环境下积累的空间信息受限于VLM上下文窗口的问题，提出CoReMem框架。该框架通过统一世界坐标系下增量融合跨视角RGB-D观测，构建持久的多分辨率鸟瞰图表示，并在固定表示预算下自适应组织空间结构。实验表明该方法能有效平衡全局覆盖与局部几何细节，提升导航性能。",
+      "llm_tags": [
+        "query:agent-memory"
+      ],
+      "matched_query_tag": "query:agent-memory",
+      "matched_query_text": "memory architecture for AI agents",
+      "matched_requirement_id": "req-3",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2612.01258v1",
+      "source": "arxiv",
+      "title": "MOV-Evol: Evolving Procedural Memory for Agents Through Maturation, Orchestration, and Valuation",
+      "abstract": "MOV-Evol's memory stores instructions the agent writes from its own experience and can consult on later tasks. One ALFWorld procedure for examining an object tells the agent to pick it up before turning on the desk lamp. During Maturation, the agent chooses which task records to combine and proposes when the resulting procedure applies. Its procedural memory keeps each procedure with the records it came from. Orchestration assigns roles to selected entries. Primary entries guide action, while supporting entries qualify instructions or flag unresolved conflicts. Offline Valuation assesses later uses of each exact version, discounting redundant positive evidence and tracking reuse quality and harm separately. On 134 unseen ALFWorld games, MOV-Evol solves 130 with GLM-5.3 and 123 with Qwen3.8 using frozen GLM-derived memories. With Qwen3.8, No Memory solves 101 games. Half of the 22-game difference comes from two-object tasks, where MOV-Evol solves 15 of 17 and No Memory solves four. Memento-Skills solves 122 games with the same actor. Only the comparison with No Memory clears the threshold after correction for five Qwen3.8 comparisons. Separate memory-removal and fixed-role ablations remain inconclusive. We compared Maturation with a one-pass control that wrote procedures directly from the same episodes. Maturation retained one more rule in five of six matched bank pairs (one tie, exact p = 0.0625). In a separate study, the actor received Maturation's placement procedure on all 12 unseen games and the control's on 10. Both agents solved all 12.",
+      "authors": [
+        "Jiayi Tan"
+      ],
+      "primary_category": "cs.AI",
+      "categories": [
+        "cs.AI"
+      ],
+      "published": "2026-12-01T08:31:34+00:00",
+      "link": "https://arxiv.org/pdf/2612.01258v1",
+      "tags": [
+        "keyword:agent-memory",
+        "query:agent-memory"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "Evolves procedural memory for agents through maturation, orchestration, and valuation from task experience",
+      "llm_evidence_cn": "通过成熟、编排和估值从任务经验中演化智能体的程序性记忆",
+      "llm_evidence": "通过成熟、编排和估值从任务经验中演化智能体的程序性记忆",
+      "canonical_evidence": "通过成熟、编排和估值从任务经验中演化智能体的程序性记忆",
+      "llm_tldr_en": "Proposes MOV-Evol, which evolves procedural memory by maturing task records into procedures, orchestrating roles, and offline valuation, improving instruction reuse on unseen ALFWorld tasks.",
+      "llm_tldr_cn": "针对智能体如何从自身经验中构建可复用的程序性记忆的问题，提出MOV-Evol方法：通过成熟阶段组合任务记录生成程序，编排阶段分配主次角色，离线估值阶段评估复用质量。在134个未见ALFWorld任务上验证了该方法能够有效改进指令复用。该工作为智能体程序性记忆的自演化提供了新框架。",
+      "llm_tldr": "针对智能体如何从自身经验中构建可复用的程序性记忆的问题，提出MOV-Evol方法：通过成熟阶段组合任务记录生成程序，编排阶段分配主次角色，离线估值阶段评估复用质量。在134个未见ALFWorld任务上验证了该方法能够有效改进指令复用。该工作为智能体程序性记忆的自演化提供了新框架。",
+      "llm_tags": [
+        "query:agent-memory"
+      ],
+      "matched_query_tag": "query:agent-memory",
+      "matched_query_text": "agent memory system design",
+      "matched_requirement_id": "req-4",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2612.01503v1",
+      "source": "arxiv",
+      "title": "DC-Bench: Does Agent Memory Keep What Decisions Depend On?",
+      "abstract": "LLM agents performing multi-step tasks often need earlier observations or action outcomes that are no longer available in the current observation. We call this information decision-critical when changing its value changes the correct next action while the task and current observation remain fixed. Existing memory benchmarks evaluate information recovery or task execution, but do not systematically check whether changing the earlier information being tested changes the correct next action. We introduce the Decision-Critical Memory Benchmark (DC-Bench), containing 800 trajectory pairs across eight domains spanning web, desktop, mobile, and tool use. Each pair differs locally in earlier information but shares the same task and current observation, while requiring different next actions. We evaluate information recoverability (L1) through a fixed reader and decision use (L2) through a fixed policy, testing whether the same memory supports recovery of decision-critical information and correct action selection. Paired accuracy requires correct responses for both trajectories, so a default response that succeeds in only one receives no credit. We evaluate 12 existing methods covering rule-based history retention, in-context memory, and external memory. Their best paired accuracies are 57.5% at L1 and 27.9% at L2. We also introduce DC-Ledger, a training-free in-context memory method that selects ledger fields by reasoning about how different values would change the correct action. It achieves 64.6% at L1 and 37.5% at L2, outperforming the evaluated existing methods at both levels.",
+      "authors": [
+        "Leon Oks",
+        "Kelvin Li",
+        "Wei Lin",
+        "Dhruv Pendharkar",
+        "Leonid Karlinsky",
+        "Trevor Darrell",
+        "Roei Herzig"
+      ],
+      "primary_category": "cs.AI",
+      "categories": [
+        "cs.AI"
+      ],
+      "published": "2026-12-01T10:42:36+00:00",
+      "link": "https://arxiv.org/pdf/2612.01503v1",
+      "tags": [
+        "keyword:agent-memory",
+        "query:agent-memory"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "Introduces DC-Bench to systematically evaluate whether agent memory retains decision-critical information",
+      "llm_evidence_cn": "提出DC-Bench基准，系统性评估智能体记忆是否保留决策关键信息",
+      "llm_evidence": "提出DC-Bench基准，系统性评估智能体记忆是否保留决策关键信息",
+      "canonical_evidence": "提出DC-Bench基准，系统性评估智能体记忆是否保留决策关键信息",
+      "llm_tldr_en": "Proposes DC-Bench, a benchmark with 800 trajectory pairs across eight domains to test whether agent memory keeps decision-critical information where changing earlier information changes the correct next action.",
+      "llm_tldr_cn": "针对现有记忆基准只评估信息恢复或任务执行而未检验决策关键性的问题，提出DC-Bench基准，包含八个领域800对轨迹，每对轨迹仅在早期信息上局部不同但要求不同后续动作。该基准系统性检验智能体记忆是否保留决策关键信息，为记忆系统评估提供了新标准。",
+      "llm_tldr": "针对现有记忆基准只评估信息恢复或任务执行而未检验决策关键性的问题，提出DC-Bench基准，包含八个领域800对轨迹，每对轨迹仅在早期信息上局部不同但要求不同后续动作。该基准系统性检验智能体记忆是否保留决策关键信息，为记忆系统评估提供了新标准。",
+      "llm_tags": [
+        "query:agent-memory"
+      ],
+      "matched_query_tag": "query:agent-memory",
+      "matched_query_text": "agent memory system design",
+      "matched_requirement_id": "req-4",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2612.01586v1",
+      "source": "arxiv",
+      "title": "PRISM: Persistent Recursive Implicit Stream Memory for Gaming VLA",
+      "abstract": "Vision-language-action (VLA) agents in 3D games need to retain past cues and track task progress, yet processing long visual histories increases latency and hinders real-time control. Existing approaches struggle to preserve this history in compact representations that can be updated continuously. Inspired by human memory's selective retention and forgetting across timescales, we present PRISM (Persistent Recursive Implicit Stream Memory), a memory-augmented VLA framework for real-time game control. Its Recursive Memory-Former (ReMe-Former) uses task instructions and stored memory to encode observations and executed actions into latent memory tokens. With GRU-style gated updates, short-term memory frequently incorporates new evidence, while long-term memory consolidates the short-term state less frequently to retain earlier events and task progress. Through multigranular history QA from gameplay videos, ReMe-Former learns task-conditioned compression and selective recurrent updates to maintain persistent implicit memory. Experiments show that PRISM achieves 59.0% success on MCU All and 44.5% on MineDojo, exceeding the strongest baselines, and leads on other in-domain tasks and OOD evaluation, highlighting the value of our stream memory. The project page is at https://teacher-tom.github.io/prism/.",
+      "authors": [
+        "Kailing Li",
+        "Ruoxuan Zhang",
+        "Zheyuan Zhou",
+        "Liang Du",
+        "Yuqian Fu",
+        "Lechao Zhang",
+        "Boyang Chu",
+        "Zixun Sun",
+        "Xiaoling Wang",
+        "Tianwen Qian"
+      ],
+      "primary_category": "cs.AI",
+      "categories": [
+        "cs.AI"
+      ],
+      "published": "2026-12-01T11:34:16+00:00",
+      "link": "https://arxiv.org/pdf/2612.01586v1",
+      "tags": [
+        "keyword:agent-memory",
+        "query:agent-memory"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "memory-augmented VLA framework with recursive memory and gated updates",
+      "llm_evidence_cn": "带递归记忆和门控更新的记忆增强VLA框架",
+      "llm_evidence": "带递归记忆和门控更新的记忆增强VLA框架",
+      "canonical_evidence": "带递归记忆和门控更新的记忆增强VLA框架",
+      "llm_tldr_en": "PRISM introduces a memory-augmented Vision-Language-Action framework for real-time game control, using a Recursive Memory-Former with GRU-style gated updates to maintain short-term and long-term memory, addressing latency from long visual histories.",
+      "llm_tldr_cn": "PRISM针对3D游戏中视觉历史长导致延迟高、难以实时控制的问题，提出持久递归隐式流记忆框架。该框架利用递归记忆变压器（ReMe-Former）结合任务指令与存储记忆，将观测和动作编码为隐式记忆令牌，并通过GRU式门控更新频繁融入短期证据、长期记忆则稳定保留。实验表明PRISM在保持紧凑表示的同时有效提升了实时控制性能。其为游戏VLA设计了一种借鉴人类遗忘机制的记忆系统。",
+      "llm_tldr": "PRISM针对3D游戏中视觉历史长导致延迟高、难以实时控制的问题，提出持久递归隐式流记忆框架。该框架利用递归记忆变压器（ReMe-Former）结合任务指令与存储记忆，将观测和动作编码为隐式记忆令牌，并通过GRU式门控更新频繁融入短期证据、长期记忆则稳定保留。实验表明PRISM在保持紧凑表示的同时有效提升了实时控制性能。其为游戏VLA设计了一种借鉴人类遗忘机制的记忆系统。",
+      "llm_tags": [
+        "query:agent-memory"
+      ],
+      "matched_query_tag": "query:agent-memory",
+      "matched_query_text": "agent memory system design",
+      "matched_requirement_id": "req-4",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2612.01725v1",
+      "source": "arxiv",
+      "title": "Emotion-Disentangled Memory Management Framework for LLM Agents",
+      "abstract": "Large Language Models (LLMs) and memory system agents have become essential for long-term conversational interactions. However, existing LLM-based conversational agents typically treat emotional information as general contextual tokens, resulting in uniform memory processing that dilutes personalization and undermines user trust. To bridge this gap, we propose an \\textbf{E}motion-Disentangled \\textbf{M}emory \\textbf{M}anagement Framework for LLM \\textbf{A}gents (\\textbf{EMMA}). First, we introduce an \\textbf{A}ffective \\textbf{R}outing \\textbf{G}ate Network (\\textbf{ARG-Net}) that decouples memory encoding into two distinct routes: an affective route preserving sentiment polarity and intensity, and a contextual route capturing factual event progress. This disentanglement prevents emotional decay during memory consolidation. Second, we design a dynamic information maintenance and archival module that continuously updates high-frequency memories while offloading low-frequency information into long-term storage. To balance speed and accuracy, we propose a two-stage hybrid retrieval method that jointly accesses memories across both high-frequency memory pools and low-frequency vector databases. We evaluate our framework on EvoEmo and HLME datasets across five core metrics. Results show consistent superiority over state-of-the-art baselines in effectiveness and efficiency, with over 10\\% gains in emotional recall, personalization alignment, and dialogue consistency.",
+      "authors": [
+        "Peng Liu",
+        "Jihao Zhao",
+        "Zhen Tao",
+        "Yansong Zhang",
+        "Cuiping Li",
+        "Suyun Zhao",
+        "Zhiyu Li",
+        "Hong Chen"
+      ],
+      "primary_category": "cs.CL",
+      "categories": [
+        "cs.CL"
+      ],
+      "published": "2026-12-01T12:57:46+00:00",
+      "link": "https://arxiv.org/pdf/2612.01725v1",
+      "tags": [
+        "keyword:agent-memory",
+        "query:agent-memory"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "Emotion-disentangled memory management for LLM agents with affective routing",
+      "llm_evidence_cn": "面向 LLM 智能体的情感解耦记忆管理与情感路由",
+      "llm_evidence": "面向 LLM 智能体的情感解耦记忆管理与情感路由",
+      "canonical_evidence": "面向 LLM 智能体的情感解耦记忆管理与情感路由",
+      "llm_tldr_en": "Proposes EMMA, an emotion-disentangled memory management framework that separates affective and contextual encoding for LLM agents.",
+      "llm_tldr_cn": "针对现有 LLM 智能体将情感信息作为普通上下文 token 导致个性化减弱的问题，提出情感解耦记忆管理框架 EMMA。该框架引入情感路由门网络，将记忆编码分解为情感路由保留情感极性与强度，和上下文路由记录事实事件进展。实验表明 EMMA 能提升长期对话中的个性化与用户信任。该工作为智能体记忆系统设计提供了情感维度的新思路。",
+      "llm_tldr": "针对现有 LLM 智能体将情感信息作为普通上下文 token 导致个性化减弱的问题，提出情感解耦记忆管理框架 EMMA。该框架引入情感路由门网络，将记忆编码分解为情感路由保留情感极性与强度，和上下文路由记录事实事件进展。实验表明 EMMA 能提升长期对话中的个性化与用户信任。该工作为智能体记忆系统设计提供了情感维度的新思路。",
+      "llm_tags": [
+        "query:agent-memory"
+      ],
+      "matched_query_tag": "query:agent-memory",
+      "matched_query_text": "memory architecture for AI agents",
+      "matched_requirement_id": "req-3",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2612.01976v1",
+      "source": "arxiv",
+      "title": "D-ACR: Dialogue-Aware Context Retrieval for Long-Term Conversational Memory",
+      "abstract": "AI assistants now accumulate conversation history spanning days, months, or years, making retrieval of past context essential for grounded responses. Users may seek specific details from prior interactions, either explicitly through history search or implicitly during ongoing conversations. Unlike typical document retrieval in RAG settings, dialogue history forms a coherent sequential discourse in which the meaning of an utterance depends on its surrounding context. Existing approaches construct dialogue retrieval units through segmentation, summarization, or hybrid memory construction, but these units are constructed offline and therefore cannot adapt to the information needs expressed by the current query. We propose D-ACR (Dialogue-Aware Context Retrieval), which dynamically identifies relevant segments at query time via KadaneDial, our adaptation of Kadane's maximum-subarray algorithm to the dialogue domain. Across four conversational memory benchmarks and four backbone LLMs, D-ACR achieves the highest retrieval hit and recall while retrieving fewer turns than other strong methods, and maintains stable performance regardless of the backbone LLM.",
+      "authors": [
+        "Nayoung Choi",
+        "Jonathan Zhang",
+        "Jinho D. Choi"
+      ],
+      "primary_category": "cs.AI",
+      "categories": [
+        "cs.AI",
+        "cs.IR"
+      ],
+      "published": "2026-12-01T14:59:28+00:00",
+      "link": "https://arxiv.org/pdf/2612.01976v1",
+      "tags": [
+        "keyword:agent-memory",
+        "query:agent-memory"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "Dialogue-aware context retrieval for long-term conversational memory",
+      "llm_evidence_cn": "对话感知的长期会话记忆上下文检索",
+      "llm_evidence": "对话感知的长期会话记忆上下文检索",
+      "canonical_evidence": "对话感知的长期会话记忆上下文检索",
+      "llm_tldr_en": "Proposes D-ACR, dialogue-aware context retrieval that dynamically constructs retrieval units based on the current query, addressing the offline and non-adaptive nature of existing segmentation/summarization approaches for long-term dialogue.",
+      "llm_tldr_cn": "AI助手积累长期对话历史，但现有检索单元离线构建无法适应当前查询。本文提出D-ACR方法，对话感知的上下文检索，动态构建检索单元以捕获当前查询的信息需求。针对长会话序列中的上下文依赖问题，实验结果验证了该方法在长期对话记忆中检索准确性的提升。",
+      "llm_tldr": "AI助手积累长期对话历史，但现有检索单元离线构建无法适应当前查询。本文提出D-ACR方法，对话感知的上下文检索，动态构建检索单元以捕获当前查询的信息需求。针对长会话序列中的上下文依赖问题，实验结果验证了该方法在长期对话记忆中检索准确性的提升。",
+      "llm_tags": [
+        "query:agent-memory"
+      ],
+      "matched_query_tag": "query:agent-memory",
+      "matched_query_text": "long-term memory in AI agents",
+      "matched_requirement_id": "req-5",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2612.03541v1",
+      "source": "arxiv",
+      "title": "Schema-Mem: Structured and Evolving Memory for Long-term Conversational Knowledge",
+      "abstract": "Long-term conversational agents require memory systems that continuously acquire and maintain user-specific knowledge from unstructured dialogue histories. Existing LLM memory solutions often rely on flat text storage or coarse summaries, which suffer from redundancy and weak factual grounding, making it difficult to reason over evolving information in long-term interactions. To address this issue, we propose \\textit{Schema-Mem}, a structured and evolving memory framework inspired by Schema Theory in cognitive psychology, which represents conversational knowledge as fact-level schema units. Schema-Mem incrementally builds a connected memory graph by extracting key facts from each dialogue turn, linking related historical units through hybrid lexical-semantic search, and refining memory via LLM-based verification to resolve conflicts and incorporate new details. For response generation, it performs multi-source retrieval to provide grounded evidence for reliable answers. Extensive experiments on LoCoMo and LongMemEval show the efficacy of Schema-Mem in maintaining long-term memory and producing reliable responses during extended interactions.",
+      "authors": [
+        "Jiajun Zhu",
+        "Kai Zhang",
+        "Meikai Bao",
+        "Ye Liu",
+        "Yalong He",
+        "Renyu Zhu",
+        "Runze Wu"
+      ],
+      "primary_category": "cs.CL",
+      "categories": [
+        "cs.CL"
+      ],
+      "published": "2026-12-02T09:59:23+00:00",
+      "link": "https://arxiv.org/pdf/2612.03541v1",
+      "tags": [
+        "keyword:agent-memory",
+        "query:agent-memory"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "Structured evolving memory for long-term conversational knowledge",
+      "llm_evidence_cn": "面向长期对话知识的结构化演化记忆",
+      "llm_evidence": "面向长期对话知识的结构化演化记忆",
+      "canonical_evidence": "面向长期对话知识的结构化演化记忆",
+      "llm_tldr_en": "Schema-Mem proposes a structured evolving memory framework inspired by Schema Theory, representing conversational knowledge as fact-level schema units in a connected graph to reduce redundancy and improve factual grounding in long-term interactions.",
+      "llm_tldr_cn": "Schema-Mem针对现有LLM记忆方案存在冗余和事实基础薄弱的问题，提出受认知心理学图式理论启发的结构化演化记忆框架，将对话知识表示为事实级图式单元并构建连接图。该框架能够增量式提取关键事实并关联历史单元，在长期对话中实现更强的推理能力和事实准确性。",
+      "llm_tldr": "Schema-Mem针对现有LLM记忆方案存在冗余和事实基础薄弱的问题，提出受认知心理学图式理论启发的结构化演化记忆框架，将对话知识表示为事实级图式单元并构建连接图。该框架能够增量式提取关键事实并关联历史单元，在长期对话中实现更强的推理能力和事实准确性。",
+      "llm_tags": [
+        "query:agent-memory"
+      ],
+      "matched_query_tag": "query:agent-memory",
+      "matched_query_text": "long-term memory in AI agents",
+      "matched_requirement_id": "req-5",
+      "selection_source": "fresh_fetch"
+    }
+  ],
+  "quick_skim": [
+    {
+      "id": "2612.01109v1",
+      "source": "arxiv",
+      "title": "TouchMem: Improving Embodied Coding Agents with Tactile Memory",
+      "abstract": "Code-as-Policies enables vision-language models (VLMs) to perform robotic manipulation by generating code that coordinates perception and control. However, existing coding agents typically rely on visual and proprioceptive signals, while lacking mechanisms to manage and reuse tactile information for contact-rich manipulation. We introduce TouchMem, a robotic manipulation framework built on CaP-X that enables VLM-based coding agents to acquire, remember, and reuse tactile manipulation skills. Corresponding to these three operations, TouchMem integrates three components: tactile representation, memory compression, and memory retrieval. Specifically, the representation module acquires contact information by encoding raw sensor readings into compact physical features for code generation. Memory compression remembers interaction histories under a limited context budget as concise contact records and reusable skills, while memory retrieval reuses relevant records and skills verified against online sensor feedback for closed-loop control. To validate TouchMem, we build TouchMem-Bench, an eight-task simulation benchmark, and compare different representations and memory mechanisms across this benchmark and two real-world robot tasks. Experiments show that TouchMem reaches 86.3% and 77.5% average success in representation and memory evaluations on TouchMem-Bench, while also outperforming baselines on real-world tasks.",
+      "authors": [
+        "Jizhong Li",
+        "Mufan Shi",
+        "Nan Min",
+        "DaLi Zhou",
+        "Shunlin Lu",
+        "Ziyi Ye",
+        "Zuxuan Wu",
+        "Yu-Gang Jiang"
+      ],
+      "primary_category": "cs.RO",
+      "categories": [
+        "cs.RO",
+        "cs.CV"
+      ],
+      "published": "2026-12-01T06:49:59+00:00",
+      "link": "https://arxiv.org/pdf/2612.01109v1",
+      "tags": [
+        "keyword:agent-memory",
+        "query:agent-memory"
+      ],
+      "llm_score": 8.0,
+      "llm_evidence_en": "Introduces tactile memory system for embodied coding agents",
+      "llm_evidence_cn": "为具身编码智能体引入触觉记忆系统",
+      "llm_evidence": "为具身编码智能体引入触觉记忆系统",
+      "canonical_evidence": "为具身编码智能体引入触觉记忆系统",
+      "llm_tldr_en": "TouchMem enables VLM-based coding agents to acquire, remember, and reuse tactile manipulation skills via tactile representation, memory compression, and retrieval, improving contact-rich manipulation.",
+      "llm_tldr_cn": "TouchMem针对现有编码智能体缺乏触觉信息管理机制的问题，提出触觉记忆框架，通过触觉表示、记忆压缩和检索三个组件，使基于视觉语言模型的智能体能够获取、记住并重用触觉操作技能。该框架提升了接触丰富的机器人操作任务的表现，为具身智能体的多模态记忆设计提供了新思路。",
+      "llm_tldr": "TouchMem针对现有编码智能体缺乏触觉信息管理机制的问题，提出触觉记忆框架，通过触觉表示、记忆压缩和检索三个组件，使基于视觉语言模型的智能体能够获取、记住并重用触觉操作技能。该框架提升了接触丰富的机器人操作任务的表现，为具身智能体的多模态记忆设计提供了新思路。",
+      "llm_tags": [
+        "query:agent-memory"
+      ],
+      "matched_query_tag": "query:agent-memory",
+      "matched_query_text": "agent memory system design",
+      "matched_requirement_id": "req-4",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "8plus"
+    },
+    {
+      "id": "2612.01746v1",
+      "source": "arxiv",
+      "title": "Agentic AI for Long-Horizon Robotic Tasks: A Qualitative Comparison of Design Approaches",
+      "abstract": "Large language models (LLMs) have given rise to digital agents that plan, call tools and reflect on their own outputs. A growing number of robot frameworks transfer this pattern to long-horizon physical tasks, using a foundation model that repeatedly decides which skill, tool or subgoal to execute next while lower-level policies or traditional controllers produce the motion. This paper analyses twenty-one such agentic robot frameworks and classifies them along five design dimensions: planning structure, feedback loop, grounding, memory persistence and agent topology. Because the frameworks differ in benchmarks, robots and metrics, we report what each paper's own experiments and ablations show and look for patterns across them. Our main observation is that eight papers compare their framework against a vision-language-action (VLA) model on the same tasks, and most of them report higher success, although the evidence does not show which design choices matter. Two further patterns limit what such results can tell us: eleven frameworks rely on a foundation model to judge whether a step succeeded, but only one reports how accurate this judgement is, and no two frameworks share a benchmark. We conclude that the field lacks a common protocol for evaluating agentic robot systems, because existing benchmarks rank models or policies rather than architectures. We outline one in which compared designs share the executor, the skill library and the foundation model, vary one design dimension at a time, and report the accuracy of their success check and the cost of the loop alongside task success.",
+      "authors": [
+        "Michal Johnson",
+        "Charith Munasinghe",
+        "Lei Fu",
+        "Jorge Peña Queralta",
+        "Thomas Michael Bohnert",
+        "Giovanni Toffetti"
+      ],
+      "primary_category": "cs.RO",
+      "categories": [
+        "cs.RO",
+        "cs.AI"
+      ],
+      "published": "2026-12-01T13:04:18+00:00",
+      "link": "https://arxiv.org/pdf/2612.01746v1",
+      "tags": [
+        "keyword:agent-memory",
+        "query:agent-memory"
+      ],
+      "llm_score": 6.0,
+      "llm_evidence_en": "classifies agentic robot frameworks along design dimensions including memory persistence",
+      "llm_evidence_cn": "沿包括记忆持久性在内的设计维度对代理机器人框架进行分类",
+      "llm_evidence": "沿包括记忆持久性在内的设计维度对代理机器人框架进行分类",
+      "canonical_evidence": "沿包括记忆持久性在内的设计维度对代理机器人框架进行分类",
+      "llm_tldr_en": "This paper analyzes twenty-one agentic robot frameworks and classifies them along five design dimensions, including memory persistence, providing insights into how memory is handled in long-horizon robotic tasks.",
+      "llm_tldr_cn": "该工作分析21个代理式机器人大脑框架，并沿规划结构、反馈回路、接地、记忆持久性和代理拓扑五个设计维度进行分类。由于各框架基准、机器人和度量不同，作者报告每篇论文自己的实验和消融结果并寻找跨框架模式。其中记忆持久性维度直接涉及智能体的记忆设计。该研究为长时程机器人任务中的记忆架构选择提供了比较参考。",
+      "llm_tldr": "该工作分析21个代理式机器人大脑框架，并沿规划结构、反馈回路、接地、记忆持久性和代理拓扑五个设计维度进行分类。由于各框架基准、机器人和度量不同，作者报告每篇论文自己的实验和消融结果并寻找跨框架模式。其中记忆持久性维度直接涉及智能体的记忆设计。该研究为长时程机器人任务中的记忆架构选择提供了比较参考。",
+      "llm_tags": [
+        "query:agent-memory"
+      ],
+      "matched_query_tag": "query:agent-memory",
+      "matched_query_text": "Architecture and design of memory for intelligent agents",
+      "matched_requirement_id": "req-7",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "6"
+    }
+  ]
+}
