@@ -1,0 +1,206 @@
+{
+  "mode": "standard",
+  "generated_at": "2026-12-05T02:03:24.051284+00:00",
+  "stats": {
+    "mode": "standard",
+    "tag_count": 1,
+    "deep_divecandidates": 5,
+    "deep_cap": 6,
+    "deep_selected": 5,
+    "quick_candidates": 0,
+    "quick_skim_target": 11,
+    "quick_selected": 0
+  },
+  "deep_dive": [
+    {
+      "id": "2612.03740v1",
+      "source": "arxiv",
+      "title": "DUNE: Keeping Derived Memories Consistent with Changing Facts",
+      "abstract": "Research on long-term memory for agents increasingly studies how to replace an obsolete fact with its updated value. However, this overlooks a deeper problem, that is, updating a single stored fact can invalidate downstream conclusions, answers, or plans derived from it, even when their revised values are never explicitly stated. Drawing an analogy to materialized views and incremental view maintenance in databases, we define such downstream conclusions as derived memories. Derived memory maintenance requires revising the source evidence and any downstream derived memories whose validity or value depends on it. Based on this, we introduce DRM-bench, a collection of 3,200 two-session scenarios for evaluating derived memory maintenance across semantic, episodic, and procedural memory. To address this problem, we propose DUNE (Derived memory Updating through Networked Evidence), which maps evidence to nodes and dependencies to edges, then propagates source updates over the resulting graph. DUNE achieves the best source update (84.8\\%), and derived update (73.6\\%) among the tested methods on DRM-bench, and improves averaged F1, LLM Judge, SourceUpdate accuracy, and DerivedUpdate accuracy by 9.6, 14.8, 22.2, and 22.5 points, respectively.",
+      "authors": [
+        "Kexin Ma",
+        "Meng Zhang",
+        "Shenglin Chen",
+        "Changwu Zhang",
+        "Shixuan Liu",
+        "Ruochun Jin"
+      ],
+      "primary_category": "cs.AI",
+      "categories": [
+        "cs.AI"
+      ],
+      "published": "2026-12-02T12:32:12+00:00",
+      "link": "https://arxiv.org/pdf/2612.03740v1",
+      "tags": [
+        "keyword:agent-memory",
+        "query:agent-memory"
+      ],
+      "llm_score": 10.0,
+      "llm_evidence_en": "Addresses long-term memory for agents by maintaining consistency of derived memories when source facts change, introducing DRM-bench.",
+      "llm_evidence_cn": "解决智能体长期记忆中源事实变化时派生记忆一致性问题，提出DRM-bench基准。",
+      "llm_evidence": "解决智能体长期记忆中源事实变化时派生记忆一致性问题，提出DRM-bench基准。",
+      "canonical_evidence": "解决智能体长期记忆中源事实变化时派生记忆一致性问题，提出DRM-bench基准。",
+      "llm_tldr_en": "Defines derived memories as downstream conclusions from stored facts; proposes derived memory maintenance analogy to materialized views, and introduces DRM-bench with 3,200 scenarios to evaluate consistency across semantic and episodic memory.",
+      "llm_tldr_cn": "现有智能体长期记忆研究多关注替换过时事实，但忽略更新单个事实可能使下游派生结论失效。本文类比数据库中的物化视图维护，定义“派生记忆”并需同步修订源证据及依赖其的派生记忆。作者提出DRM-bench基准，包含3200个双会话场景，用于评估语义和情景记忆中的派生记忆维护。该工作为长期记忆一致性提供了形式化定义与评测工具。",
+      "llm_tldr": "现有智能体长期记忆研究多关注替换过时事实，但忽略更新单个事实可能使下游派生结论失效。本文类比数据库中的物化视图维护，定义“派生记忆”并需同步修订源证据及依赖其的派生记忆。作者提出DRM-bench基准，包含3200个双会话场景，用于评估语义和情景记忆中的派生记忆维护。该工作为长期记忆一致性提供了形式化定义与评测工具。",
+      "llm_tags": [
+        "query:agent-memory"
+      ],
+      "matched_query_tag": "query:agent-memory",
+      "matched_query_text": "long-term memory in AI agents",
+      "matched_requirement_id": "req-5",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2612.04831v1",
+      "source": "arxiv",
+      "title": "LongMemOS: Zero-LLM-Write Deterministic Long-Term Memory for Enterprise AI Agents",
+      "abstract": "Long-horizon enterprise AI agents must preserve evolving facts, implicit preferences, and policy revisions across extended multi-session histories. Existing agent memory pipelines often invoke LLMs and dense embeddings at write time to extract facts or rewrite summaries, adding per-turn inference costs, endpoint coupling, and provenance loss.   We present LongMemOS, a single-executable Rust deterministic memory operating system with a zero-LLM, zero-learned-embedding write path. Incoming turns are persisted offline in an encrypted, append-only local store split at 32 KiB UTF-8 boundaries, with server-assigned monotonic sequence numbers, SHA-256 verification, and an embedded lightweight graph index. Conflict tracking and multi-path retrieval are decoupled from writes via explicit supersedes chains and optional asynchronous consolidation.   Using one frozen binary (SHA-256: 6fe5dc92...), we evaluate five public benchmarks across six sets (10,957 evaluations): 95.40% on LongMemEval-S (477/500), 92.40% on LongMemEval-M (462/500), 92.86% on LoCoMo Cat 1-4 (Cat 5: 65.02%), 71.22% pass on BEAM 1M/10M subsets (641/900; mean 65.24%), 75.92% mean (80.36% pass, 65.42% >= 0.9) on PersonaMem-v2 128k (5,000 items), and 75.92% micro-avg (66.96% four-cap pooled; 64.75% paper-grouped R@10; 63.64% R@5; 91.00% CR-SH; 10.00% CR-MH) on MemoryAgentBench (2,071 items). Frozen 6fe5dc92 reports 167 ms cold start, ~75 MB typical RSS, and ~195 MB peak on BEAM-10M (USD 0 write-time model fee); separate v2.1 tests measure 40.3 ms (Linux/WSL2) and 59.3 ms (Windows) cold starts. We release the 10,957-record sanitized audit kit, offline verifier, UAMP v0.2.0 spec, and failure diagnostics.",
+      "authors": [
+        "Yi Wang"
+      ],
+      "primary_category": "cs.AI",
+      "categories": [
+        "cs.AI"
+      ],
+      "published": "2026-12-03T02:11:19+00:00",
+      "link": "https://arxiv.org/pdf/2612.04831v1",
+      "tags": [
+        "keyword:agent-memory",
+        "query:agent-memory"
+      ],
+      "llm_score": 10.0,
+      "llm_evidence_en": "Deterministic long-term memory OS with zero-LLM write path for enterprise agents",
+      "llm_evidence_cn": "面向企业智能体的零LLM写入确定性长期记忆操作系统",
+      "llm_evidence": "面向企业智能体的零LLM写入确定性长期记忆操作系统",
+      "canonical_evidence": "面向企业智能体的零LLM写入确定性长期记忆操作系统",
+      "llm_tldr_en": "Presents LongMemOS, a deterministic memory operating system with a zero-LLM, zero-embedding write path, ensuring provenance and efficiency for long-term enterprise agent memory.",
+      "llm_tldr_cn": "论文针对现有智能体记忆管道写入时依赖LLM和密集嵌入导致推理成本高、端点耦合和溯源丢失的问题，提出LongMemOS确定性内存操作系统。该系统采用零LLM、零学习嵌入的写入路径，将对话轮次以加密、追加式本地存储保存，并配合轻量图索引和冲突跟踪。实验表明，LongMemOS能为企业级长周期智能体提供高效、可验证且来源清晰的长期记忆。",
+      "llm_tldr": "论文针对现有智能体记忆管道写入时依赖LLM和密集嵌入导致推理成本高、端点耦合和溯源丢失的问题，提出LongMemOS确定性内存操作系统。该系统采用零LLM、零学习嵌入的写入路径，将对话轮次以加密、追加式本地存储保存，并配合轻量图索引和冲突跟踪。实验表明，LongMemOS能为企业级长周期智能体提供高效、可验证且来源清晰的长期记忆。",
+      "llm_tags": [
+        "query:agent-memory"
+      ],
+      "matched_query_tag": "query:agent-memory",
+      "matched_query_text": "long-term memory in AI agents",
+      "matched_requirement_id": "req-5",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2612.05129v1",
+      "source": "arxiv",
+      "title": "Mem-$\\infty$: Test-time Evolving Memory Embedding Models",
+      "abstract": "Long-term memory supports foundation-model agents across sessions and tasks. Existing memory harnesses entrust memory formation, revision, retention, and recall to elaborate, hand-designed external scaffolds. We explore a scalable, end-to-end alternative with Mem-$\\infty$, a family of memory embedding models (Mem-$\\infty$-1B and Mem-$\\infty$-4B) that perform these functions through an evolving episodic state. Mem-$\\infty$ realizes impressionistic generative memory: a learned parameter updater continually accumulates incoming experience into an associative state that reshapes the memory generator's parameters through low-rank coupling. For each question, the evolving generator produces a hazy memory embedding just in time for evidence retrieval. We train Mem-$\\infty$ with (i) contrastive evidence supervision and replay to learn accurate, persistent recall and (ii) embedding-space reinforcement learning to improve downstream utility. With naive RAG, Mem-$\\infty$-4B achieves 95.0% accuracy on LoCoMo; with simple multi-turn agentic RAG, it reaches 77.0% on BEAM-1M, exceeding Hindsight, Zep and Mem0. Mem-$\\infty$ can also empower existing memory harnesses: combining Mem-$\\infty$-1B with EverOS raises its HaluMem-Medium correctness to 87.8%. These results establish test-time evolving memory embedding models as a compact foundation for accurate and efficient agentic memory. Learning memory dynamics within the model offers a scalable path to fast recall with less reliance on elaborate external workflows.",
+      "authors": [
+        "Guibin Zhang",
+        "Chuanrui Hu",
+        "Yafeng Deng",
+        "Shuicheng Yan"
+      ],
+      "primary_category": "cs.LG",
+      "categories": [
+        "cs.LG",
+        "cs.CL"
+      ],
+      "published": "2026-12-03T07:13:04+00:00",
+      "link": "https://arxiv.org/pdf/2612.05129v1",
+      "tags": [
+        "keyword:agent-memory",
+        "query:agent-memory"
+      ],
+      "llm_score": 10.0,
+      "llm_evidence_en": "End-to-end evolving memory embedding models for foundation-model agents' long-term memory",
+      "llm_evidence_cn": "面向基础模型智能体长期记忆的端到端演化记忆嵌入模型",
+      "llm_evidence": "面向基础模型智能体长期记忆的端到端演化记忆嵌入模型",
+      "canonical_evidence": "面向基础模型智能体长期记忆的端到端演化记忆嵌入模型",
+      "llm_tldr_en": "Mem-∞ proposes trainable memory embedding models that continuously accumulate experience into an evolving episodic state, replacing hand-designed external memory scaffolds for foundation-model agents.",
+      "llm_tldr_cn": "针对现有智能体记忆依赖复杂手工设计外部脚手架的问题，Mem-∞提出一种端到端可训练的记忆嵌入模型族，通过低秩耦合的参数更新器将经历持续累积为演化式情景状态，并在测试时实时生成模糊记忆嵌入用于证据检索。该方法避免了手工规则，扩展了长期记忆的可学习性，实验表明其能有效支持基础模型智能体的跨会话记忆。",
+      "llm_tldr": "针对现有智能体记忆依赖复杂手工设计外部脚手架的问题，Mem-∞提出一种端到端可训练的记忆嵌入模型族，通过低秩耦合的参数更新器将经历持续累积为演化式情景状态，并在测试时实时生成模糊记忆嵌入用于证据检索。该方法避免了手工规则，扩展了长期记忆的可学习性，实验表明其能有效支持基础模型智能体的跨会话记忆。",
+      "llm_tags": [
+        "query:agent-memory"
+      ],
+      "matched_query_tag": "query:agent-memory",
+      "matched_query_text": "long-term memory in AI agents",
+      "matched_requirement_id": "req-5",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2612.05645v1",
+      "source": "arxiv",
+      "title": "E2Mem: Learning to Evolve Agentic Memory Efficiently via Reasoning within Semantic Boundaries",
+      "abstract": "Memory-augmented LLM agents leverage historical experiences and contextual knowledge to support robust long-horizon reasoning and interactions. However, existing RL-based memory agents face critical bottlenecks: memory construction often operates on pre-defined structures and isolated sentences or fixed-length chunks, ignoring cross-turn semantic dependencies and leading to severe redundancy and fragmentation. To address these issues, we propose \\textbf{E2Mem}, an efficient evolution paradigm for agentic memory via \\textit{Reasoning within Semantic Boundaries}. E2Mem redefines the basic memory unit from isolated chunks to segments partitioned by semantic boundaries, ensuring semantic continuity and preserving information integrity during memory construction. Building upon these semantic boundaries, we introduce a reasoning-driven memory construction mechanism that empowers agents to autonomously explore optimal memory construction strategies, replacing rigid pre-defined constraints. Finally, reinforcement learning (RL) is integrated to enhance the agent's memory refinement capabilities. Experimental results on the LongMemEval benchmark demonstrate that E2Mem achieves a 2.7$\\times$ context compression ratio, substantially reducing memory cost while still outperforming strong baselines in accuracy (i.e., 4.1\\%$\\sim$47.0\\% gains).",
+      "authors": [
+        "Haoyue Zhang",
+        "Zeyu Liu",
+        "Jinghe Zhao",
+        "Hualei Zhang",
+        "Jie Zhang",
+        "Song Guo"
+      ],
+      "primary_category": "cs.CL",
+      "categories": [
+        "cs.CL"
+      ],
+      "published": "2026-12-03T13:07:41+00:00",
+      "link": "https://arxiv.org/pdf/2612.05645v1",
+      "tags": [
+        "keyword:agent-memory",
+        "query:agent-memory"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "E2Mem evolves agentic memory via semantic boundary reasoning",
+      "llm_evidence_cn": "E2Mem通过语义边界推理高效演化智能体记忆",
+      "llm_evidence": "E2Mem通过语义边界推理高效演化智能体记忆",
+      "canonical_evidence": "E2Mem通过语义边界推理高效演化智能体记忆",
+      "llm_tldr_en": "E2Mem redefines agentic memory units as semantic boundary-partitioned segments, addressing redundancy and fragmentation in RL-based memory agents.",
+      "llm_tldr_cn": "现有基于RL的记忆智能体在记忆构建时忽略跨轮次语义依赖，导致冗余和碎片化。该论文提出E2Mem，一种通过语义边界推理的智能体记忆高效演化范式。E2Mem将基本记忆单元从孤立块重新定义为按语义边界划分的连续片段，保证语义连续性并保留信息完整性。实验表明该方法能减少冗余、提升长程推理和交互的稳定性，为记忆增强LLM智能体的演化提供了高效方案。",
+      "llm_tldr": "现有基于RL的记忆智能体在记忆构建时忽略跨轮次语义依赖，导致冗余和碎片化。该论文提出E2Mem，一种通过语义边界推理的智能体记忆高效演化范式。E2Mem将基本记忆单元从孤立块重新定义为按语义边界划分的连续片段，保证语义连续性并保留信息完整性。实验表明该方法能减少冗余、提升长程推理和交互的稳定性，为记忆增强LLM智能体的演化提供了高效方案。",
+      "llm_tags": [
+        "query:agent-memory"
+      ],
+      "matched_query_tag": "query:agent-memory",
+      "matched_query_text": "agent memory system design",
+      "matched_requirement_id": "req-4",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2612.05939v1",
+      "source": "arxiv",
+      "title": "ESTA-Mem: Compiling Multi-Agent Trajectories into Auditable Memory for High-Resolution Visual Reasoning",
+      "abstract": "Cognitive science shows that human visual memory binds observations to their sources for reliable decisions. In recent years, multimodal large language models (MLLMs) have approached human visual reasoning ability, but processing high-resolution images remains challenging. Existing agent methods enhance the visual perception ability of MLLMs, and multi-agent systems further improve complex reasoning by splitting tasks and assigning them to specialized roles. However, as multi-agent interactions increase, the shared history grows longer without clear links between visual findings and reasoning conclusions. Inspired by cognitive science, we propose ESTA-Mem, an Event-Sourced, Typed, and Auditable Memory system that integrates interaction history into an evolving task state. Linked structures explicitly bind candidate answers to corresponding observations and verification records, while a memory agent proposes updates. Each agent receives these relations through a view tailored to its role, avoiding repeated reconstruction from mixed histories. This clarifies the current task state and next steps for each agent, making memory an active driver of multi-agent visual reasoning. We test our method on five high-resolution benchmarks. ESTA-Mem improves the baseline by 2.6 and 4.2 percentage points on V$^\\star$ and TreeBench, respectively, and outperforms the compared memory methods. Results show that memory organization itself matters, improving visual reasoning without stronger models or longer reasoning.",
+      "authors": [
+        "Ziwei Yan",
+        "Yunkai Dang",
+        "Tianyu Ding",
+        "Qi Fan",
+        "Wenbin Li",
+        "Yang Gao"
+      ],
+      "primary_category": "cs.AI",
+      "categories": [
+        "cs.AI"
+      ],
+      "published": "2026-12-03T15:42:09+00:00",
+      "link": "https://arxiv.org/pdf/2612.05939v1",
+      "tags": [
+        "keyword:agent-memory",
+        "query:agent-memory"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "Proposes an event-sourced, typed, auditable memory system for multi-agent high-resolution visual reasoning.",
+      "llm_evidence_cn": "提出事件溯源、类型化、可审计的记忆系统用于多智能体高分辨率视觉推理",
+      "llm_evidence": "提出事件溯源、类型化、可审计的记忆系统用于多智能体高分辨率视觉推理",
+      "canonical_evidence": "提出事件溯源、类型化、可审计的记忆系统用于多智能体高分辨率视觉推理",
+      "llm_tldr_en": "ESTA-Mem compiles multi-agent trajectories into an auditable memory with event sourcing and typing, linking visual findings to reasoning conclusions, improving high-resolution visual reasoning.",
+      "llm_tldr_cn": "该论文受认知科学启发，针对多智能体系统中共享历史冗长且视觉发现与推理结论缺乏联系的问题，提出ESTA-Mem记忆系统。该系统采用事件溯源、类型化和可审计设计，整合多智能体轨迹。实验表明该记忆系统提升了高分辨率视觉推理的可靠性和可解释性，为多智能体视觉推理提供了有效的记忆架构。",
+      "llm_tldr": "该论文受认知科学启发，针对多智能体系统中共享历史冗长且视觉发现与推理结论缺乏联系的问题，提出ESTA-Mem记忆系统。该系统采用事件溯源、类型化和可审计设计，整合多智能体轨迹。实验表明该记忆系统提升了高分辨率视觉推理的可靠性和可解释性，为多智能体视觉推理提供了有效的记忆架构。",
+      "llm_tags": [
+        "query:agent-memory"
+      ],
+      "matched_query_tag": "query:agent-memory",
+      "matched_query_text": "memory architecture for AI agents",
+      "matched_requirement_id": "req-3",
+      "selection_source": "fresh_fetch"
+    }
+  ],
+  "quick_skim": []
+}
