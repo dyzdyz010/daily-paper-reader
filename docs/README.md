@@ -6,26 +6,19 @@
 </div>
 
 ## 每次日报
-- 最新运行日期：2026-12-06
-- 运行时间：2026-12-06 01:13:06 UTC
+- 最新运行日期：2026-12-07
+- 运行时间：2026-12-07 01:29:23 UTC
 - 运行状态：成功
-- 本次总论文数：2
-- 精读区：2
+- 本次总论文数：0
+- 精读区：0
 - 速读区：0
 
 ### 今日简报（AI）
-- 今日共生成 2 篇推荐（精读 2 篇，速读 0 篇）
-- 精读：《JARVIS-Bench: Benchmarking Personal Intelligence Agents on Long-Horizon Real-User Daily Traces》（8.0/10）, 《EDGAR: Experience- and Graph-Guided Recovery for Agentic Reasoning》（8.0/10）
-- 这些结果覆盖了当下较热的方向，建议先看精读区论文的关键问题与方法。
-- 详情：[/202612/06/README](/202612/06/README)
+> 今日无新推荐，系统未产出可展示论文。
+- 详情：[/202612/07/README](/202612/07/README)
 
 ### 精读区论文标签
-1. [JARVIS-Bench: Benchmarking Personal Intelligence Agents on Long-Horizon Real-User Daily Traces](/202612/06/2611.40844v1-jarvis-bench-benchmarking-personal-intelligence-agents-on-long-horizon-real-user-daily-traces)  
-   标签：评分：8.0/10、query:agent-memory
-   evidence：面向长期用户偏好记忆的个性化智能体基准
-2. [EDGAR: Experience- and Graph-Guided Recovery for Agentic Reasoning](/202612/06/2612.05065v1-edgar-experience--and-graph-guided-recovery-for-agentic-reasoning)  
-   标签：评分：8.0/10、query:agent-memory
-   evidence：持久事实账本在恢复尝试间保存知识，构成智能体恢复的记忆
+- 本次无精读推荐。
 
 ### 速读区论文标签
 - 本次无速读推荐。
