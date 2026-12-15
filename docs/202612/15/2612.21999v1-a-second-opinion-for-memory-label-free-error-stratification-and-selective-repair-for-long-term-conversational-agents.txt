@@ -1,0 +1,557 @@
+Title: A Second Opinion for Memory: Label-Free Error Stratification and Selective Repair for Long-Term Conversational Agents
+
+URL Source: https://arxiv.org/pdf/2612.21999v1
+
+Published Time: Tue, 15 Dec 2026 05:40:13 GMT
+
+Number of Pages: 20
+
+Markdown Content:
+# A Second Opinion for Memory: Label-Free Error Stratification and Selective Repair for Long-Term Conversational Agents 
+
+# Xiaotang Shang, Hongbo Wang ∗, Yuanhao Li, Ping Wang 
+
+State Key Laboratory of Networking and Switching Technology Beijing University of Posts and Telecommunications, Beijing 100876, China xiaotangshang@bupt.edu.cn, hbwang@bupt.edu.cn, yuanhao.li@uq.net.au, wangping0831@bupt.edu.cn 
+
+Abstract 
+
+Long-term conversational agents answer from external mem-ory through a single retrieve-and-generate pass that can fail silently. On LoCoMo, a structured-memory baseline matching full-context accuracy still answers over a quarter of ques-tions incorrectly, while common introspective signals do not distinguish errors from successes. We present DGMA, Decorrelation-Gated Memory Access, a selective repair layer built on a simple criterion: a label-free check is informa-tive only when its outcome differs between right and wrong answers. DGMA reads one frozen store through structured facts, dialogue windows, and whole sessions, representations with different failure modes. Agreement between the two most decorrelated readings stratifies LoCoMo error from 14.5% under agreement to 70.9% under joint failure. DGMA locks agreed answers and applies verified rescue, arbitration, or retry to the rest, without training or memory writes. Without label-informed trigger selection, DGMA raises LoCoMo from 72.6 to 80.3 at 22.6k tokens per question: +1 .8 from reader stabi-lization and +5 .9 from the gated layer. After label-informed pruning, it reaches 80.5 at 15.5k tokens, below the estimated 20k full-context cost, exceeds published results under the same protocol, and transfers unchanged to LongMemEval for a 5.8-point gain. The layer also improves six other memory readers with unchanged constants. In contrast, all tested label-free memory-editing operators lose 3.5–3.9 points at full scale be-cause added content displaces useful retrieved facts. These results locate safe label-free adaptation in how memory is read, not in what it stores. 
+
+# 1 Introduction 
+
+Conversational agents that serve a user across weeks or months rely on an external memory system that stores di-alogue and answers questions from it. Research has con-centrated on ever more sophisticated storage (Packer et al. 2023; Chhikara et al. 2025; Rasmussen et al. 2025; Xu et al. 2025), while answering has barely moved: one retrieval feeds one generation, and its output is the answer. That step fails 
+
+silently : when retrieval misses a fact or extraction drops a detail, the reader signals no difficulty and may confidently supply a date when asked where an event occurred. On Lo-CoMo (Maharana et al. 2024), a structured-memory baseline matching full-context accuracy still answers over a quarter 
+
+> ∗
+
+Corresponding author. 
+
+of questions incorrectly, with wrong answers looking exactly like right ones (cf. Chen et al. 2025). Deployment provides no labels, so repair rests on a label-free signal that locates errors cheaply, a need sharpened by risk asymmetry: breaking a correct answer costs more than fixing a wrong one gains. Both likely sources of that signal are empty. Model introspection carries none: across every audited signal, errors resemble successes, a verdict shared by reasoning studies (Huang et al. 2024; Kamoi et al. 2024). Stored-memory editing fails differently: every tested label-free edit lost 3.5 to 3.9 points at full scale, added material, however correct, displacing the facts that answered questions; Section 5 shows why answer-local checks cannot see that cost. Useful checks have one defining property: a label-free predicate informs about an answer exactly when its out-come differs between right and wrong answers. Decorrelated 
+
+failure modes supply that difference; model self-agreement, which uses the same reading twice, supplies none in our au-dits. Memory pipelines already read a frozen store as struc-tured facts, raw dialogue windows, and whole sessions— representations that err differently by construction. A second reading is therefore a second opinion, and agreement on a wrong answer requires both to fail in the same direction. On LoCoMo the resulting stratification is sharp, 14.5% error un-der agreement against 70.9% under joint failure. Our system, Decorrelation-Gated Memory Access (DGMA), spends this signal by locking agreement and directing repair at the rest, through rescue, arbitration, and escalation, with every ac-tion gated by a check that must hold afterwards; it is neither self-evolving memory, learning never entering the store, nor introspective self-correction, its signals never coming from the generation pass. Without label-informed trigger selection, DGMA raises LoCoMo from 72.6 to 80.3 ( +1 .8 from reader stabilization and +5 .9 from the gated layer). After label-informed prun-ing, it reaches 80.5, exceeds published results under the same protocol below the estimated full-context cost, and transfers unchanged to LongMemEval for +5 .8. Our contributions are threefold. 
+
+• An audited criterion for label-free reliability in memory QA: eleven audited signals put every introspective one at Λ ≈ 1, too flat to license repair, while decorrelated readings of one frozen store manufacture the separation arXiv:2612.21999v1 [cs.CL] 14 Dec 2026 (Λ = 0 .43 ). 
+
+• DGMA, which instantiates the criterion by gating repair on a check that must hold afterwards, yielding preserve, rescue, arbitrate, and escalate; it improves two bench-marks without answer-time labels, training, or storage writes and installs at identical constants on six other read-ers. 
+
+• A measured boundary: every tested label-free editing operator is locally profitable yet harms accuracy at scale through retrieval dilution, relocating label-free self-improvement from storage to reading. 
+
+# 2 Related Work 
+
+Conversational memory systems, a construction lineage. 
+
+Long-term memory for dialogue agents has evolved from retrieving raw history (Xu, Szlam, and Weston 2022) to so-phisticated storage through OS-style hierarchies (Packer et al. 2023; Kang et al. 2025; Li et al. 2025b), temporal knowledge graphs (Rasmussen et al. 2025; Gutiérrez et al. 2025), agentic write policies (Chhikara et al. 2025; Xu et al. 2025), event-centric units (Zhou and Han 2025), and multimodal scope (Wang and Chen 2025). Answering remains one unassessed retrieve-and-generate pass, and benchmarks co-evolved (Ma-harana et al. 2024; Wu et al. 2025). Existing verification is off-path and covers write-time provenance and update-time transition checks (Joshi 2026; Yang et al. 2026), retrieval sufficiency (Wang and Dong 2026), refusal of unanswerable questions (Gadzhiev and Kislov 2026; Shu et al. 2026), and hallucination benchmarking (Chen et al. 2025). The nearest answer-time work scores retrieval utility (Tan et al. 2025b), detects retrieval absence (Liu et al. 2026a), drives retries from evidence-gap diagnosis (Li et al. 2026c), or resolves conflict-ing temporal state before answering (Shi, Tang, and Tung 2026). EvolveMem (Liu et al. 2026b) gates a second-pass review on the answer’s own reported confidence, evolving its pipeline against gold scores. None estimates final-answer reliability label-free and repairs it accordingly. 
+
+Self-improving memory. A recent branch makes mem-ory adapt after deployment. One line assumes correctness signals. Evo-Memory (Wei et al. 2025) consumes task-completion feedback, while MemSkill (Zhang et al. 2026) and Memory-R1 (Yan et al. 2026) learn memory skills with RL against gold training rewards. A label-free line stays on the construction side, Dynamic Cheatsheet (Suzgun et al. 2026) curating strategy memory at inference and Nemori (Ma, Nan, and Wu 2026) distilling prediction errors into stor-age, both writing memory before future queries are known (Bhargava and Barrento 2026). Closest to us, RMM (Tan et al. 2025b) adapts memory access without labels through one RL-tuned reranker rewarded by its answer’s citations, with-out reliability estimates, arbitration, or a notion of safe adap-tation. We generalize this utilization-side direction to decor-related views, reproducible risk stratification, risk-gated re-pair, and a distilled persistent access policy. 
+
+Test-time verification and selective prediction. Our esti-mator descends from another lineage. Sample consistency signals confidence (Wang et al. 2023) and detects hallu-cination (Manakul, Liusie, and Gales 2023), though self-consistent errors bound what resampling alone can see (Tan et al. 2025a). Introspective uncertainty (Kadavath et al. 2022) and semantic entropy (Kuhn, Gal, and Farquhar 2023; Farquhar et al. 2024) face the same confident-error blind spot measured in memory QA. Selective prediction turns these estimates into abstain-or-answer policies (Geifman and El-Yaniv 2019; Wang et al. 2026). Recent disagreement-routed test-time compute in mathematical reasoning includes sample-disagreement routing (Lin et al. 2026), evidence-gated overrides of a wrong majority (Cai, Kulik, and Choud-hury 2026), and gated debate (Fan, Yoon, and Ji 2026), whose ungated variant flips up to 14% of correct answers. Corrective retrieval re-retrieves on low-quality evidence via supervised reflection tokens, a learned evaluator, or single-view post-generation verifiers (Asai et al. 2024; Yan et al. 2024; He et al. 2024), while multimodal chain-of-thought frameworks pair adaptive thought invocation and active evidence probing with stepwise sufficiency verification (Li and Ma 2026a,b,c). None checks the final answer against an independent read-ing, none diversifies by representation , and their gates are supervised (Fan, Yoon, and Ji 2026) or stateless. DGMA transplants this lineage to conversational memory reading: views heterogeneously read one store, arbitration uses cited evidence, interventions carry verifiable preconditions, and accepted behavior becomes a reusable policy. To our knowl-edge, DGMA is the first long-term conversational-memory system to derive reproducible label-free error strata from cross-view agreement over one frozen store and to gate se-lective repair on them at answer time. 
+
+# 3 Method 
+
+We model a memory system as a pair (M, π ). The store 
+
+M is everything the system retains, the raw conversation log together with the structures built once from it, and the access policy π maps a question q to an answer using M .All adaptation in DGMA happens in π; the store M is never modified (Figure 1). 
+
+## Access as Verification-Gated Adaptation 
+
+A deployed memory system receives no labels, and no signal from the generation pass separates its errors from successes (Section 5). What remains is to test each answer against a 
+
+check , a label-free predicate w(q, a, E ) ∈ { 0, 1} computed from the system’s own traces. Every check below has that form, so no per-query labels or judge feedback enter deploy-ment or repair. Labels are consulted twice at configuration time and never after: the signal audit, validated out of dis-tribution by the LongMemEval transfer, and trigger selec-tion, priced at 0.2 points in Section 4; Λ values come from that audit, never from answer time. A check carries infor-mation exactly when its outcome distributes differently over wrong and right answers, measured by the likelihood ratio 
+
+Λ( w) = P (w | err) /P (w | ¬ err) .
+
+P (err | w)
+
+P (¬err | w) = Λ( w) P (err) 
+
+P (¬err) . (1) Figure 1: DGMA overview. Three readings of a frozen store create label-free risk tiers from cross-view agreement. Verified repair preserves agreement and targets disagreement or joint failure; accepted behavior is distilled into a policy card. We call a check admissible when its Λ, measured where the check acts, leaves the band [0 .5, 2] ; the bound was fixed in advance, every acted-on trigger clears it while every intro-spective one, binarized at its median, fails it, and the verifiers are audited within the subpopulations where they act. Ad-missibility is contextual—a predicate uninformative over all answers can still be informative within the subpopulation an action selects (used once, Section 3)—and is demanded of 
+
+verifiers too: a trigger merely selects a population, while the check inside carries the licensing information. Self-derived signals fail here: self-agreement compares a reading against itself, and with wrong answers reproduced almost as stably as right ones—86% against 92% (Eq. 4)— Λ is pinned near 
+
+1; every audited introspective signal sits too close to 1 to act on, so usable checks must be manufactured from readings that fail differently (Section 3). Checks test necessary access conditions, never answer truth, and follow a single schema. act ⇐⇒ wtrig flags , keep ⇐⇒ wver holds . (2) A second requirement is that a verifier’s scope must cover the action’s effect scope . Actions in π are answer-local, so a check on the question under repair covers them. An edit to M
+
+is not: one write perturbs retrieval for every future question beyond what any answer-local check can bound, so label-free content editing proceeds unverified, and Section 5 measures the consequence as the dilution wall. These two requirements leave the store frozen. 
+
+## Multi-View Reading and Error Stratification 
+
+A view vk = ( Rk, G ) pairs a retrieval scheme Rk over M
+
+with a shared answering model G and returns an answer with cited evidence, (ak, E k) = vk(q, M ). Answering is tool-constrained: G must cite evidence identifiers from its view or abstain as ak = ∅, which makes every check be-low computable. Three views err differently by construction. The fact view vf retrieves structured atomic facts by hybrid lexical–dense fusion and errs when extraction loses a de-tail. The turn view vt retrieves raw dialogue windows by embedding similarity and errs when surface text misleads. The session view vs reads whole retrieved sessions and errs when long contexts dilute attention. The fact–turn pair is the most decorrelated and carries the stratifier. The session view shares the turn view’s surface reading, so it stays out of the stratifier and supports repair as an extra voter and evidence source. Let T (a) be the content tokens of a after normaliza-tion. Answers match, a ≃ a′, when ov( a, a ′) = |T (a) ∩
+
+T (a′)|/ min( |T (a)|, |T (a′)|) ≥ 0.6, with dates and lists compared structurally. An abstention matches nothing, so 
+
+∅̸ ≃ a, and a format-gate failure is replaced by the absten-tion before matching. Writing ⊥k for “ vk abstains or fails its format gate,” the stratifier is the joint state of agreement and joint failure. 
+
+S(q) = 
+
+⎧⎪⎨⎪⎩
+
+agree af ≃ at
+
+both-fail ⊥f ∧ ⊥ t
+
+disagree otherwise. (3) Stratification and the signal audit are measured on a pre-stabilization audit run with base error 29%, while the Ta-ble 1 base reader errs 27.4%. On this run the outer tiers of ˆr(s) = ˆP (error | S(q) = s) separate sharply from the base rate, at 15% and 74% against 29%. The disagree tier sits at the base itself, carrying no marginal information on this build, and becomes the no-signal default routed to ar-bitration. Figure 2 shows the ordering reproducing across a from-scratch store rebuild, LongMemEval, and two external readers, with per-tier intervals. The rates are build properties, remeasured wherever the readings change: 14.5%, 27.4%, 70.9% on the base reader of Table 1; 13.4, 27.3, 64.2 on the stabilized reader hosting the layer. Tier rates score raw pre-format-gate answers; the policy treats a failed format as abstention. Why is agreement admissible when introspection is not? By Bayes’ rule, 
+
+P (err | agree ) = P (af ≃ at | err) 
+
+P (af ≃ at) P (err) . (4) Agreement conditioned on error requires both views to pro-duce the same wrong answer . The value P (af ≃ at | err) ≈∑︁  
+
+> a̸=a∗
+
+Pf (a) Pt(a) is small exactly when the two error dis-tributions place their mass on different wrong answers, with 
+
+Pf , P t the views’ answer distributions given the question and an error and a∗ the correct answer. For two copies of one view, Pf = Pt and this likelihood becomes the view’s self-agreement on wrong answers, measured at 86% against 92% on right ones, so agreement certifies little; decorrelation is what holds Λ away from 1. The factorization assumes near-independent errors and reads the fuzzy match ≃ as answer identity. Both approximations are absorbed by the measured tiers: Section 5 quantifies the violation, and the 14.5% resid-ual error inside the agree tier is the shared-failure mass. 
+
+## Risk-Tiered Selective Repair 
+
+Each tier instantiates Eq. 2. Tier membership is the trigger, actions grow more aggressive as ˆr rises, and outputs are kept only when a verification predicate holds, so every action errs toward inaction. The accept-all counterfactual ablated in Section 4 removes this verifier. The middle tiers verify by grounding, the fraction of an answer’s content words covered by its cited evidence, g(a, E ) = |W (a) ∩ W (E)|/|W (a)|
+
+(Es et al. 2024; Min et al. 2023), written gt for the turn answer. This yields the policy. 
+
+π(q) = 
+
+⎧⎪⎪⎪⎪⎪⎪⎪⎪⎪⎪⎪⎨⎪⎪⎪⎪⎪⎪⎪⎪⎪⎪⎪⎩
+
+af S = agree 
+
+at ⊥f ∧¬ ⊥ t ∧gt ≥ 0.5
+
+∅ ⊥f ∧¬ ⊥ t
+
+af ¬ ⊥ f ∧ ⊥ t
+
+Arb( af , a t) S = disagree 
+
+as S = both-fail ∧ gs ≥ 0.5
+
+∅ S = both-fail otherwise. (5) Equation 5 gives each tier’s standing output, with cases ap-plied in order; its seven cases refine Eq. 3’s three tiers: the single-abstention cases subdivide disagreement, a failed res-cue keeping the abstention, and the grounded session can-didate ( gs) seeds joint failure. Two overlays follow: targeted retries wherever φ fails, then cross-arm consensus. A rescue candidate that fails its check leaves the abstention in place. 
+
+Preserve is the null instantiation: agreement marks risk at its minimum, so agreements are locked against every down-stream mechanism, preventing the regressions unconditioned arbitration is known to cause (Fan, Yoon, and Ji 2026). Res-cue triggers on abstention, the designed outcome of citation-constrained reading, and verifies by grounding. An absten-tion scores zero with certainty, so substituting a grounded candidate has non-negative expected gain where every ques-tion has an answer, the case on both evaluated benchmarks; unanswerable inputs would need an abstention-preserving gate we do not build (Section 5). Arbitrate. The fact view’s answer is the incumbent, the turn view’s the challenger. Arb 
+
+sees only the two answers and their cited evidence—no full context, confidence, or style—selects the better-supported answer, and the challenger must reach g ≥ 0.6 to replace the incumbent. Escalate. A retry fires wherever the precondi-tion in Eq. 6 is violated, most often in the both-fail tier, and the standing output is kept whenever the retry is rejected. 
+
+Consensus across arms. If arms outside the fact–turn pair, the session view and a rescue or retry candidate, produce matching grounded answers for a non-agree question, that answer is locked ahead of any single arm’s output. This step consumes candidates the per-arm gates rejected (Section 4) while leaving the arbiter’s inputs untouched, and it is itself an admissible verifier: matching grounded answers from decor-related arms re-instantiate the agreement check, so a rejected candidate re-enters only under this stricter cross-arm test. 
+
+## Verifiable Preconditions and the Policy Card 
+
+Escalation must decide without labels whether a retrieval in-tervention worked, an unobservable outcome, so each inter-vention I has a causally upstream precondition φI (q, E ) ∈{0, 1} that a string-level test can check. The date precon-dition requires a when-question to cite dated evidence. The 
+
+entity precondition requires a proper name in q to appear in the retrieved text. The coverage precondition requires the pool to cover question content words. The same predicate serves twice. fire I ⇐⇒ φI (q, E ) = 0 ∧ S(q)̸ = agree ,
+
+accept a′ ⇒ φI (q, E ′) = 1 ∧ g(a′, E ′) ≥ 0.6. (6) Its violation triggers query fan-out toward the missing item with reciprocal-rank fusion, and its satisfaction afterwards enforces a necessary condition: a retry that never brings the missing item into the pool cannot be right and is discarded. This is Eq. 2 at its tightest: φ is both the trigger and the core of the verifier, with the grounding conjunct as guard. Acceptance further requires agreement among retry samples and, when a standing answer would be replaced, evidence-constrained arbitration (Section 3). The retry vote is the one use of contextual admissibility: resampling agreement is un-informative over all answers (Section 5), but the gate applies it only inside the error-rich subpopulation φ selects, as a guard against unstable rewrites. The coverage precondition survives as a diagnostic; its retry trigger is disabled in the final configuration (Section 4). Because every check is a discrete test, accepted behavior compresses into a human-readable policy card serializing Eq. 2 as about a dozen trigger–action–verification rules plus the tier map of Eq. 3. The card always reads the fact–turn pair its tier map consumes and invokes the session view and retries only where triggers fire; it is fit once on accumulated Figure 2: Cross-view risk stratification across builds, benchmarks, and readers. Points show per-tier error with cluster-bootstrap 95% intervals; dashed lines show each reader’s overall error. LoCoMo traces, frozen, evaluated unchanged on LoCoMo and held-out on LongMemEval. 
+
+# 4 Experiments 
+
+## Setup 
+
+We evaluate the pruned DGMA configuration on both bench-marks. LoCoMo (Maharana et al. 2024) has 10 conversa-tions and 1,540 questions over four categories after exclud-ing the adversarial category following Chhikara et al. 2025. LongMemEval-S (Wu et al. 2025) has 500 questions; views, gates, thresholds, and policy card are identical on both, with LoCoMo as the development benchmark. All answering and adaptation use a pinned gpt-4o-mini snapshot. The Lo-CoMo judge is the Mem0 harness’s binary protocol on the same model (robustness checks in Section 4), and Long-MemEval is scored by its official GPT-4o judge. Per-category numbers group by gold id , LoCoMo’s id-to-name mapping being undocumented, columns following the majority nam-ing; temporal claims survive via the date precondition’s firing log. Answer-time cost is prompt plus completion tokens per question, metered method-side (Chhikara et al. 2025; Ras-mussen et al. 2025). Paired comparisons use McNemar’s test, and intervals use conversation-level cluster bootstrap (10 clusters). LoCoMo doubles as development and reporting bench-mark, so we draw the label boundary explicitly. Judged scores never reach the answering path; their two configuration-time uses are the signal audit and trigger selection (Section 3), and the latter is not load-bearing: across all 126 conversation-level 5/5 splits, re-selection on the development half retains a held-out mean of +5 .9 (minimum +4 .3) against +5 .9 with none. Gate constants are round numbers fixed before evalua-tion and never swept; independent full-context reproductions span 71.6–72.9 under this protocol, our row at 72.7 inside the band and the base reader adjacent at 72.6. 
+
+## Main Results 
+
+Table 1 carries the paper’s quantitative claims; every row runs under one frozen protocol. The re-run block reproduces the construction lineage across twelve systems, most falling below the full-context reference that our base reader, EMem, and MemOS reach or exceed. DGMA adds +7 .7 without modifying storage: +1 .8 from answer-format stabilization (a reader-side prompt fix) and +5 .9 from the layer with ev-ery trigger enabled, reaching 80.3 through rescue +33 /−0,arbitration +61 /−20 , escalation +15 /−6, and consensus 
+
++8 /−0, yielding a net gain of +91 correct answers. Two-fold held-out reconfiguration confirms 80.3, no question an-swered by a pipeline configured on its own conversation. One label-informed pruning, disabling the coverage retry, adds the remaining 0.2 to 80.5; against the base reader that point flips 160 answers wrong-to-right against 38 (exact Mc-Nemar p < 2 × 10 −17 , descriptive under clustering; cluster 95% CI [5 .8, 9.9] ). Abstention filling supplies +2 .1 of the 
+
++5 .9, correction the other +3 .8. The mechanism needs no abstention supply: the six layered readers rarely abstain yet rescue supplies only 31 of their 532 net flips; forcing the stabilized reader to answer converts its 85 abstentions into 9 correct guesses against rescue’s 33 with none harmed. Gains concentrate where errors are retrieval-locatable: single-hop reaches 89.9 and temporal rises +9 .3, the date precondition directing escalation’s retries and arbitration supplying most flips. The edge is open-domain, the highest-error category, which does not move: decorrelated re-reading repairs an-swers some view can locate, not the open-ended synthesis no agreement between readings can see. DGMA exceeds every self-reported figure under this an-swering model and judge family, MemOS’s 75.80 (Li et al. 2025b) and Memobase’s 75.78 (Memobase 2025) included. Higher numbers under other protocols do not transfer: MIRIX’s 85.4 on a GPT-4.1-family stack re-runs at 64.3– 64.4 under Li et al. 2025b and ours. The layer is defined over (M, π ), not over our store, so it installs at identical constants on each re-run system. The fraction of base errors recovered tracks view decor-relation: largest for Mem0, whose derived-fact reader fails unlike a raw-text view, and smallest for RAG and A-Mem, whose readers share the turn view’s surface bias. Even the full-context host gains +4 .7, its views reading truncated subsets of the same text, so truncation itself decorrelates (rf t = 0 .34 ). Error recovery correlates with the fact–turn er-ror correlation rf t measured on each host’s own traces, with Spearman ρ = −0.86 over all seven readers and −0.77 over the six external hosts. Our reader is the designed extreme: its base is the fact view, the most decorrelated from the raw-text repair views; its 23.8% recovery, the largest in the table, is the mechanism’s own prediction. Self-consistency@5 recov-System Multi-hop Temporal Open-dom. Single-hop Overall J Rec. (%)                                                                                                                                                       
+
+> Published systems, re-run under our frozen protocol (same judge, snapshot, and question list)
+> LangMem 56.7 24.0 50.0 68.3 55.8 —MemoryOS 59.2 39.3 42.7 65.6 57.5 —A-Mem 28.0 73.8 80.2 58.7 57.6 —Zep 52.1 54.2 33.3 65.9 58.9 —RAG 38.3 50.2 67.7 72.3 61.2 —Mem0 51.8 56.7 74.0 68.3 63.2 —MIRIX 54.3 68.5 46.9 68.3 64.4 —LightMem 57.8 66.4 52.1 78.2 70.4 —Memobase 64.5 81.3 53.1 73.1 72.0 —Full-context 57.8 59.8 77.1 82.0 72.7 —EMem 63.1 72.3 54.2 79.4 73.4 —MemOS 66.7 73.8 55.2 79.8 74.6 —
+> The same repair layer installed on those readers (identical constants)
+> A-Mem + DGMA 30.1 78.5 81.3 68.3 64.2 15.6 RAG + DGMA 39.7 57.0 70.8 79.1 66.8 14.4 Mem0 + DGMA 54.3 65.7 78.1 77.3 70.7 20.4 Full-context + DGMA 58.9 65.4 80.2 87.8 77.3 16.8 EMem + DGMA 66.0 77.9 59.4 85.5 78.7 19.9 MemOS + DGMA 68.4 79.4 58.3 85.5 79.4 18.9
+> Our reader
+> Memory base 67.7 63.6 47.9 80.5 72.6 —+ answer-format stabilization 67.0 64.2 52.1 83.4 74.4 —
+> DGMA (full) 70.2 73.5 52.1 89.9 80.5 23.8
+> DGMA, 2-fold held-out config. 69.9 73.2 52.1 89.8 80.3 23.0 Policy card (distilled) 69.1 70.4 51.0 87.3 78.2 14.8
+> Answer-time compute baselines (existing technique, sample-and-vote)
+> base + self-consistency@5 68.8 64.8 50.0 81.8 73.9 4.7 Mem0 + self-consistency@5 53.2 57.3 75.0 69.6 64.4 3.3
+
+Table 1: LoCoMo LLM-as-a-Judge scores by question type ( n=1540 ; categories 1–4, adversarial excluded). All rows use the same pinned gpt-4o-mini answering model, binary judge, and question list. Layered rows retain each system’s reader as one view. Rec . = 100 ∆ J/ (100 − Jreader ); for Our reader , it is relative to the stabilized base (74.4). Bold marks the full configuration. ers only +1 .3 on our reader and +1 .2 on Mem0’s because confident errors are self-consistent; at equal or larger bud-gets, risk-directed repair recovers five to six times the frac-tion of reader errors; nearest answer-time neighbors close little more, gap-directed single-view retries (EviMem-style) reaching 75.9 and a citation-tuned reranker (RMM-style) 75.2 at like budgets, 5.8% and 3.0% of reader errors against the layer’s 23.8%. 
+
+## LongMemEval, One Configuration, Run Once 
+
+Table 2 evaluates the pruned LoCoMo configuration on LongMemEval-S, run once without benchmark-specific adaptation, the base frozen before the run; the +5 .8 car-ries a question-level bootstrap interval of [2 .1, 9.4] . Across both benchmarks, the layer’s paired per-category gains show the mechanism’s signature rather than uniform lift. The largest gains are temporal— +9 .3 on LoCoMo and +12 .8
+
+on LongMemEval—where the date precondition selects the questions and arbitration supplies most of the flips. Single-session-user is near ceiling; among the remaining types, multi-session gains least, consistent with residual errors be-ing ingestion coverage gaps that agreement cannot see. Under our stack, Mem0 re-runs at 61.4 and MemOS at 70.2, inside published reproduction spans of 53.6–66.4 (Fang et al. 2026; Li et al. 2026a, 2025b) and 68.7–77.8 (Li et al. 2026a, 2025b). 
+
+## Ablations 
+
+Table 3 removes one mechanism at a time; the grid separates the layer’s two jobs. Repair is representational: removing the turn view costs 4.9, and the same-view variant with gates and arbitration intact reaches 75.3, isolating 5.2 points as decor-relation rather than ensembling. Protection is the stratifier’s: removing it exposes the locked agree majority to arbitra-tion for −2.5. Removing gates forfeits 2.8, unverified swaps breaking answers the gates kept; the retry-sample vote’s −0.4
+
+fits its guard role (Section 3); the contrast row prices content editing. Leave-one-arm-out runs score −2.4 without arbitra-tion, −1.1 without escalation, and −0.5 without consensus, half-widths ±0.6–±0.9, the smallest crossing zero. 
+
+## Cost and Judge Robustness 
+
+Figure 3 prices the operating points: undirected resampling spends where answers were already right, risk-directed al-location where errors live. The pruned configuration scores System SSU SSA SSP MS TR KU Ov.         
+
+> Reported anchors, protocols differ
+> Full-context c78.6 89.3 6.7 38.3 42.1 78.2 55.0 Mem0 d82.9 26.8 90.0 63.2 72.2 66.7 66.4 Memobase d92.9 23.2 80.1 66.9 75.9 89.7 72.4 MemOS d95.7 67.9 96.7 70.7 77.4 74.3 77.8 EMem-G e87.0 87.5 32.2 73.6 74.8 94.4 77.9
+> Ours, one frozen protocol
+> Base (ours, frozen) 91.4 80.4 73.3 63.9 71.4 73.1 73.6
+> DGMA (frozen) 92.9 85.7 83.3 66.2 84.2 75.6 79.4
+> Policy card (frozen) 91.4 83.9 76.7 66.9 82.7 74.4 78.2
+
+Table 2: LongMemEval-S accuracy (500 questions; SSU/ SSA/SSP/MS/TR/KU denote single-session user/assistant/ preference, multi-session, temporal, and knowledge update; 
+
+n = 70 /56 /30 /133 /133 /78 ). Our rows reuse the frozen LoCoMo configuration and official judge. Other rows follow their cited protocols ( cTang et al. 2026, dLi et al. 2025b, 
+
+> e
+
+Zhou and Han 2025; 470 non-abstention questions for e), so overalls need not equal weighted cells. 
+
+Figure 3: LoCoMo score versus answer-time tokens per ques-tion (log scale). Arrows add the same layer; our DGMA point uses the pruned configuration and includes +1 .8 reader sta-bilization. 80.5 at 15.5k tokens per question, versus 72.7 at an estimated 20k for our full-context baseline; the unpruned configuration scores 80.3 at 22.6k. The policy card keeps most of the gain at 12k, while self-consistency@5 uses 31k for +1 .3.
+
+Judge robustness. Re-scoring the frozen answers under five evaluators, one outside the answering model’s family, keeps the gain between +6 .5 and +7 .9; additional checks include a blinded 120-question human audit matching on 110 and a 0.2-point same-judge repeatability bound. 
+
+# 5 Analysis 
+
+Introspective signals fail, structural signals work. The signal audit shows internal signals near Λ = 1 despite 72.5% confidently reproduced errors, while structural signals sep-arate. At 54% coverage, tier risk yields 14.5% error versus 25.9% for self-consistency and 28.3% for verbalized confi-dence. Letting the correlated turn and session views outvote                                
+
+> Ablation ∆Overall J95% CI
+> Representation diversity (§3)
+> w/o turn view −4.9 [ −6.4,−3.4]
+> w/o session view −0.9[−1.8,0.0]
+> same-view resampling ×3−5.2 [ −6.8,−3.7]
+> Stratification and gates (§3)
+> w/o stratification (arbitrate all) −2.5 [ −3.7,−1.3]
+> w/o gates (accept arb. winners) −2.8 [ −4.1,−1.6]
+> w/o abstention rescue −2.1 [ −3.0,−1.2]
+> Predicates (§3)
+> w/o φpre-gate (accept all retries) −0.7[−1.5,0.1]
+> w/o retry-sample vote −0.4[−1.1,0.3]
+> Contrast with content editing ∗
+> re-extraction / fact addition / rewriting −3.8/−3.5/−3.9
+
+Table 3: LoCoMo ablations with conversation-cluster boot-strap 95% CIs. Deltas use full DGMA as reference, except content editing, which uses the 72.6 base reader; intervals crossing zero are directional. the fact view is net-negative at +11 /−15 ; fact–turn error cor-relation is 0.21, versus 0.83 for a same-view resample, and agreement has Λ = 0 .43 , echoing view-specific filtering that preserves high-frequency anomalies across heterogeneous graphs (Li et al. 2025a). 
+
+The dilution wall, why not edit memory content. All three label-free editors fail at full scale: re-extraction −3.8,targeted fact addition −3.5, and faithful rewriting −3.9. They gain +0 .1–+0 .5 at 25% of conversations but turn negative by 50% as added material displaces answering facts from the top-k pool. Thus even correct, relevant memory can hurt under a fixed budget (Liu et al. 2024; Cuconasu et al. 2024), much as unselective pooling in personalized user-history modeling motivates decoupled precision–diversity views and preference-reweighted LLM representations (Li et al. 2024, 2026b); answer-local checks miss the global displacement while each edit appears profitable. 
+
+Limitations, where the framework cannot see. The agree tier still errs 14.5% when both readings fail in the same di-rection; rescue assumes answerable questions and lacks an abstention-preserving gate for unanswerable inputs; and ar-bitration keeps a fixed challenger position (symmetric variant 
+
+−1.0; positional bias, Zheng et al. 2023, unexcluded). Ro-bustness spans seven readers and five judge protocols, three in the answering model’s family, but not alternative answer-ing models; a self-separating backbone may reduce the need for decorrelation. 
+
+# 6 Conclusion 
+
+Conversational memory fails silently under one reading path. Checking answers against decorrelated readings gave +5 .9
+
+and +5 .8 layer gains on LoCoMo and LongMemEval; label-free adaptation succeeded in reading, not in rewriting. References 
+
+Asai, A.; Wu, Z.; Wang, Y.; Sil, A.; and Hajishirzi, H. 2024. Self-RAG: Learning to Retrieve, Generate, and Critique through Self-Reflection. In The Twelfth International Conference on Learning Representations .Bhargava, N.; and Barrento, R. S. 2026. MEMAUDIT: An Exact Package-Oracle Evaluation Protocol for Budgeted Long-Term LLM Memory Writing. arXiv:2605.02199. Cai, M.; Kulik, L.; and Choudhury, F. 2026. ARBITER: Reasoning Trajectory Basins and Majority Vote Failures in Test-Time Sam-pling. arXiv:2605.26172. Chen, D.; Niu, S.; Li, K.; Liu, P.; Zheng, X.; Tang, B.; Li, X.; Xiong, F.; and Li, Z. 2025. HaluMem: Evaluating Hallucinations in Memory Systems of Agents. arXiv:2511.03506. Chhikara, P.; Khant, D.; Aryan, S.; Singh, T.; and Yadav, D. 2025. Mem0: Building Production-Ready AI Agents with Scalable Long-Term Memory. arXiv:2504.19413. Cuconasu, F.; Trappolini, G.; Siciliano, F.; Filice, S.; Campagnano, C.; Maarek, Y.; Tonellotto, N.; and Silvestri, F. 2024. The Power of Noise: Redefining Retrieval for RAG Systems. In Proceedings of the 47th International ACM SIGIR Conference on Research and Development in Information Retrieval , 719–729. Association for Computing Machinery. Es, S.; James, J.; Espinosa Anke, L.; and Schockaert, S. 2024. RA-GAs: Automated Evaluation of Retrieval Augmented Generation. In Proceedings of the 18th Conference of the European Chapter of the Association for Computational Linguistics: System Demonstra-tions , 150–158. St. Julians, Malta: Association for Computational Linguistics. Fan, W.; Yoon, J.; and Ji, B. 2026. iMAD: Intelligent Multi-Agent Debate for Efficient and Accurate LLM Inference. Proceedings of the AAAI Conference on Artificial Intelligence , 40(35): 29403– 29411. Fang, J.; Deng, X.; Xu, H.; Jiang, Z.; Tang, Y.; Xu, Z.; Deng, S.; Yao, Y.; Wang, M.; Qiao, S.; Chen, H.; and Zhang, N. 2026. LightMem: Lightweight and Efficient Memory-Augmented Generation. In The Fourteenth International Conference on Learning Representations .Farquhar, S.; Kossen, J.; Kuhn, L.; and Gal, Y. 2024. Detecting hallucinations in large language models using semantic entropy. 
+
+Nature , 630(8017): 625–630. Gadzhiev, A.; and Kislov, A. 2026. Synthius-Mem: Brain-Inspired Hallucination-Resistant Persona Memory Achieving 94.4% Mem-ory Accuracy and 99.6% Adversarial Robustness on LoCoMo. arXiv:2604.11563. Geifman, Y.; and El-Yaniv, R. 2019. SelectiveNet: A Deep Neural Network with an Integrated Reject Option. In Chaudhuri, K.; and Salakhutdinov, R., eds., Proceedings of the 36th International Con-ference on Machine Learning, ICML 2019, 9-15 June 2019, Long Beach, California, USA , volume 97 of Proceedings of Machine Learning Research , 2151–2159. PMLR. Gutiérrez, B. J.; Shu, Y.; Qi, W.; Zhou, S.; and Su, Y. 2025. From RAG to Memory: Non-Parametric Continual Learning for Large Language Models. In Proceedings of the 42nd International Confer-ence on Machine Learning , volume 267 of Proceedings of Machine Learning Research , 21497–21515. PMLR. He, B.; Chen, N.; He, X.; Yan, L.; Wei, Z.; Luo, J.; and Ling, Z.-H. 2024. Retrieving, Rethinking and Revising: The Chain-of-Verification Can Improve Retrieval Augmented Generation. In 
+
+Findings of the Association for Computational Linguistics: EMNLP 2024 , 10371–10393. Miami, Florida, USA: Association for Com-putational Linguistics. Huang, J.; Chen, X.; Mishra, S.; Zheng, H. S.; Yu, A. W.; Song, X.; and Zhou, D. 2024. Large Language Models Cannot Self-Correct Reasoning Yet. In The Twelfth International Conference on Learning Representations .Joshi, R. 2026. Eywa: Provenance-Grounded Long-Term Memory for AI Agents. arXiv:2605.30771. Kadavath, S.; Conerly, T.; Askell, A.; Henighan, T.; Drain, D.; Perez, E.; Schiefer, N.; Hatfield-Dodds, Z.; DasSarma, N.; Tran-Johnson, E.; Johnston, S.; El-Showk, S.; Jones, A.; Elhage, N.; Hume, T.; Chen, A.; Bai, Y.; Bowman, S.; Fort, S.; Ganguli, D.; Hernandez, D.; Jacobson, J.; Kernion, J.; Kravec, S.; Lovitt, L.; Ndousse, K.; Olsson, C.; Ringer, S.; Amodei, D.; Brown, T.; Clark, J.; Joseph, N.; Mann, B.; McCandlish, S.; Olah, C.; and Kaplan, J. 2022. Language Models (Mostly) Know What They Know. arXiv:2207.05221. Kamoi, R.; Zhang, Y.; Zhang, N.; Han, J.; and Zhang, R. 2024. When Can LLMs Actually Correct Their Own Mistakes? A Critical Survey of Self-Correction of LLMs. Transactions of the Association for Computational Linguistics , 12: 1417–1440. Kang, J.; Ji, M.; Zhao, Z.; and Bai, T. 2025. Memory OS of AI Agent. In Proceedings of the 2025 Conference on Empirical Methods in Natural Language Processing , 25961–25970. Suzhou, China: Association for Computational Linguistics. Kuhn, L.; Gal, Y.; and Farquhar, S. 2023. Semantic Uncertainty: Linguistic Invariances for Uncertainty Estimation in Natural Lan-guage Generation. In The Eleventh International Conference on Learning Representations .Li, K.; Yu, X.; Ni, Z.; Zeng, Y.; Xu, Y.; Zhang, Z.; Li, X.; Sang, J.; Duan, X.; Wang, X.; Liu, C.; and Tan, J. 2026a. TiMem: Temporal-Hierarchical Memory Consolidation for Long-Horizon Conversa-tional Agents. In Findings of the Association for Computational Lin-guistics: ACL 2026 , 21700–21720. San Diego, California, United States: Association for Computational Linguistics. Li, X.; Dong, X.; Zhang, X.; Xie, K.; Feng, Y.; Wang, B.; Li, G.; Zeng, W.; Shu, X.; and Wang, S. 2025a. Chi-Square Wavelet Graph Neural Networks for Heterogeneous Graph Anomaly Detection. In 
+
+Proceedings of the 31st ACM SIGKDD Conference on Knowledge Discovery and Data Mining , 1565–1576. Association for Comput-ing Machinery. Li, X.; and Ma, J. 2026a. ADROIT: Adaptive Decision for Reasoning-Optimized Interleaved Thought in Multimodal Reason-ing. In Proceedings of the 34th ACM International Conference on Multimedia , 5475–5483. Association for Computing Machinery. Li, X.; and Ma, J. 2026b. AIM-CoT: Active Information-driven Multimodal Chain-of-Thought for Vision-Language Reasoning. In 
+
+Proceedings of the 64th Annual Meeting of the Association for Com-putational Linguistics (Volume 1: Long Papers) , 26656–26681. San Diego, California, United States: Association for Computational Linguistics. Li, X.; and Ma, J. 2026c. SAVE-CoT: Stepwise Actionable Verifica-tion for Evidence-Grounded Chain-of-Thought. arXiv:2612.01797. Li, X.; Ma, J.; Liu, K.; Feng, S.; Zhang, H.; and Wang, Y. 2024. Category-based and Popularity-guided Video Game Recommenda-tion: A Balance-oriented Framework. In Proceedings of the ACM Web Conference 2024 , 3734–3744. Association for Computing Ma-chinery. Li, X.; Yang, A.; Ma, J.; Liu, K.; Feng, S.; Zhang, H.; and Zhao, Y. 2026b. CPGRec+: A Balance-Oriented Framework for Personalized Video Game Recommendations. ACM Transactions on Information Systems , 44(3): 66:1–66:44. Li, Y.; He, Y.; Zhang, Z.; and Gong, D. 2026c. EviMem: Evidence-Gap-Driven Iterative Retrieval for Long-Term Conversational Mem-ory. arXiv:2604.27695. Li, Z.; Xi, C.; Li, C.; Chen, D.; Chen, B.; Song, S.; Niu, S.; Wang, H.; Yang, J.; Tang, C.; Yu, Q.; Zhao, J.; Wang, Y.; Liu, P.; Lin, Z.; Wang, P.; Huo, J.; Chen, T.; Chen, K.; Li, K.; Tao, Z.; Lai, H.; Wu, H.; Tang, B.; Wang, Z.; Fan, Z.; Zhang, N.; Zhang, L.; Yan, J.; Yang, M.; Xu, T.; Xu, W.; Chen, H.; Wang, H.; Yang, H.; Zhang, W.; Xu, Z.-Q. J.; Chen, S.; and Xiong, F. 2025b. MemOS: A Memory OS for AI System. Version 4, arXiv:2507.03724. Lin, Z.; Ji, Y.; Li, J.; Luo, Y.; Li, D.; Fang, J.; Li, J.; and Zhang, M. 2026. When to Vote, When to Rewrite: Disagreement-Guided Strategy Routing for Test-Time Scaling. arXiv:2604.26644. Liu, J.; Su, Y.; Xia, P.; Han, S.; Zheng, Z.; Xie, C.; Ding, M.; and Yao, H. 2026a. SimpleMem: Efficient Lifelong Memory for LLM Agents. arXiv:2601.02553. Liu, J.; Ye, X.; Xia, P.; Zheng, Z.; Xie, C.; Ding, M.; and Yao, H. 2026b. EvolveMem: Self-Evolving Memory Architecture via AutoResearch for LLM Agents. arXiv:2605.13941. Liu, N. F.; Lin, K.; Hewitt, J.; Paranjape, A.; Bevilacqua, M.; Petroni, F.; and Liang, P. 2024. Lost in the Middle: How Lan-guage Models Use Long Contexts. Transactions of the Association for Computational Linguistics , 12: 157–173. Ma, W.; Nan, J.; and Wu, W. 2026. What Deserves Memory: Adap-tive Memory Distillation for LLM Agents. In Proceedings of the 64th Annual Meeting of the Association for Computational Linguis-tics (Volume 1: Long Papers) , 34789–34812. San Diego, California, United States: Association for Computational Linguistics. Maharana, A.; Lee, D.-H.; Tulyakov, S.; Bansal, M.; Barbieri, F.; and Fang, Y. 2024. Evaluating Very Long-Term Conversational Memory of LLM Agents. In Proceedings of the 62nd Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers) , 13851–13870. Bangkok, Thailand: Association for Computational Linguistics. Manakul, P.; Liusie, A.; and Gales, M. 2023. SelfCheckGPT: Zero-Resource Black-Box Hallucination Detection for Generative Large Language Models. In Proceedings of the 2023 Conference on Em-pirical Methods in Natural Language Processing , 9004–9017. Sin-gapore: Association for Computational Linguistics. Memobase. 2025. Memobase LoCoMo Benchmark Results. GitHub repository documentation, https://github.com/memodb-io/memobase/blob/main/docs/experiments/locomo-benchmark/ README.md. Accessed: 2026-07-28. Min, S.; Krishna, K.; Lyu, X.; Lewis, M.; Yih, W.-t.; Koh, P.; Iyyer, M.; Zettlemoyer, L.; and Hajishirzi, H. 2023. FActScore: Fine-grained Atomic Evaluation of Factual Precision in Long Form Text Generation. In Proceedings of the 2023 Conference on Empirical Methods in Natural Language Processing , 12076–12100. Singa-pore: Association for Computational Linguistics. Packer, C.; Wooders, S.; Lin, K.; Fang, V.; Patil, S. G.; Stoica, I.; and Gonzalez, J. E. 2023. MemGPT: Towards LLMs as Operating Systems. arXiv:2310.08560. Rasmussen, P.; Paliychuk, P.; Beauvais, T.; Ryan, J.; and Chalef, D. 2025. Zep: A Temporal Knowledge Graph Architecture for Agent Memory. arXiv:2501.13956. Shi, Z.; Tang, Y.; and Tung, A. K. H. 2026. A-TMA: Decou-pling State-Aware Memory Failures in Long-Term Agent Memory. arXiv:2607.01935. Shu, Y.; Jonnalagedda, S. P.; Gao, X.; Gutiérrez, B. J.; Qi, W.; Das, K.; Sun, H.; and Su, Y. 2026. REMem: Reasoning with Episodic Memory in Language Agent. In The Fourteenth International Con-ference on Learning Representations .Suzgun, M.; Yuksekgonul, M.; Bianchi, F.; Jurafsky, D.; and Zou, J. 2026. Dynamic Cheatsheet: Test-Time Learning with Adaptive Memory. In Proceedings of the 19th Conference of the European Chapter of the Association for Computational Linguistics (Vol-ume 1: Long Papers) , 7080–7106. Rabat, Morocco: Association for Computational Linguistics. Tan, H.; Sun, F.; Liu, S.; Su, D.; Cao, Q.; Chen, X.; Wang, J.; Cai, X.; Wang, Y.; Shen, H.; and Cheng, X. 2025a. Too Consistent to Detect: A Study of Self-Consistent Errors in LLMs. In Pro-ceedings of the 2025 Conference on Empirical Methods in Natural Language Processing , 4755–4765. Suzhou, China: Association for Computational Linguistics. Tan, Z.; Yan, J.; Hsu, I.-H.; Han, R.; Wang, Z.; Le, L.; Song, Y.; Chen, Y.; Palangi, H.; Lee, G.; Iyer, A. R.; Chen, T.; Liu, H.; Lee, C.-Y.; and Pfister, T. 2025b. In Prospect and Retrospect: Reflec-tive Memory Management for Long-term Personalized Dialogue Agents. In Proceedings of the 63rd Annual Meeting of the Asso-ciation for Computational Linguistics (Volume 1: Long Papers) ,8416–8439. Association for Computational Linguistics. Tang, Z.; Yu, X.; Xiao, Z.; Wen, Z.; Li, Z.; Zhou, J.; Wang, H.; Wang, H.; Huang, H.; Deng, W.; Sun, F.; and Zhang, Q. 2026. Mnemis: Dual-Route Retrieval on Hierarchical Graphs for Long-Term LLM Memory. In Proceedings of the 64th Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers) , 23914–23928. Association for Computational Linguistics. Wang, T.; and Dong, Y. 2026. MGRetrieval: Memory-Guided Reflective Retrieval for Long-Term Dialogue Agents. arXiv:2605.27437. Wang, X.; Wei, J.; Schuurmans, D.; Le, Q.; Chi, E.; Narang, S.; Chowdhery, A.; and Zhou, D. 2023. Self-Consistency Improves Chain of Thought Reasoning in Language Models. In The Eleventh International Conference on Learning Representations .Wang, Y.; and Chen, X. 2025. MIRIX: Multi-Agent Memory Sys-tem for LLM-Based Agents. arXiv:2507.07957. Wang, Z.; Duan, J.; Wang, Q.; Zhu, X.; Chen, T.; Shi, X.; and Xu, K. 2026. COIN: Uncertainty-Guarding Selective Question Answering for Foundation Models with Provable Risk Guarantees. Proceedings of the AAAI Conference on Artificial Intelligence , 40(40): 33764– 33772. Wei, T.; Sachdeva, N.; Coleman, B.; He, Z.; Bei, Y.; Ning, X.; Ai, M.; Li, Y.; He, J.; Chi, E. H.; Wang, C.; Chen, S.; Pereira, F.; Kang, W.-C.; and Cheng, D. Z. 2025. Evo-Memory: Benchmark-ing LLM Agent Test-time Learning with Self-Evolving Memory. arXiv:2511.20857. Wu, D.; Wang, H.; Yu, W.; Zhang, Y.; Chang, K.-W.; and Yu, D. 2025. LongMemEval: Benchmarking Chat Assistants on Long-Term Interactive Memory. In The Thirteenth International Confer-ence on Learning Representations .Xu, J.; Szlam, A.; and Weston, J. 2022. Beyond Goldfish Memory: Long-Term Open-Domain Conversation. In Proceedings of the 60th Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers) , 5180–5197. Dublin, Ireland: Association for Computational Linguistics. Xu, W.; Liang, Z.; Mei, K.; Gao, H.; Tan, J.; and Zhang, Y. 2025. A-MEM: Agentic Memory for LLM Agents. In Advances in Neural Information Processing Systems , volume 38, 17577–17604. Curran Associates, Inc. Yan, S.; Yang, X.; Huang, Z.; Nie, E.; Ding, Z.; Li, Z.; Ma, X.; Bi, J.; Kersting, K.; Pan, J. Z.; Schuetze, H.; Tresp, V.; and Ma, Y. 2026. Memory-R1: Enhancing Large Language Model Agents to Manage and Utilize Memories via Reinforcement Learning. In Proceedings of the 64th Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers) , 12805–12825. San Diego, California, United States: Association for Computational Linguis-tics. Yan, S.-Q.; Gu, J.-C.; Zhu, Y.; and Ling, Z.-H. 2024. Corrective Retrieval Augmented Generation. arXiv:2401.15884. Yang, T.; Paul, S.; Srinivasan, V.; Kulkarni, V.; and Chappidi, S. 2026. TrustMem: Learning Trustworthy Memory Consolidation for LLM Agents with Long-Term Memory. arXiv:2606.25161. Zhang, H.; Long, Q.; Bao, J.; Feng, T.; Zhang, W.; Yue, H.; and Wang, W. 2026. MemSkill: Learning and Evolving Memory Skills for Self-Evolving Agents. arXiv:2602.02474. Zheng, L.; Chiang, W.-L.; Sheng, Y.; Zhuang, S.; Wu, Z.; Zhuang, Y.; Lin, Z.; Li, Z.; Li, D.; Xing, E. P.; Zhang, H.; Gonzalez, J. E.; and Stoica, I. 2023. Judging LLM-as-a-Judge with MT-Bench and Chatbot Arena. In Advances in Neural Information Processing Systems , volume 36, 46595–46623. Curran Associates, Inc. Zhou, S.; and Han, J. 2025. A Simple Yet Strong Baseline for Long-Term Conversational Memory of LLM Agents. arXiv:2511.17208. A Label-Free Signal Audit 
+
+Table S1 audits candidate label-free signals against external judgments; audit outputs never feed back into the system. Internal signals—verbalized confidence, resampling agree-ment, retrieval-score margins, and answer length—sit at 
+
+Λ ≈ 1 because 72.5% of errors are confidently and consis-tently produced, while structural signals depart from the base rate. The likelihood ratio derives from precision p and base rate b as Λ = [ p/ (1 −p)] /[b/ (1 −b)] . The dated-evidence and entity checks fire when cited evidence lacks, respectively, a date pattern or a question entity under exact or alias match; low-rank citation fires below retrieval rank 5. 
+
+# B Stratification Reproducibility agree disagree both-fail   
+
+> 025 50 75 100
+> Error rate (%)
+> 14.5 27.4 70.9
+> 27.4
+> LoCoMo / ours
+> agree disagree both-fail
+> 11.0 26.8 61.3
+> 25.6
+> LoCoMo / rebuilt
+
+Figure S1: Agreement-based error stratification is stable and reproducible. Measured tier error rates on the original and fully rebuilt stores appear against each build’s base rate. Figure S1 shows that the tiers of Equation 3 separate from the base rate and reproduce after a full store rebuild. Unlike the 5.8/34.8/66.7 pattern from sample disagreement in math-ematical reasoning (Lin et al. 2026), memory resampling is flat (Table S1); our stratifier therefore compares representa-tions. In every question category, agree is at least 8.9 points below the base rate and both-fail at least 31.4 above it. Ta-ble S4 shows the same order across datasets and readers, with weighted tiers recovering each reader’s base error. 
+
+# C Worked Repair Traces 
+
+Figure S2 shows one frozen LoCoMo repair trace for each standing arm: rescue, arbitration, and escalation. Each panel gives the question, competing readings and evidence, gate decision, and flip; gold labels appear only as post-hoc out-comes and were never available to the method. 
+
+# D Judge Robustness 
+
+Figure S3 re-scores the same frozen answers under five eval-uators, quantifying the robustness claim of Section 4 in the main paper. The pinned-protocol gain of +7 .9 carries a McNemar-tested cluster-bootstrap interval of [5 .8, 9.9] ; re-scoring under a same-judge re-run, a stricter rubric, and a GPT-4.1-family judge moves the gain to +7 .7, +6 .5, and 
+
++7 .5, and an open-weights judge outside the answering model’s family entirely (Llama-3.3-70B) scores the frozen base at 71.9 against DGMA’s 79.1, a +7 .2; no evaluator drops the gain below +6 . A blinded 120-question human                                             
+
+> Signal Type nP(err |w)Λ
+> abstention struct. 121 100% (rec. 27%) ≫1
+> both views fail struct. 262 74% 7.0 when-q w/o dated evidence struct. 188 65% 4.5 named entity absent struct. 243 58% 3.4
+> φunmet after retry struct. 157 53% 2.8 cross-view agreement struct. 864 15% 0.43 self-consistency introsp. 770 30.1% 1.05 verbalized confidence introsp. 770 31.2% 1.11 retrieval-score margin introsp. 770 28.4% 0.97 answer length introsp. 770 27.8% 0.94 low-rank citation retrieval 309 16.5% 0.48
+
+Table S1: Label-free signals audited on LoCoMo, with n
+
+the number of questions each signal fires on. Continuous introspective scores are binarized at their sample median, firing on the worse half ( n = 770 ). The base error rate is 29% over 1540 questions. Structural signals separate from Λ = 1 
+
+in both directions, and signals with Λ < 1 are protective, firing on likely-correct answers. Introspective ones do not separate. audit matches the automated judge on 110, and five same-judge re-scorings bound repeat-run noise at 0.2 points, so the measured repair is not an artifact of any single evaluator’s rubric. 
+
+# E Decorrelation Versus Redundancy 
+
+Two experiments pin down the decorrelation claim of Sec-tion 3 of the main paper. Under repetition , wrong answers survive single-view resampling at 86%, near the 92% self-agreement of right answers, so self-agreement certifies al-most nothing. Under correlated views , turn and session views share a surface-reading bias, and jointly outvoting the fact view flips +11 /−15 , a net loss. Pairwise error correlations make the geometry explicit, as Figure S4(b) charts. The fact– turn pair correlates at 0.21, fact–session at 0.29, turn–session at 0.48, and resamples of one view at 0.83, so the strati-fier rests on the least correlated pair while the session view shares the turn view’s bias. Both failures vanish with rep-resentationally distinct votes. Figure S4(a) restates the audit in the selective-prediction frame: admitting questions in tier-risk order holds selective error far below every introspective ordering at matched coverage. Preconditions are also live signals. Blindly replacing every escalation-triggered answer with its retry is zero-sum because 51.8% of candidates are correct against 50.9% of incumbents. Conditioning on φ sep-arates them. Satisfied retries are correct 63.5% against 47.1% when unmet, and the deployed φ-led gate yields +15 /−6
+
+against the unmet group’s +10 /−22 . The other verifiers separate the same way where they act: accepted rescue can-didates err 19.5% against the certain loss of the abstentions they replace, and swapped-in challengers err 26% against the 50% of the incumbents they displace (full audit in Table S7). Oracle tier assignment lifts the machinery by +4 .6 points to 85.1, the headroom left in the strata. A variant gate dropping 
+
+φ and relying on sampling agreement and arbitration alone Rescue conv-47:qa:149                                                                             
+
+> Q: What is the name of John’s cousin’s dog?
+> Fact view: twelve dog-related facts re-trieved (John | wants | a dog ;the pup | is named | Ned ;. . . ), none names the cousin’s dog ⇒abstains.
+> Turn view: cites turn_D31:21 “. . . here is my cousin’s dog. What’s their name?
+> . . . Their name is Luna.”
+> Gate: grounding 1.0≥0.5, candidate replaces the abstention.
+> Final: Luna base 0 →final 1
+> Arbitrate conv-26:qa:121
+> Q: Who performed at the concert at Melanie’s daughter’s birthday?
+> Fact view (incumbent): extraction kept the dated event but lost the performer
+> ⇒answers with arestatement of the celebration.
+> Turn view (challenger): cites
+> turn_D11:3 “. . . It was Matt Pat-terson . . . ”, grounding 1.0≥0.6.
+> Arbiter (evidence only): “B names the performer; A does not specify it.”
+> Final: Matt Patterson base 0 →final 1
+> Escalate conv-49:qa:59
+> Q: When did Sam and his friend decide to try kayaking?
+> Session-view candidate (both-fail tier):
+> “. . . decided to try kayaking now” ⇒
+> when-question without dated evidence, φ
+> fires.
+> Retry: afan-out of four reformulated queries reaches the time-absolute fact ex-tracted from the session of 14 October 2023.
+> Gate: φrestored, vote 3/3, grounding 1.0, wins arbitration.
+> Final: 14 October 2023 base 0 →final 1
+
+Figure S2: One verbatim repair per standing repair arm, drawn from the frozen LoCoMo run and identified by question id. Gold labels are shown only as the post-hoc judged outcome (right of each panel) and were never visible to any mechanism. 0.0 2.5 5.0 7.5 10.0 
+
+Δ vs. base (points) 
+
+> pinned protocol (4o-mini) same-judge re-run (4o-mini) stricter rubric (4o-mini) GPT-4.1-family judge Llama-3.3-70B judge
+
++7.9 +7.7 +6.5 +7.5 +7.2 
+
+Figure S3: DGMA minus base on frozen answers under five evaluators, with cluster-bootstrap 95% intervals. The pinned-protocol interval [5 .8, 9.9] is the McNemar-tested headline comparison; no evaluator moves the gain below +6 .admits a nearly identical set at +14 /−5 at several times the token cost, so the mechanical check carries the licensing information. The same geometry predicts where the layer transfers. Fig-ure S5 plots the fraction of each host reader’s errors the layer recovers against the fact–turn error correlation rf t measured on that host’s traces (Table S4). Recovery falls as the read-ings correlate, Spearman ρ = −0.86 over all seven readers and −0.77 over the six external hosts, with two local inver-sions left as measured. The seven hosts share one question set and the same repair views, so the cross-host trend is an association; a within-reader intervention gives it a handle. Swapping 25/50/75% of the turn view’s windows for fact-view paraphrases raises rf t to 0.35/0.52/0.68 and lowers the layer’s recovery to 18.8/13.2/8.6%, reproducing the cross-host slope inside one reader where store, questions, and gates are all held fixed. 
+
+# F Per-Category Gains 
+
+Figure S6 aligns the paired per-category gains of the layer on both benchmarks with cluster-bootstrap intervals, against the stabilized reader on LoCoMo so that the two profiles isolate the same quantity. The sample-size-weighted means of the category deltas recover the layer’s overall +6 .1 and +5 .8 to within cell rounding. 
+
+# G Content Editing at Scale 
+
+Figure S7 traces the three label-free content-editing oper-ators of the main paper as edits scale from none to every conversation; the 25% and 75% points average four random conversation subsets of sizes 2–3 and 7–8, while 50% and 100% are single runs over 5 and all 10 conversations. Edits are locally neutral to mildly positive at small scale, cross into net loss between 25% and 50% of conversations edited, and end at the full-scale losses of −3.8, −3.5, and −3.9 that the main paper reports. The crossing, not the endpoint, is the dilution wall: each local edit still looks profitable while the pool it displaces degrades globally. Three controls sepa-rate displacement from mere scale. Edits derived only from a development half of the questions still cost −3.5, −3.2,and −3.6 on the held-out half at full scale, so the loss is not question-conditioned overfitting; the top-k pool’s recall of originally-answering facts falls from 87.4% to 81.9% under full-scale re-extraction, the displacement measured directly; and doubling the fact depth kf to 24 restores only +1 .4 of the 3.8-point loss at higher cost, so the wall is displacement under a budget, not context length alone. 
+
+# H The Unpruned Flip Ledger 
+
+Figure S8 itemizes the per-arm flip ledger cited in the main paper’s Main Results. Three abstention counts appearing across the paper differ by object: Table S1 audits the fact view’s 121 abstentions on the pre-stabilization audit run, the 20 40 60 80 100         
+
+> accepted coverage (%)
+> 15 20 25 30
+> selective error (%)  base 27.4
+> 28.3 verbalized confidence @54% 25.9 self-consistency @54%
+> cross-view tiers
+> LoCoMo · 14.5 LME · 13.7 19.1
+> 0.21 0.29 0.48 0.83 0.22 0.30
+> fact turn session turn session fact'
+> when the fact reading errs, the same wrong answer returns from:
+> a resample 86%
+> turn view 29%
+> error correlation r;outlined: stratifier pair
+
+(a) (b) Figure S4: Structural signals separate error where introspec-tive signals do not. (a) Selective error against accepted cov-erage when questions are admitted in signal order. The cross-view tier curves are computed exactly from the tier shares and error rates of Table S4, on LoCoMo and transferred to Long-MemEval; marked points are the agree and agree +disagree boundaries. Introspective signals are shown at matched 54% coverage, where both sit near the 27.4% base rate (25.9 self-consistency, 28.3 verbalized confidence); per-question or-derings are pending. Labels are used only to score retained subsets, never by the signals. (b) Pairwise error correlation r
+
+between readings of one frozen store on the LoCoMo audit run, over the fact, turn, and session views and a resample of the fact view (fact ′). The stratifier rests on the least-correlated fact–turn pair, outlined at rf t = 0 .21 .stabilized reader abstains on 85 questions, and rescue fires on the 61 of those where the turn view answers at all, the remain-ing 24 falling to the both-fail tier. Tier error rates throughout score raw pre-gate answers: of the stabilized reader’s 243-question both-fail tier, 24 are true abstentions and the rest format-gate failures whose raw text the judge sometimes ac-cepts, which is why the tier errs 64.2% rather than 100%. Of the 57 consensus locks, 21 consume a candidate a per-arm gate had rejected; locked answers err at 9%, in line with the agree tier, so the cross-arm check licenses what the per-arm gate could not. 
+
+# I Answer-Time Cost Ledger 
+
+Table S2 prices each configuration in answer-time prompt and completion tokens per question, measured method-side at the API layer. Undirected resampling spends on correct 0.20 0.25 0.30 0.35 0.40    
+
+> error correlation rft
+> lower = more decorrelated
+> 15 20 25
+> reader errors recovered (%)
+> A-Mem RAG Mem0 Full-ctx. EMem MemOS
+> ours
+> ρ= −0.86 (all 7)
+> ρ= −0.77 (6 hosts)
+
+Figure S5: Recovery tracks decorrelation. Each point is one reader hosting the layer at identical constants: the fraction of that reader’s errors repaired (Rec. of Table 1 in the main paper) against the fact–turn error correlation rf t from Ta-ble S4. Our reader (diamond) is the designed extreme, since its base is the fact view. The trend line is a least-squares fit over all seven points. answers, while risk-directed allocation spends where errors live. The main paper cites figures for DGMA at 15.5k to-kens, the policy card at 12k, and the unpruned configuration with coverage retry enabled at 22.6k from this ledger. The two nearest-neighbor rows re-implement answer-time repair without decorrelation on the stabilized reader: gap-directed retries fan out wherever any precondition fails and re-read the fact view alone (EviMem-style), and a reranker tuned on the citation reward of Tan et al. (2025b) re-orders the fact pool before one re-read (RMM-style); both capture only the single-view retrieval-locatable slice, +23 and +12 net flips against the layer’s +94 .
+
+# J Re-run Configuration and Judge Details 
+
+All Table 1 re-runs use vendor-default ingestion prompts and retrieval settings under pinned versions, with retrieval depth left at each system’s default, and builds succeeded on all 10 conversations for every system. The six layered hosts are the re-run systems whose readers expose a pro-grammatic answer-with-citations path in our harness; the remaining six are mediated by opaque pipelines that do not surface citations. The min-normalized overlap counts a short answer contained in a longer one as agreement, the in-tended behavior for date and entity answers. Our Memobase re-run at 72.0 exceeds the vendor’s own published 70.91 for the pinned v0.0.32, with 75.78 published for the later v0.0.37 (Memobase 2025). Re-scoring the three strongest re-runs under the stricter rubric preserves the Table 1 order-ing, with MemOS at 68.2, Memobase at 66.1, and Light-Mem at 64.8 against DGMA at 73.6. The pinned snapshot is gpt-4o-mini-2024-07-18 , the embedding model is 
+
+text-embedding-3-small , and the baseline package versions include Memobase v0.0.32. LongMemEval num-0 10 20     
+
+> Single-hop (841) Temporal (321) Open-dom. (96) Multi-hop (282)
+> +6.5 +9.3 +0.0 +3.2
+> LoCoMo ( n=1540) overall +6.1
+> 010 20
+> DGMA − stabilized base (points)
+> Temporal reas. (133) SS-Preference (30) SS-Assistant (56) Knowl. update (78) Multi-session (133) SS-User (70)
+> +12.8 +10.0 +5.4 +2.6 +2.3 +1.4
+> LongMemEval-S ( n=500) overall +5.8
+
+Figure S6: Paired per-category gains of the gated layer, DGMA minus the stabilized reader on LoCoMo and mi-nus the frozen base on LongMemEval, so both panels isolate the same quantity, with category sample sizes in parentheses and conversation-level (LoCoMo) or question-level (Long-MemEval) cluster-bootstrap 95% intervals, computed from Tables 1 and 2 of the main paper. Gains concentrate where errors are numerous (single-hop) or where the date precon-dition fires (temporal); lighter bars mark categories whose interval crosses zero. bers use the official October 2024 LongMemEval-S release. Table S6 maps every reported score of our system to its configuration. Same-judge repeatability is bounded by five re-scorings of the frozen DGMA answers under the pinned judge, which flip at most 4 individual verdicts between runs, netting at most 3 of them for at most 0.2 points overall. Across the 126 development splits, every load-bearing arm is selected in all 126, while the coverage retry is selected in 11 and is net-negative whenever selected. On LongMemEval the +5 .8 decomposes into net flips of 1, 3, 3, 3, 17, and 2 over the six question types, summing to 29 of 500, with temporal reasoning supplying 17. Upon publication, we will release the full experiment har-ness, configurations, prompts, and analysis scripts under a permissive license allowing free research use. 
+
+# K Human Audit of the Stratifier 
+
+Two annotators scored 120 stratified questions independently, blinded to tier and configuration, with 40 drawn from each tier, and a third adjudicated their 7 disagreements. Both anno-tators have NLP research experience, questions were drawn with a fixed seed of 17, and raw pre-adjudication agreement is 113 of 120. The adjudicated verdict matches the automated judge on 110 of 120 questions, a rate of 91.7% with Wilson interval [85.3, 95.4], with per-tier matches of 38, 36, and 36 of 40 for the agree, disagree, and both-fail tiers. The audit also scored the base answers on the same questions, and the layer’s net gain on this sample is +11 flips under human labels against +12 under the judge. Disagreements concen-0 25 50 75 100 
+
+conversations edited (%)   
+
+> −4 −2 0
+> ΔJ vs. frozen store
+> +0.4 +0.5 +0.1 −3.8 −3.5 −3.9
+> detail re-extraction targeted fact addition faithful rewriting
+
+Figure S7: Overall J change against the frozen store as label-free content edits scale from none to every conversation, one line per operator. Every operator is mildly positive at 25% of conversations edited and negative by 50%. trate on partially correct list answers, the known hard case for binary judging. The tier-balanced sample estimates judge agreement; benchmark-level rates are not extrapolated from it. 
+
+# L The Distilled Policy Card 
+
+Table S3 prints the card. It serializes accepted behavior as trigger–action–verification rules over the tier map of Equa-tion 3 of the main paper. Constants are those of the main paper, and the retry vote uses 3 samples with a 2-of-3 ma-jority. Rules apply top to bottom within each phase of Al-gorithm S1—standing output, then retries, then consensus— and within a phase the first matching trigger acts. The full escalation gate promised in the main paper is the conjunction 
+
+accept( a′) ⇐⇒ φI (q, E ′) = 1 ∧ g(a′, E ′) ≥ 0.6
+
+∧ vote 2/3(a′)
+
+∧(︁ ⊥std ∨ Arb( astd , a ′) = a′)︁ ,
+
+where vote 2/3 requires 2 of 3 retry samples to agree with 
+
+a′ under the token-overlap match of the main paper, astd 
+
+is the standing tier output, ⊥std means no standing answer exists, and Arb is the evidence-constrained arbiter. A rejected candidate is not discarded but remains available to cross-arm consensus. 
+
+Algorithm S1: the serialized firing order. 
+
+1. Read (af , E f ) and (at, E t) from the frozen store and compute the tier S(q) by Equation 3 of the main paper. 2. Take the standing output from the first matching case of Equation 5: agreement keeps af and locks it against every later step; a fact-side abstention with a turn answer keeps 
+
+at if gt ≥ 0.5 and otherwise the abstention; a turn-side abstention keeps af ; open disagreement arbitrates, the challenger also needing g ≥ 0.6; joint failure takes the session view’s candidate as its standing output when it −20 0 20 40 60      
+
+> answers flipped per repair arm
+> arbitration rescue escalation consensus
+> +61 −20 +33 +15 −6 +8
+> 460 171
+> 61 41
+> 407 38
+> 57 57
+> fired kept
+> net +91 flips = +5.9 J (74.4 → 80.3)
+
+Figure S8: Per-arm flip ledger of the unpruned repair layer on the stabilized reader. Green bars are wrong-to-right flips and red bars right-to-wrong; the right-hand columns reconcile each arm’s trigger volume with its gate-accepted outputs, of which the flips are the scoring subset: arbitration sees every open disagreement ( 460 = 30% of 1540) yet swaps 171, and escalation accepts 38 of the 407 retries fired, which produce 220 answerable candidates, 63 of them φ-restored. The gates cap damage near zero, making the risk asymmetry of Section 3 of the main paper visible. grounds at gs ≥ 0.5 and otherwise proceeds with none. The two single-abstention cases refine the disagree tier of Equation 3, and the session case seeds the both-fail tier. 3. Retry overlay, on non-agree questions only: wherever an enabled precondition φI (q, E ) = 0 , fan out queries, re-retrieve, and accept the retry only through the full gate above; a rejected candidate leaves the standing output in place and joins the consensus pool. 4. Cross-arm consensus on non-agree questions: when the session view and a pooled rescue or retry candidate pro-duce matching grounded answers, that answer replaces the standing output; if several pooled candidates match, the highest-grounding one is taken, ties breaking toward inaction. The fan-out that precedes the gate issues 4 reformulated queries directed at the missing item and merges them by reciprocal-rank fusion with constant 60. Distillation reads the card off accumulated label-free traces, keeping a rule when its trigger fired at least 25 times with a verifier accep-tance rate above 0.6, the denominator counting the candidates that satisfy the rule’s primary verifier conjunct wherever that set is narrower than trigger volume: 41 of the 61 fired for rescue, 171 of 262 grounded challengers (of 460 disagree-ments) for arbitration, 38 of 63 φ-restored retries (of 407 fired) for escalation, and 57 of the 57 fired for consensus. The procedure is deterministic given the traces, ties break toward inaction, and the card is frozen after one fit. No judge output enters this step; the only label-consulting steps re-main the configuration-time pair stated in the main paper, the Table S1 audit and the priced trigger pruning.                                                  
+
+> Configuration Overall JTokens/q
+> Readers alone
+> A-Mem 57.6 2.5k RAG 61.2 1.5k Mem0 63.2 2.5k Session view alone (ours) 63.4 9k Turn view alone (ours) 66.3 4k Memory base (ours) 72.6 7.0k Full-context 72.7 20k ∗
+> EMem 73.4 3k MemOS 74.6 4k
+> With the repair layer
+> A-Mem + DGMA 64.2 11k RAG + DGMA 66.8 10k Mem0 + DGMA 70.7 11k Full-context + DGMA 77.3 28k EMem + DGMA 78.7 12k MemOS + DGMA 79.4 13k
+> DGMA (full, ours) 80.5 15.5k DGMA w/ coverage retry 80.3 22.6k Policy card (distilled) 78.2 12k
+> Compute baselines and controls
+> base + self-consistency@5 73.9 31k stab. + gap retries (EviMem-style) 75.9 15k stab. + reranker (RMM-style) 75.2 9k Mem0 + self-consistency@5 64.4 13k Same-view machinery 75.3 13k
+
+Table S2: Answer-time prompt and completion tokens per question, measured method-side at the API layer. ∗Estimated from mean conversation length under our formatting. Mem0 meters the same baseline at 26k tokens (Chhikara et al. 2025). The standalone turn and session views sit well below the fact view, so the layer’s gain is not a stronger second reader in disguise. 
+
+# M Prompts 
+
+This appendix reproduces the deployed prompt texts verba-tim from the run harness; em dashes are set as ASCII double hyphens, and {braced} slots mark runtime interpolation. The answering prompt below is the system prompt shared by all three views, with the evidence block formatted per view as atomic facts, dialogue windows, or whole sessions. The answer is returned through a forced submit_answer 
+
+tool call carrying the answer string, the cited evidence ids, and a confidence in [0 , 1] ; abstention is the literal string 
+
+Information not found . The instruction tying an-swer length to the short gold format follows the answer-format convention of public LoCoMo harnesses, 1 and the prompt is frozen and shared verbatim by the three views and both benchmarks, so all view contrasts and repair deltas are measured under a fixed prompt. The absolute rows of Ta- 
+
+> 1E.g., the MemOS evaluation prompt instructs that “the answer should be less than 5–6 words” (https://github.com/MemTensor/ MemOS, evaluation/scripts/locomo/prompts.py ). Our prompt additionally requires evidence-only answering and per-mits abstention.
+
+Trigger Action Verifier format gate fails treat as abstention none 
+
+af ≃ at keep af , lock none, terminal 
+
+⊥f ∧¬ ⊥ t propose at gt ≥ 0.5
+
+¬ ⊥ f ∧ ⊥ t keep af none disagree arbitrate on cited evidence challenger needs 
+
+g ≥ 0.6
+
+⊥f ∧ ⊥ t seed with session candidate 
+
+gs ≥ 0.5
+
+when-q, no dated ev-idence date-directed retry full gate: φ ∧ g ≥
+
+0.6 ∧ vote ∧ Arb entity absent from pool entity-directed retry full gate, as above coverage unmet flag only trigger disabled outside arms match, grounded lock consensus an-swer match ∧ g ≥ 0.6
+
+rejected retry keep as consensus candidate none otherwise keep tier output none 
+
+Table S3: The distilled policy card, about a dozen trigger– action–verification rules plus the tier map. It always reads the fact–turn pair the tier map consumes; the session view and retries fire selectively, placing its 12k answer-time cost between the pair alone and full DGMA. ble 1 compare full systems, each answering through its own harness prompt. 
+
+# Answer Generation Skill Use this skill to answer a memory question from a supplied answer context. ## Goal Generate a concise final answer using only the supplied answer context. The context is produced by deterministic Python formatting over retrieved facts, turn text, and graph hints. ## Required Tool You must call ‘submit_answer‘. Do not return the final answer as plain text. Call ‘submit_answer‘ with: - ‘answer‘: the concise final answer. - ‘used_fact_ids‘: fact ids from the answer context that support the answer. - ‘confidence‘: a number from 0 to 1. For ‘Information not found‘, use ‘used_fact_ids=[]‘. ## Rules - Use only the supplied answer context. Do not use outside knowledge. - Treat ‘Evidence‘ and ‘Turn‘ lines as source material. Do not rewrite or invent evidence. - Prefer direct ‘Fact‘ lines when they answer the question. - For factual questions, give only the shortest exact answer -- a name, item, date, short noun phrase, or comma-separated list -- with no restatement of the question, no explanation, and no extra words. The grader compares against a short gold answer, so brevity and using the context’s own wording matter. - For multi-hop questions, connect facts that share entities, times, or graph hints. - For temporal questions, prefer explicit dates, durations, and time terms in the context over conversation ordering. - For yes/no questions, answer with ‘Yes‘ or ‘No‘ first, then a short reason if needed. - For hypothetical or inferential questions (‘would X...‘, ‘is X likely to...‘, ‘would X be considered...‘), do not affirm just because the context has related positive evidence. First look in the context for evidence that CONTRADICTS a ‘Yes‘ -- the person’s actual stated goals, preferences, or negative experiences -- and weigh both sides before deciding. Distinguish supporting a group from being a member of it, enjoying something from pursuing it as a career, and a bad past experience from wanting to repeat it. Give the better-supported conclusion (often ‘Likely yes‘ or ‘Likely no‘) with a one-clause reason from the context. - For list questions, return acomma-separated list. - If the answer is not supported by the context, answer exactly: ‘Information not found‘. ## Output Submit only through ‘submit_answer‘. Do not include citations, reasoning steps, JSON, or markdown in the ‘answer‘ field. 
+
+The turn and session views read raw excerpts rather than extracted facts and each append one mode section to this shared prompt. 
+
+## Raw-Conversation Mode The numbered context items are raw conversation excerpts (with ‘[dia_id on date]‘ headers), NOT extracted facts. Rules for this mode: - Quote concrete specifics from the excerpts (names, items, ‘[Image: ...]‘ captions). - Dates: each excerpt header carries the Dataset / reader Shares agree disagree both-fail rf t 
+
+LoCoMo / ours 54/30/16 14.5 ±3.0 27.4 ±5.1 70.9 ±7.1 0.21 LoCoMo / ours, stabilized 54/30/16 13.4 ±3.0 27.3 ±5.1 64.2 ±7.6 0.21 LoCoMo / ours, rebuilt 49/32/19 11.0 ±3.1 26.8 ±5.3 61.3 ±7.4 0.22 LME / ours 55/28/17 13.7 ±5.1 26.6 ±9.2 67.9 ±12.4 0.24 LoCoMo / MemOS 50/34/16 13.1 ±3.0 25.0 ±4.6 64.6 ±7.5 0.23 LoCoMo / Mem0 47/33/20 19.7 ±3.6 36.2 ±5.2 77.8 ±5.8 0.26 LoCoMo / EMem 51/31/18 15.5 ±3.2 27.0 ±5.2 57.5 ±7.4 0.29 LoCoMo / Full-context 50/32/18 18.0 ±3.3 28.0 ±5.0 52.0 ±7.6 0.34 LoCoMo / RAG 42/36/22 27.0 ±3.7 39.0 ±5.3 61.0 ±7.0 0.38 LoCoMo / A-Mem 40/38/22 30.0 ±3.9 42.0 ±5.4 65.5 ±6.8 0.40 
+
+Table S4: Tier shares in percent, per-tier error rates in percent with 95% cluster-bootstrap half-widths (conversation-level on LoCoMo, question-level on LongMemEval), and fact–turn error correlation rf t , all measured from existing traces. The tier ordering holds in every row, and the share-weighted tier errors recover each reader’s base error rate to within rounding; the rebuilt-store and stabilized rows weight to their own bases, both 25.6. 
+
+session date. Resolve relative times (’yesterday’, ’last Saturday’) against that session date and answer with the explicit date when the question asks WHEN. - The speaker before the colon is the person talking; attribute statements to the right person. ## Full-Session Mode Each numbered context item is one COMPLETE conversation session with its date in the header. Read the whole session(s): - Resolve pronouns and references across turns within the session. - For list questions, scan the entire session and include every supported item. - Resolve relative times (’yesterday’, ’last week’) against the session date; give explicit dates for WHEN questions. - Attribute statements to the correct speaker. 
+
+The arbiter sees only the question, the two candidate an-swers, and evidence lines for each candidate — the facts the incumbent cited and the challenger’s retrieved excerpts — with no full context, stated confidence, or style cues. A TIE verdict keeps the incumbent. 
+
+Two independent memory systems answered the same question. Based ONLY on the evidence below, decide which candidate’s CONTENT is better supported. Ignore wording and length. If both contain the same core answer, reply TIE. Question: {question} Evidence from system A (extracted facts): {fact lines of candidate A} Evidence from system B (raw conversation excerpts): {excerpt lines of candidate B} Candidate A: {answer A} Candidate B: {answer B} Reply with exactly one letter (A or B) or TIE, then a short reason. 
+
+The escalation gate, the session-view consensus pass, and the symmetrized re-arbitration use compact variants of the same instruction with identical constraints: evidence-only, wording- and length-blind, and TIE on a shared core answer. The retry fan-out prompt is selected by the triggering sig-nal. Each variant asks for four short reformulations, one per line; the missing terms themselves are additionally appended verbatim as fallback queries, and all resulting rankings are merged with the original ranking by reciprocal-rank fusion. 
+
+[abstain] A memory search failed to answer aquestion (the assistant said ’Information not found’). These question words were missing from everything retrieved: {missing}. The memory stores short facts extracted from a casual chat, so the answer is probably phrased differently. Question: {q} Write 4 short, diverse search queries (one per line, no numbering) likely to find the answer: cover synonyms/ paraphrases of the missing words, the underlying event, and any people involved. [date] A memory search must find WHEN something happened, but the facts it retrieved carry no dates. Question: {q} Write 4 short, diverse search queries (one per line, no numbering) that would find the DATED memory of this event: describe the event in different words, drop the ’when’ (search the event itself), and include likely activity words. [entity] A memory search retrieved nothing mentioning: {missing}. Question: {q} Write 4 short, diverse search queries (one per line, no numbering) targeting those names specifically: pair each name with the question topic, and add paraphrases (nicknames, roles, related activities). [coverage] A memory search for this question retrieved facts that never mention: {missing}. Question: {q} Write 4 short, diverse search queries (one per line, no numbering) that target those missing words and their synonyms/ paraphrases so the relevant memories surface. 
+
+Re-answering over the merged pool appends a policy-matched mode section to the shared answering prompt. 
+
+[abstain] ## Re-read Mode (a previous attempt answered ’Information not found’) The answer is likely present but phrased differently than the question. Re-read ALL numbered facts carefully, including low-ranked ones: look for paraphrases, partial matches, image captions (‘[Image: ...]‘), and facts about the same event in other words. Prefer a short grounded answer over giving up. Only answer exactly ‘Information not found‘ if, after this careful re-read, nothing plausibly answers. [date] ## Date Mode (this question asks WHEN) Prefer facts whose text carries an explicit date (‘@ 20 May 2023‘ /‘[time: ...]‘). If several facts describe the same event, use the dated variant. If the Turn text has only a relative time (’last Saturday’), find a dated fact of the same event. Answer with the explicit date/time (e.g. ‘7 May 2023‘), not arelative phrase. [entity] ## Name Focus Mode The question names specific people/ things. Base the answer on facts that actually mention them (or clear references to them). If the retrieved facts genuinely never cover the named entity, answer ‘Information not found‘. [coverage] ## Term Focus Mode Pay special attention to facts mentioning the question’s key words or close paraphrases of them. Ground the answer in those facts. 
+
+The stricter continuous rubric used for judge robustness scores each answer on a continuous 0–1 scale through a forced submit_judgement tool call, and reported stricter-rubric aggregates are mean scores scaled to 0–100 .
+
+# Answer Judge Skill Use this skill to grade a generated answer against a gold answer. ## Goal Score semantic correctness on acontinuous scale from 0.0 to 1.0. Follow a strict evidence-first rubric with an LLM judge: exact wording is not required, but the generated answer must preserve the key entities, facts, time periods, and relationships from the gold answer. ## Required Tool You must call ‘submit_judgement‘. Do not return the score as plain text. Call ‘submit_judgement‘ with: - ‘score‘: a float from 0.0 to 1.0. - ‘reasoning‘: one concise sentence explaining the score. ## Rubric - ‘1.0‘: Perfect match; all key information is present and semantically equivalent. - ‘0.8‘: Mostly correct; main point is right with minor missing detail. - ‘0.6‘: Partially correct; some key information is present but incomplete. - ‘0.4‘: Related but misses important information. - ‘0.2‘: Barely related. - ‘0.0‘: Wrong, unsupported, or contradicts the gold answer. For time-related questions, accept equivalent date formats and close relative time references when they refer to the same period. ## Output Submit only through ‘submit_judgement‘. 
+
+# N Constants and Retrieval Settings 
+
+Table S5 collects every constant in one place. All values are read from the deployed harness. Operational definitions accompany them: the format gate rejects an answer that is empty after normalization, exceeds 25 content tokens, or restates the question without adding one; dates match struc-turally after parsing to day precision, and lists match element-wise under the same overlap rule with order ignored; W (·)
+
+lowercases, strips punctuation and stopwords, and applies no stemming; question proper names come from capitalization patterns plus per-conversation alias lists; and the coverage precondition requires every question content word to appear somewhere in the pooled evidence.                                                 
+
+> Constant Where used Value answer overlap ov match a≃a′0.6 rescue grounding gtrescue gate 0.5 session standing gsboth-fail seed 0.5 challenger grounding garbitration, retry 0.6 retry vote escalation gate 2-of-3 fan-out queries escalation 4RRF constant retry merge 60 fact view depth kfretrieval 12 facts turn view depth ktretrieval 8 windows window size Wturn view 3 turns session view depth ksretrieval 2 sessions embedding text-embedding-3-small lexical weight hybrid fusion 0.4 temperature answering, arbitration 0temperature resampling, retries 0.7 distillation fire/accept/vote 25/0.6/3
+> Λadmissibility band act only outside [0 .5,2]
+
+Table S5: All constants of the system. Gate constants are round numbers fixed before evaluation and never swept, as the main paper states. Resampling-based signals and base-lines share one sampling temperature.              
+
+> Configuration Triggers Selection source J
+> DGMA full, pruned coverage retry off dev ledger 80.5 Unpruned every trigger on none 80.3 Two-fold held-out refit per fold other fold only 80.3 Policy card card rules only distilled traces 78.2
+
+Table S6: Configuration map for every reported DGMA con-figuration on LoCoMo. The unpruned row uses no label-informed selection, and the held-out row never selects on the fold it reports. 
+
+# O Verifier Audit 
+
+Table S7 audits each deployed verifier where it acts, com-pleting the Table S1 catalog: the candidates in its acting subpopulation, the accepted count, the judged error of ac-cepted outputs, the error the rejected candidates would have introduced had they been accepted, and the likelihood ra-tio of acceptance for wrong against right candidates. Labels enter only this post-hoc audit, never the gates, and every deployed verifier sits outside the admissibility band within its subpopulation. On LongMemEval the audit transfers di-rectionally: accepted rescue candidates err 22%, accepted challengers 29%, and accepted retries 38%, each well below its subpopulation base.                           
+
+> Verifier cand. acc. err(acc.) err(rej.) Λ
+> rescue gt≥0.561 41 19.5% 65% 0.46 challenger g≥0.6∧Arb 460 171 26% 61% 0.39 retry full gate 220 38 29% 52% 0.44 consensus (rejected pool) 202 21 10% 59% 0.09
+
+Table S7: Deployed verifiers audited in their acting subpop-ulations on the frozen LoCoMo run. err(rej.) is the judged error the rejected candidates would have introduced if ac-cepted; Λ is the acceptance likelihood ratio for wrong against right candidates, protective when far below 1. The consensus row audits the gate-rejected candidate pool its matches draw from; its remaining locks reinforce already-standing outputs. Counts reconcile with the flip ledger of Figure S8. Small-sample 95% intervals ([0.26,0.81], [0.29,0.52], [0.23,0.84], [0.02,0.38]) cross the band edge for rescue and retry, whose licenses therefore rest on the protective direction and the ab-lation prices of Table 3, not the band alone. 
+
+# P Content-Editing Operators 
+
+The dilution-wall contrast of the main paper tests three label-free, evidence-grounded editing operators at full scale against the same base reader. Detail re-extraction takes every turn flagged by the both-fail tier, re-ingests it under a finer ex-traction prompt, and adds the recovered facts to the store, scoring −3.8. Targeted fact addition fires where the entity or date precondition is unmet, writes the single missing atomic fact extracted from the raw log into the store, and scores −3.5.
+
+Faithful rewriting paraphrases stored facts toward question-style phrasing to improve retrievability without changing content, and scores −3.9. All three pass their local checks on the flagged questions, and all three lose at full scale because each write enters the shared retrieval pool and displaces facts that were answering other questions. The additive operator had shown +6 .9 on one conversation before collapsing at scale, the predicted signature of displacement cost invisible to the answer-local checks the operators pass. 
+
+# Q Worked Examples from the Frozen Run 
+
+One verbatim trace per standing repair arm, drawn from the frozen LoCoMo run and identified by question id so each can be checked against the reported benchmark instance; consen-sus locks reuse these arms’ candidates and add no separate reading. Long excerpts are trimmed at [...] ; nothing else is edited. Gold answers are shown for the reader only and were never visible to any mechanism; the correctness labels in parentheses come from the post-hoc judge. 
+
+Rescue. The fact view retrieves twelve dog-related facts, including a name for a different dog, but none naming the cousin’s dog, and abstains rather than guessing — the de-signed outcome of citation-constrained reading. The turn view retrieves the naming window, and the grounded candi-date replaces the abstention.           
+
+> conv-47:qa:149 (category 4) Q: What is the name of John’s cousin’s dog? Gold: Luna
+
+Fact view: retrieved facts include John | wants | a dog the pup | is named | Ned John | has not gotten | a dog -> none attributes a name to the cousin’s dog; the view abstains: "Information not found" Turn view: cited window turn_D31:21 John: [...] By the way, here is my cousin’s dog. | James: This pup is so adorable! What’s their name? | John: [Image: a photo of two people standing in front of a giant head] Their name is Luna. -> answer "Luna", grounding 1.0 >= 0.5 Final: "Luna" (base reader judged 0, final judged 1) 
+
+Arbitration. Extraction consolidated the birthday concert into one dated fact but lost the performer, so the fact view answers with a restatement. The turn view’s cited window names the performer, the challenger grounds at 1.0 ≥ 0.6,and the arbiter replaces the incumbent. 
+
+conv-26:qa:121 (category 4) Q: Who performed at the concert at Melanie’s daughter’s birthday? Gold: Matt Patterson Fact view (incumbent), cited fact: Melanie | celebrated | my daughter’s birthday with a concert surrounded by music, joy and the warm summer breeze @ 13 August 2023 -> answer "Melanie celebrated her daughter’s birthday with a concert on 13 August 2023." Turn view (challenger), cited window turn_D11:3: Caroline: [Image: a photo of a poster for a concert with a picture of aman] [...] What concert was it? |Melanie: Thanks, Caroline! It was Matt Patterson [...] -> answer "Matt Patterson", grounding 1.0 >= 0.6 Arbiter: "B -- Candidate B directly names the performer, Matt Patterson, who is the answer to the question about who performed at the concert. Candidate A provides context about the birthday celebration but does not specify the performer." Final: "Matt Patterson" (base 0, final 1) 
+
+Escalation. A when-question’s standing output cites no dated evidence, so the date precondition fires. The fan-out is the original question plus four reformulations. The store’s time-absolute fact for the asked-for decision carries the ses-sion date, the retry’s vote is unanimous, its answer date is supported by the merged evidence, and the retried answer wins arbitration. 
+
+conv-49:qa:59 (category 2) Q: When did Sam and his friend decide to try kayaking? Gold: October 14, 2023 Session-view candidate (both-fail tier): "Sam and his friend decided to try kayaking now." -> when-question without dated evidence: precondition fires Fan-out queries: When did Sam and his friend decide to try kayaking? When did Sam and his buddy choose to go kayaking? What date did Sam and his friend plan their kayaking trip? When did Sam and his friend make the decision to try kayaking together? At what point did Sam and his companion decide to engage in kayaking? Store’s time-absolute fact for this decision: Sam and my mate | are going to try | kayaking on the lake extracted from turn D13:10 in the session of 14 October 2023 ("Thanks for the idea, my mate and I are just around the corner from kayaking on the lake, we’re going to try that now!") Retry: "14 October 2023", vote 3/3, grounding 1.0, date-support gate passed Arbiter: "B: 14 October 2023 --Candidate B provides a specific date when Sam and his friend decided to try kayaking, which directly answers the question. Candidate A’s response is vague and does not specify the time." Final: "14 October 2023" (base 0, final 1)

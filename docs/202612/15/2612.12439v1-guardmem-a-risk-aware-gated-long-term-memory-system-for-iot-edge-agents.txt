@@ -1,0 +1,445 @@
+Title: GuardMem: A Risk-Aware Gated Long-Term Memory System for IoT Edge Agents
+
+URL Source: https://arxiv.org/pdf/2612.12439v1
+
+Published Time: Fri, 11 Dec 2026 17:29:36 GMT
+
+Number of Pages: 10
+
+Markdown Content:
+> PREPRINT 1
+
+# GuardMem: A Risk-Aware Gated Long-Term Memory System for IoT Edge Agents 
+
+Pengfeng Song and Yanan Gao 
+
+Abstract —Constrained by memory, Internet of Things (IoT) edge hubs and smart home gateways typically host a single 2B–4B small language model (SLM) process for both interactive queries and background memory maintenance. This setting faces three bottlenecks: compact models drop details and conflate permanent rules with temporary exceptions during free-form rewriting; cold utterances waste scarce idle compute while unguarded misclassifications corrupt downstream answers; and lightweight inference engines cannot be interrupted mid-prefill, causing background tasks to block bursty foreground queries. We present GuardMem, a risk-aware gated long-term memory system for IoT edge agents. Online writes append immutable raw logs and a hot buffer without model calls, while a bi-temporal state table tracks permanent replacement, temporary exceptions, coexisting facts, and tentative plans via raw-log pointers and merges scoped snapshots at read time. During idle cycles, GuardMem filters cold streams using causal mention frequency and write-time conflict priors, and gates state commits via per-model calibrated first-token log-probability margins. At the execution layer, dual-slot isolation and exact integer-token chunked prefill enable kernel-free foreground yielding with zero recomputation. Across 1.5B– 3.8B quantized backbones, GuardMem outperforms lossy base-lines on LongMemEval-S, improves semantic conflict accuracy by 20.7–27.6 percentage points over deterministic replacement, recalls 73.8% of active conflicts at 25% budget with 4.3% cold pass-through, and reduces Jetson AGX Orin 30W foreground TTFT P95 to 637.1 ms (54.5%–82.7% lower than blocking baselines) within 1.33 GiB peak memory. 
+
+Index Terms —Internet of Things, edge agents, small language models, long-term memory management, risk-aware gating, pre-emptive inference scheduling. 
+
+I. I NTRODUCTION 
+
+Privacy-sensitive personal Internet of Things (IoT) hubs and smart home edge gateways increasingly host locally resident 2B–4B quantized small language models (SLMs) [1]– [7]. Beyond orchestrating domestic devices [3], such edge agents must track user schedules, dietary preferences, and device-automation rules over weeks or months of continuous interaction [8]–[10]. In everyday use, historical facts evolve in distinct ways. A new utterance may permanently revise a rule, such as shifting a weekday alarm from 7:00 to 8:00, or introduce a one-off exception due to a delayed flight 
+
+This work was supported by the Zhejiang Provincial Higher Education Laboratory Work Research Project under Grant ZB202677. (Corresponding author: Pengfeng Song.) 
+
+P. Song and Y. Gao are with the School of Information and Intelligent Engineering, Zhejiang Wanli University, Ningbo 315100, China (e-mail: songpengfeng@zwu.edu.cn; gaoyanan@zwu.edu.cn). Code, controlled datasets, and evaluation artifacts are publicly available at https://github.com/sungkites/GuardMem. This work has been submitted to the IEEE for possible publication. Copyright may be transferred without notice, after which this version may no longer be accessible. 
+
+after which the baseline resumes. Other utterances describe a separate household member’s schedule, express an undecided intention, or record on Friday a correction that took effect on Monday. Maintaining such evolving state accurately over long horizons remains difficult for resource-constrained edge SLMs. Most long-term agent memory systems are designed around cloud-scale large language models [11]. Early frameworks extend context horizons via periodic reflection summaries, forgetting curves, or virtual-memory paging [12]–[15]. Recent systems target cross-session fact evolution: Mem0 extracts and overwrites updated facts synchronously during dialogue [16], LightMem defers deep consolidation to offline sleep phases [17], Zep uses a bi-temporal knowledge graph to separate event validity from ingestion time [18], TierMem separates summaries from raw logs with read-time provenance verifi-cation [19], MemStrata combines deterministic replacement with a bi-temporal ledger for single-valued facts [20], and Supersede fine-tunes models to narrow the memory-update gap [21]. These designs assume high-capacity cloud models and separate compute pools for interactive serving and background consolidation. Porting these architectures directly onto an edge node running a single quantized SLM process exposes three coupled bottlenecks. First is the rewriting and retrieval bottleneck of compact models. When 2B–4B quantized models perform free-form summarization or synchronous overwriting, they frequently drop exact dates, subject bindings, and negation clauses [22], [23]. Checking sparse summaries at read time and escalating to raw logs on demand triggers frequent second-pass retrievals, inflating online latency. Second is idle maintenance budget exhaustion and write-amplification risk. Daily logs contain abundant cold chatter that is never queried again, so indiscriminate verification wastes idle compute. Moreover, compact verifiers inevitably make classification errors; com-mitting a misclassified temporary exception as a permanent replacement overwrites the default rule and propagates re-peated errors across future queries [24], [25]. Third is single-process inference blocking. Memory limits preclude hosting duplicate model weights on an edge gateway, forcing fore-ground queries and background maintenance to share one inference process [26]–[28]. Once a lightweight inference engine enters a multi-hundred-token prefill loop, it ignores external disconnect signals, allowing background verification to block bursty foreground requests. To address these edge deployment challenges, we design and implement GuardMem, a long-term memory system for IoT edge agents, as illustrated in Fig. 1. The left panel depicts arXiv:2612.12439v1 [cs.CL] 8 Dec 2026 PREPRINT 2
+
+the dual-plane memory store and idle maintenance pipeline: online writes append immutable raw logs and a hot buffer without model calls, while idle cycles apply causal cold-stream filtering and Platt-calibrated risk gating to selectively update a bi-temporal state table. The right panel illustrates the single-process edge agent runtime, which merges multi-source scoped snapshots at read time and coordinates foreground question answering with background verification via dual-slot chunked yielding. The main contributions of this work are summarized as follows: 1) Dual-Plane Bi-Temporal Storage and Mode-Free Scoped Snapshot Reading: We decouple zero-model raw log appending from an upper bi-temporal state table that models permanent replacement, temporary excep-tions, bidirectional coexistence, and uncertain intentions, merging snapshots at read time using only the query text and current date. 2) Causal Idle Cold-Stream Filtering and Model-Calibrated Risk Gating: We prioritize candidate pairs using causal pre-arrival mention frequency, write-time conflict priors, and estimated verification cost, and map target class accuracies to backbone-specific first-token log-probability margin thresholds via two-parameter Platt calibration to suppress low-confidence miswrites. 3) Kernel-Free Single-Process Dual-Slot Exact-Token Chunked Yielding and Edge Validation: We slice background prefill into exact integer-token prefix micro-chunks across isolated engine slots for zero-recomputation yielding on bursty foreground arrivals, and validate accuracy, token cost, and tail latency across 1.5B–3.8B quantized backbones, public and controlled benchmarks, and a 30W Jetson AGX Orin testbed. II. R ELATED WORK 
+
+A. Long-Term Agent Memory Organization and Hierarchical Retrieval 
+
+Early work on long-term agent memory focused on ex-tending effective context spans [11]. Generative Agents and MemoryBank filter historical entries via periodic reflection summaries and forgetting curves [12], [13], whereas MemGPT and MemoryOS adapt virtual-memory paging to manage ex-ternal memory tiers [14], [15]. On the retrieval side, RAP-TOR constructs recursive summary trees [29], HippoRAG performs graph traversal over extracted knowledge graphs [30], A-MEM dynamically maintains semantic tags and links at write time [31], and Self-RAG and LLMLingua reduce reading overhead through self-reflective retrieval and prompt compression [32], [33]. These methods rely on strong long-context comprehension and rewriting capacity. Under 2B– 4B quantized SLMs, free-form summaries drop dates and subject scopes, while concatenating long raw contexts suffers from positional degradation [22]. GuardMem therefore retains immutable raw logs as the evidence substrate and stores only validity intervals and sentence-level pointers in the state table. 
+
+B. Cross-Session Fact Evolution, Temporal Modeling, and System Comparison 
+
+With the release of LoCoMo, LongMemEval, and Memora, evaluation has shifted toward cross-session fact updates and se-lective forgetting [8]–[10], [23]. Mem0 extracts and overwrites entity facts online [16], LightMem combines lightweight on-line filtering with offline sleep consolidation [17], Zep records event validity and ingestion time in a bi-temporal graph [18], and Supersede fine-tunes models to reduce update lag [21]. Among recent systems targeting fact evolution and evi-dence fidelity, TierMem [19] and MemStrata [20] represent two complementary directions; Table I compares their core mechanisms against GuardMem. MemStrata eliminates stale-fact errors by applying deterministic replacement rules over a bi-temporal ledger for structured single-valued statements and falling back to similarity matching or LLM adjudication for unstructured text [20]. However, single-valued replacement is ill-suited to personal dialogues containing temporary ex-ceptions that revert upon expiry or tentative plans. TierMem separates a summary tier from raw provenance logs, checking evidence sufficiency at query time and escalating to raw logs with verified write-back when summaries are insufficient [19]. Under 2B–3.8B edge SLMs, sparse summaries trigger frequent read-time escalations, raising online token and latency costs. In contrast, GuardMem preserves single-pass raw-grounded snapshot reading online, defers four-way semantic verification to idle cycles, gates high-risk commits using calibrated margin thresholds, and mitigates foreground-background contention via single-process chunked yielding. 
+
+C. SLM Uncertainty Calibration and Edge Single-Process Inference Scheduling 
+
+When one edge SLM serves both interactive queries and state maintenance, background misclassifications persist in the state table and corrupt future answers. Selective prediction research shows that introducing a controlled abstention branch lowers high-severity errors under asymmetric costs [25], and first-token log-probabilities generally offer sharper confidence discrimination than verbalized self-estimates [24]. Meanwhile, log-structured storage principles [34] provide an immutable substrate supporting safe abstention. On the deployment side, AWQ, MobileLLM, PowerInfer, and LLM in a Flash substantially reduce the memory footprint of local SLMs on consumer hardware [4]–[7]. Edge IoT agent applications have also emerged, including autonomous LLM agents for smart home orchestration [3], voice-to-shell SLM assistants for IoT maintenance [1], and collaborative edge-sharded inference [2]. In cloud LLM serving, PagedAt-tention, vAttention, Sarathi-Serve chunked prefill, and Fast-Serve iteration-level preemption establish mature scheduling abstractions [26]–[28], [35], but target multi-GPU clusters and require engine-kernel modifications. Lightweight edge inference servers ignore external TCP aborts once a monolithic prefill loop starts, leaving kernel-free coordination of single-process foreground-background contention an open systems problem. PREPRINT 3
+
+Fig. 1. Overall architecture of GuardMem. Left: dual-plane memory storage with idle causal cold-stream filtering and Platt-calibrated risk-gated state updates. Right: single-SLM edge IoT agent runtime combining scoped snapshot merging, dual-slot chunked prefill yielding, and real-time interaction. TABLE I COMPARISON OF CORE MECHANISMS BETWEEN GUARD MEM AND REPRESENTATIVE TIERED /B I-T EMPORAL MEMORY SYSTEMS               
+
+> Dimension MemStrata [20] TierMem [19] GuardMem Primary Goal Eliminate stale-fact retrieval errors Prevent write-time summary evidence loss Reliable single-SLM state evolution and low-latency co-serving Storage Design Bi-temporal fact ledger with raw fallback Separated summary tier and raw provenance tier Immutable raw log + bi-temporal state table + hot buffer Update Mechanism Single-value deterministic replacement and similarity/LLM fallback Read-time sufficiency routing with verified write-back Idle P/T/C/U four-way verification with causal budget ranking Risk Control Structured single-value rule boundaries Read-time sufficiency check triggering escalation Per-model two-parameter Platt calibration and asymmetric margin gating Edge Preemption Outside core scope Outside core scope Kernel-free single-process dual-slot exact-token chunked yielding
+
+III. G UARD MEM DESIGN 
+
+A. Problem Formulation and Maintenance Cost Analysis 
+
+Constrained by edge memory capacity, a local node hosts a single quantized 2B–4B inference process R. User utter-ances and device events are appended chronologically to an immutable log V = {(ti, u i, c i)}, where ti is the timestamp, 
+
+ui is the subject or device source, and ci is the raw text. When a newly arrived fragment enew relates semantically to an earlier record eold , naive overwriting induces downstream conflicts. We classify each candidate pair p = ( eold , e new )
+
+into four evolution types: permanent replacement ( P ), where the new rule supersedes the prior state from its effective date and closes the old interval; temporary exception ( T ), where the new record holds over a half-open window [v0, v 1)
+
+before the baseline resumes; coexisting fact ( C), where parallel attributes or distinct subjects remain simultaneously valid; and uncertain plan ( U ), where tentative remarks leave existing state unchanged. To ground idle candidate selection and post-verification state commits, we formulate a simplified cost-risk model. Let C
+
+denote the compute cost of invoking R to verify pair p, q be the probability that the predicted class ˆy is correct, and K be the expected number of future queries referencing this item (K = 0 denotes a cold record never queried again). Let G
+
+denote the per-query gain of a correct state update and L(ˆ y)
+
+denote the per-query penalty of an incorrect commit. Sepa-rating pre-verification dispatch from post-verification commit yields two decision criteria. Before verification starts, C is an avoidable incremental cost, giving the expected net utility: 
+
+E[U (p)] = qKG − (1 − q)KL (ˆ y) − C. (1) Let r be the ratio of cold records to active updates in the incoming stream. If a pre-verification filter recalls a fraction 
+
+ρa of active conflicts while admitting a fraction ρc of cold records, and background verification carries comparable per-call cost to read-time verification, the breakeven reuse count at which idle verification matches read-time verification in total compute is 
+
+K∗ = 1 + r ρc
+
+ρa
+
+. (2) Since query counts are integers, the minimum breakeven reuse count is ⌈K∗⌉. Equation (2) shows that while offloading verification to idle time reduces foreground wait even at 
+
+K = 1 , amortizing total compute in cold-dominated streams requires minimizing the filter ratio ρc/ρ a.Once verification finishes, C is sunk regardless of whether the prediction is committed to the state table or abstained to the raw log. Taking abstention as the zero-gain baseline, committing an active item ( K ≥ 1) yields positive expected PREPRINT 4
+
+gain when qG − (1 − q)L(ˆ y) > 0, giving the post-verification probability threshold: 
+
+q > L(ˆ y)
+
+G + L(ˆ y) . (3) Because exact scalar values for L(ˆ y) and G are unavail-able in open-ended dialogue, (1)–(3) guide two structural principles. First, idle maintenance must filter cold streams prior to verification to reduce K∗. Second, misclassifying a temporary exception, coexisting fact, or tentative plan as permanent replacement P prematurely closes an active default rule, making L(P ) > L (T ), L (C) and requiring a stricter calibrated probability threshold for P . In deployment, we specify target calibrated accuracies per class and map them to backbone-specific margin thresholds via Platt calibration on a held-out validation set. 
+
+B. Dual-Plane Bi-Temporal Storage and Scoped Snapshot Reading 
+
+To prevent write-time rewriting loss, GuardMem organizes storage into a hot buffer L0, an immutable raw log L2, and a bi-temporal state table L1. Incoming records are appended to 
+
+L2 with zero SLM calls while refreshing a lightweight hybrid retrieval index and L0 in under 10 ms per entry. The hot buffer L0 stages unverified recent evidence and candidate links without prematurely overwriting L1.Above L2, each committed record in L1 follows a bi-temporal 6-tuple [s, a, y, [v0, v 1), [r0, r 1), ptr] , representing subject s, attribute a, evolution type y ∈ { P, T, C }, half-open valid-time interval [v0, v 1), half-open transaction-time interval 
+
+[r0, r 1), and immutable pointer ptr to the raw sentence in L2.For a confirmed permanent replacement P , the system closes the prior baseline’s valid end at the new fact’s effective date and records the new transaction start time, separating event effectiveness from late ingestion. For a temporary exception 
+
+T , a deterministic regular-expression parser extracts [v0, v 1)
+
+from raw text, converting single-day or closed date ranges into next-day half-open endpoints; if relative colloquial dates or missing end bounds prevent deterministic parsing, the update is skipped and retained in L2. For a coexisting fact C, both old and new entries remain independently active so queries targeting either subject retrieve complete evidence. When a foreground query arrives, the unified interface 
+
+read snapshot( x, t ) merges context using only the query text 
+
+x and current date t, without benchmark labels or mode flags. It parses the target valid time tv and optional transaction cutoff tr , then filters L1 entries satisfying r0 ≤ tr < r 1
+
+and v0 ≤ tv < v 1. Queries expressing historical aggregation, multi-event comparison, or recommendation intents open L2
+
+raw trajectories under the same Top-4 retrieval budget used by baselines to stay within compact-model context limits. Rou-tine current-state queries combine confirmed L1 records with unverified fresh evidence from L0, preserving both immediate visibility and rule stability. 
+
+C. Causal Budget Ranking and Model-Calibrated Risk Gating 
+
+Following (2) and (3), idle maintenance proceeds in three stages: causal pre-arrival ranking, cue-free contrastive verifica-tion, and model-calibrated risk gating. Within an idle budget 
+
+B, candidate pairs are ranked by a strictly causal expected-value priority score: 
+
+S(p) = log(1 + h(p)) · (0 .5 + ϕ(p)) ˆc(p) , (4) where h(p) is the historical entity mention count accumulated strictly from logs arrived prior to the current timestamp, ˆc(p)
+
+is the estimated verification token cost, and ϕ(p) ∈ [0 , 1] is a zero-model write-time conflict prior combining stopword-filtered lexical overlap with numeric/temporal discrepancy indicators. The multiplicative form filters out both frequent non-conflicting chatter and one-off high-conflict cold records. Selected pairs are verified by R using a cue-free 4-shot contrastive prompt with domain-disjoint demonstrations, out-putting the predicted class label, pointer ptr , and the top-two log-probability margin over {P, T, C, U } at the first classification token: 
+
+∆z(p) = z(1) (p) − z(2) (p). (5) Because log-probability sharpness varies across backbones, sharing one raw margin threshold yields inconsistent risk levels. We therefore fit a two-parameter Platt calibration curve 
+
+ˆqm(∆ z) = σ(am∆z + bm) per backbone m on an indepen-dent validation set and invert (3) to obtain backbone-specific thresholds τm,y = [logit( q∗(y)) − bm]/a m. In controlled conflict evaluation, we evaluate both fixed global thresholds (τP = 1 .5, τT = τC = 0 .5) and calibrated thresholds inverted from q∗(P ) = 0.90 and q∗(T, C ) = 0.70 . On multi-turn session benchmarks (LongMemEval-S and Memora), where whole-session inputs produce flatter first-token distributions, a fixed session-closure threshold of 0.8 is applied. Algorithm 1 summarizes the procedure. 
+
+D. Single-Process Exact-Token Chunked Prefill Yielding 
+
+Profiling the widely used edge inference server 
+
+llama-server shows that client disconnect checks occur only between token-decoding steps; once a long prompt enters prompt_eval , external TCP aborts are ignored until prefill completes. To mitigate single-process blocking without modifying C++ engine internals, GuardMem launches asingle quantized server in dual-slot matched micro-batch mode (-np 2 , -b 512 , -ub 512 ), pinning Slot 0 to high-priority foreground queries and Slot 1 to low-priority background verification with isolated KV/recurrent states. Before executing an N -token background verification prompt, the scheduler queries the server’s /tokenize 
+
+endpoint to obtain the exact token-ID sequence W =(w1, . . . , w N ) and partitions it into M strictly increasing integer-token prefixes c1, . . . , c M with |ck| = round( kN/M ).Slicing native token IDs avoids subword boundary drift caused by whitespace splitting. The first M − 1 chunks invoke the native endpoint with n_predict = 0 , id_slot =1, and cache_prompt = true ; only the final chunk cM
+
+sets n_predict = 16 to emit the label, pointer, and first-token log-probabilities. After each micro-chunk, the scheduler checks the foreground arrival flag F ; if non-empty, background PREPRINT 5
+
+Algorithm 1 Idle Causal Budget Ranking and Calibrated Risk-Gated Maintenance 
+
+Input: Candidate pairs P, idle budget B, target bounds 
+
+q∗(P ) > q ∗(T, C ), Platt parameters (am, b m), raw log 
+
+L2, state table L1
+
+Output: Updated bi-temporal state table L1 
+
+> 1:
+
+Compute per-model thresholds τm,y ← [logit( q∗(y)) −
+
+bm]/a m 
+
+> 2:
+
+for each candidate pair p = ( eold , e new ) ∈ P do  
+
+> 3:
+
+Accumulate pre-arrival count h(p), conflict prior ϕ(p),and cost ˆc(p) 
+
+> 4:
+
+Compute causal priority S(p) via (4)  
+
+> 5:
+
+end for  
+
+> 6:
+
+Select top-B pairs by S(p) into queue Q; retain remainder in L2 
+
+> 7:
+
+for each p ∈ Q do  
+
+> 8:
+
+Invoke R for cue-free 4-shot verification to obtain ˆy
+
+and ptr  
+
+> 9:
+
+Compute first-token log-probability margin ∆z(p) via (5)  
+
+> 10:
+
+if ˆy ∈ { P, T, C } and ∆z(p) ≥ τm, ˆy then  
+
+> 11:
+
+if ˆy = T and regex parser fails to extract [v0, v 1)
+
+then  
+
+> 12:
+
+Retain raw evidence in L2 
+
+> 13:
+
+else  
+
+> 14:
+
+Update L1 with 6-tuple bound to ptr → L2
+
+(keeping both subjects for C) 
+
+> 15:
+
+end if  
+
+> 16:
+
+else  
+
+> 17:
+
+Leave L1 unchanged and retain raw records in L2 
+
+> 18:
+
+end if  
+
+> 19:
+
+end for  
+
+> 20:
+
+return L1
+
+work yields the GPU immediately at the chunk boundary and resumes from ck+1 once Slot 0 drains all queued foreground requests. Because Slot 1 retains its cached KV and recurrent states across pauses, resumption incurs zero token recomputation. The additional foreground wait Tb caused by an in-flight back-ground prefill micro-chunk satisfies the approximate upper bound: 
+
+Tb ≤ Tp
+
+M , (6) where Tp is the monolithic prefill duration. Two practical trade-offs govern M : the final chunk cM includes up to 16 decoding steps, slightly exceeding pure prefill chunk time if a foreground request arrives during cM , and overly large M
+
+amplifies per-chunk round-trip overhead and background drain time. Section IV-D determines the operating knee empirically on edge hardware, and Algorithm 2 details the loop. IV. E XPERIMENTAL EVALUATION 
+
+A. Experimental Setup 
+
+Offline algorithmic evaluation is performed on an NVIDIA A100-PCIE-40GB GPU using the hybrid linear-attention 
+
+Algorithm 2 Single-Process Dual-Slot Exact-Token Chunked Prefill Yielding 
+
+Input: Background verification prompt X, chunk count M ,foreground arrival flag F , shared single-process engine R
+
+Output: Verification class label, evidence pointer, and first-token log-probabilities  
+
+> 1:
+
+Encode X via /tokenize into exact token sequence 
+
+W = ( w1, . . . , w N ) 
+
+> 2:
+
+Build M prefixes ck ← W [1 : round( kN/M )] for k =1, . . . , M  
+
+> 3:
+
+Initialize k ← 1 
+
+> 4:
+
+while k ≤ M do  
+
+> 5:
+
+if F is true then  
+
+> 6:
+
+Yield GPU at chunk boundary while keeping Slot 1 KV/recurrent state resident  
+
+> 7:
+
+Wait until Slot 0 drains all arrived foreground queries and clears F 
+
+> 8:
+
+end if  
+
+> 9:
+
+Set n ← 0 if k < M else n ← 16  
+
+> 10:
+
+Submit (prompt = ck, id slot = 1 , cache prompt = true , n predict = n) to R 
+
+> 11:
+
+k ← k + 1  
+
+> 12:
+
+end while  
+
+> 13:
+
+return class label, pointer, and first-token log-probabilities from chunk cM
+
+model Qwen3.5-2B [36] and the dense Transformer Phi-4-mini-3.8B [37]. Edge hardware evaluation is performed on a Jetson AGX Orin 64GB locked to its 30W power envelope (MODE_30W ) using Qwen3.5-2B and dense Qwen2.5-1.5B [38]. All edge backbones use Q4_K_M quantization, and non-abstention answers on public QA benchmarks are blind-judged by Gemma-3-12B-it [39]. Benchmarks span LongMemEval-S [9], the external forgetting benchmark Memora Weekly [10], a cue-free controlled conflict suite (Orig-128 for Platt fitting and disjoint Hard-80 with 420 multi-paraphrase queries), and a 267-pair four-quadrant real-time stream accumulated over 30-day logs. Competing paradigms are reproduced under identical retrieval pools and single-SLM constraints, including SyncOv-erwrite [16], SleepCons [17], TieredEsc [19], and MemStrata deterministic replacement [20]. Table II summarizes the setup. 
+
+B. Long-Term Multi-Task and Semantic Conflict Analysis 
+
+Table III, Fig. 2(a), and Fig. 3(c) present accuracy and full token accounting on the 180-question six-class LongMemEval-S benchmark. Lossy rewriting baselines (Syn-cOverwrite and SleepCons) drop to 15.00%–26.67% across both backbones, trailing raw-preserving methods significantly (paired McNemar p < 0.001 ). Direct summarization and overwriting by compact SLMs discard fine-grained details, causing large fractions of answerable questions to collapse into abstentions. Backed by its immutable raw plane, GuardMem ranks first on Phi-4-mini ( 54.44% ) and ties HybridRAG on Qwen3.5-2B ( 50.56% ). As shown in Fig. 3(c), GuardMem reduces combined foreground-plus-background input tokens to 1,421 / 1,236 per query compared with 1,724 / 1,530 for PREPRINT 6
+
+Fig. 2. Multi-task, semantic conflict ablation, out-of-sample calibration, and Orin tail latency results. (a) LongMemEval-S six-class 180-Q accuracy across both backbones. (b) Mode-free 420-Q accuracy comparing MemStrata and GuardMem gating variants. (c) Out-of-sample Hard-80 Platt calibration curves and inverted thresholds. (d) Jetson AGX Orin 30W matched -ub 512 bursty TTFT P50/P95/Max latency. TABLE II SUMMARY OF HARDWARE PLATFORMS , M ODELS , AND BENCHMARKS               
+
+> Item Specification Evaluation Scope Offline Platform NVIDIA A100-PCIE-40GB Baseline comparison, OOS calibration, 420-Q ablation Edge Platform Jetson AGX Orin 64GB,
+> MODE_30W
+> Matched -ub 512 tail latency, peak VmRSS, M
+> sweep Edge Backbones Qwen3.5-2B [36], Phi-4-mini [37], Qwen2.5-1.5B [38] Hybrid Gated-DeltaNet and dense Transformer ( Q4_K_M )Blind Judge Gemma-3-12B-it [39] Blind grading on LongMemEval-S and Memora Public Multi-Task LongMemEval-S, 6 disjoint classes, 180-Q [9] Seed-42 stratified sample (incl. 7 abstentions) Conflict Suite Orig-128 (fit) + Hard-80 (420 paraphrases) Disjoint events, bidirectional
+> C, late-correction probes Real-Time Stream Four-quadrant 267-pair stream (70% cold) 30-day cumulative counts, maintain-before-query External Generalization Memora Weekly, 10 personas, 150-Q [10] Frozen thresholds for retention vs. forgetting
+
+TieredEsc, while lowering online inference calls from 2.18– 2.37 back to 1.00. Table IV and Fig. 2(b) report component ablations and three-metric error decomposition on the mode-free 420-query multi-paraphrase conflict benchmark. Single-valued determin-istic replacement (MemStrata) performs well on clean P up-dates (87.5% / 92.5%) but overwrites baselines on temporary exceptions ( T ) and uncertain plans ( U ), dropping to 18.8%– 33.8% and yielding only 50.24% and 61.67% overall. Guard-Mem outperforms MemStrata by 27.62 and 20.71 percentage points (20-event paired permutation p ≤ 0.0003 ). Component ablations separate two complementary effects: on higher-capacity Phi-4-mini, bi-temporal scoped reading drives most of the accuracy gain, reaching 82.38% with calibrated gating (event-level p = 0 .0004 ). On capacity-limited Qwen3.5-2B, ungated commits induce 9 permanent overwrites and 32 extra errors relative to HybridRAG; adding calibrated risk gating eliminates wrong-commit errors (41 → 0), reduces extra damage to 6, eliminates permanent overwrites, and lifts overall accuracy to 77.86% .The out-of-sample Hard-80 calibration curves in Fig. 2(c) confirm monotonic risk ordering after Orig-128 Platt fitting, mapping target accuracies q∗(P ) = 0 .90 and q∗(T, C ) = 0 .70 
+
+via (3) to τP = 1.25 , τT,C = 0.40 on Qwen3.5-2B and 
+
+τP = 1 .75 , τT,C = 0 .87 on Phi-4-mini. Mechanism probes in Fig. 3(a)–(b) isolate the effect of bidirectional coexistence and dual time axes: retaining both subjects restores reverse-subject recall on 40 C-class queries from 10.0% and 0.0% to 100.0% 
+
+(overall 90.0% and 87.5% ), while joint valid- and transaction-time filtering reaches 85.0% and 95.0% on 40 late-recorded corrections versus 52.5% / 40.0% for single-axis overwriting and 67.5% / 55.0% for HybridRAG. 
+
+C. Real-Time Budget Scheduling and External Generalization Analysis 
+
+Table V and Fig. 4(b) compare scheduling policies on the 267-pair four-quadrant real-time stream (70.0% cold). PREPRINT 7
+
+TABLE III SIX -C LASS DISJOINT COMPARISON ON LONG MEM EVAL -S (180 Q UESTIONS , A CCURACY IN % WITH 95% B OOTSTRAP CI) 
+
+Memory Strategy Qwen All [CI] Q-KU (78) Q-Pref (30) Q-Other4 (72) Phi-4 All [CI] P-KU (78) P-Pref (30) P-Other4 (72) SyncOverwrite [16] 26.67 [20.6, 33.3] 44.9 10.0 13.9 15.00 [10.0, 20.0] 30.8 3.3 2.8 SleepCons (w/ Lag) [17] 20.00 [13.9, 26.1] 28.2 10.0 15.3 18.33 [12.8, 24.4] 20.5 30.0 11.1 SleepCons (Summary) [17] 25.56 [19.4, 32.2] 37.2 10.0 19.4 23.89 [17.8, 30.6] 29.5 33.3 13.9 TimeLatest 33.33 [26.7, 40.6] 61.5 16.7 9.7 33.33 [26.7, 40.0] 62.8 13.3 9.7 PairCache 35.56 [28.9, 42.8] 57.7 16.7 19.4 35.00 [28.3, 42.2] 62.8 3.3 18.1 TieredEsc [19] 50.56 [43.3, 57.8] 61.5 26.7 48.6 51.11 [43.9, 58.3] 68.0 36.7 38.9 HybridRAG 50.56 [43.3, 57.8] 59.0 26.7 51.4 53.33 [46.1, 60.6] 69.2 30.0 45.8 
+
+GuardMem 50.56 [43.3, 57.8] 60.3 23.3 51.4 54.44 [47.2, 61.7] 70.5 30.0 47.2 
+
+Note: Other4 comprises disjoint SSU (20), SSA (16), MS (18), and TR (18). On SSU/SSA/MS/TR, GuardMem scores 85.0/50.0/38.9/27.8% (Qwen) and 90.0/37.5/33.3/22.2% (Phi-4); historical subset KU-Hist (15) is 40.0% on both backbones. Paired save/harm vs. HybridRAG is Qwen +1 / − 1
+
+(p = 1 .000 ) and Phi-4 +3 / − 1 (p = 0 .625 ). 100 80 80 10 100 100 80 75 75 0100 100           
+
+> OldOnly (DropNew) Hybrid RAG GuardMem (Bidir-C) 025 50 75 100
+> Accuracy (%)
+> (a) Bidirectional Coexist C (40-Q)
+> Q-Orig Q-Rev P-Orig P-Rev
+> 15 45 80 90 90 90 10 80 100 70 30 90
+> SingleAxis TimeLatest Hybrid RAG GuardMem (Bi-Temp) 025 50 75 100
+> Accuracy (%)
+> (b) Bi-Temporal Late Correction (40-Q)
+> Q-PreTx Q-PostTx P-PreTx P-PostTx
+> 883 802 1724 1530 1421 1236 623 597
+> Hybrid RAG Tiered Esc. Guard Mem Sync Overw. 0500 1000 1500 2000
+> Tokens / Query (FG + BG)
+> (c) Full Token Cost (LongMemEval-S)
+> Q-FG Q-BG P-FG P-BG
+
+Fig. 3. Mechanism probes and full token accounting. (a) Forward and reverse subject recall on 40 bidirectional C-class queries. (b) Pre-record vs. post-record bi-temporal retrieval on 40 late-recorded corrections. (c) Combined foreground and background input tokens per query on LongMemEval-S. TABLE IV MODE -F REE 420-Q UERY MULTI -P ARAPHRASE CONFLICT ABLATION AND 320-Q UERY CURRENT -S TATE THREE -M ETRIC ERROR DECOMPOSITION 
+
+Memory Strategy Qwen 420-Q Qwen P/T/U (%) Qwen Tot/WC/Ext Phi-4 420-Q Phi-4 P/T/U (%) Phi-4 Tot/WC/Ext MemStrata (DetSub) [20] 50.24% 87.5/18.8/27.5 176 / – / – 61.67% 92.5/28.8/33.8 159 / – / – HybridRAG (Raw Pair) 73.33% 88.8/50.0/76.2 93 / – / – 73.81% 87.5/51.2/60.0 108 / – / – GuardMem (NoGate) 73.57% 93.8/73.8/76.2 85 / 41 / 32 81.67% 93.8/85.0/60.0 75 / 13 / 11 GuardMem (SymGate, EqCov) 76.90% 92.5/75.0/76.2 74 / 3 / 6 81.90% 91.2/85.0/60.0 74 / 3 / 7 GuardMem (Fixed AsymGate) 77.14% 87.5/77.5/76.2 75 / 0 / 6 82.14% 91.2/85.0/60.0 73 / 5 / 7 
+
+GuardMem (CalibGate) 77.86% 90.0/77.5/76.2 71 / 0 / 6 82.38% 92.5/85.0/60.0 72 / 3 / 6 
+
+Note: Tot/WC/Ext denote total errors over 320 current-state queries, errors on the wrong-commit subset, and net extra errors over HybridRAG. CalibGate commits 37.50% (30/80) on Qwen and 63.75% (51/80) on Phi-4, with zero permanent overwrites ( FP P = 0 ) on both backbones. 
+
+Under a tight 25% budget (67 verifications), single-feature rankers are misled by adversarial quadrants: TextConflict-Only drops to 22.5% active recall due to high-conflict cold entries, Freq-Only stalls at 47.5% due to frequent non-conflicting chatter, and FIFO reaches only 7.5% . GuardMem Causal-EV couples pre-arrival frequency, conflict intensity, and estimated verification cost, raising active recall to 73.75% while capping cold pass-through at 4.28% and achieving the top 25%-budget accuracy on both backbones ( 77.14% and 80.48% ). Substituting measured filter ratios into (2) lowers the total-compute breakeven from K∗ = 3.34 (ceiling 4) without filtering down to K∗ = 1 .14 (ceiling 2) .Fig. 4(a) evaluates cross-domain generalization on Memora Weekly (10 personas, 150 questions) with frozen gating thresh-olds. Across both backbones, GuardMem surpasses TieredEsc, SleepCons, and TimeLatest in FAMA while avoiding 75.3%– 86.7% of online escalations. On Phi-4-mini, GuardMem (FAMA 12.70) slightly trails HybridRAG (13.53) because coarse session-level closure can prematurely close unfinished items inside multi-item checklists, indicating the need for finer clause-level pointers in compound sessions. 
+
+D. Edge Single-Process Latency and Chunk-Granularity Analysis 
+
+Table VI and Fig. 2(d) present bursty tail latency and memory footprint on the 30W Jetson AGX Orin plat-form under matched micro-batching ( -b 512 , -ub 512 ,
+
+--cache-ram 0 ). On Qwen3.5-2B (5 seeds), GuardMem (M = 8) lowers foreground TTFT P95 to 637.1 ms and Max to 710.0 ms , reducing P95 by 54.5% vs. Sync-Blocking (1,401.3 ms), 82.7% vs. DualSlot-NoAbort (3,686.1 ms), and 41.1% vs. DualSlot-HTTPAbort (1,081.8 ms), with non-overlapping 95% confidence intervals. On dense Qwen2.5-1.5B, DualSlot-NoAbort inflates P95 to 4,411.9 ms, whereas GuardMem maintains 1,812.1 ms , adding only +33.1 ms 
+
+over the no-maintenance lower bound (1,778.9 ms). Continu-PREPRINT 811.8 12.7 13.9 12.7 12.7 12.8 10.7 11.7 12.3 12.5 13.5 12.7 
+
+> Time Latest Sleep Cons. Sync Overw. Tiered Esc. Hybrid RAG Guard Mem 036912 15 18
+> Memora FAMA Score
+
+(a) External Memora-150 (Frozen-Threshold, 10-Persona LOO)  
+
+> Qwen3.5-2B (LOO) Phi-4-mini (LOO)
+> 73.8% recall (4.3% cold, K*=1.14)
+> 25% (67) 50% (134) 75% (200) 100% (267)
+
+4-Quadrant Stream Budget (% / Calls, 70% Cold) 
+
+> 025 50 75 100
+> Active Conflict Recall (%)
+
+(b) 4-Quadrant Log-Accumulated Stream: Scheduling Ablation    
+
+> Causal-EV Freq-Only TextConflict-Only Random FIFO
+> M = 2 M = 4 M = 8 M = 16
+
+Background Prefill Chunk Count M (Qwen3.5-2B, Orin) 
+
+> 400 600 800 1000 1200
+> FG Burst TTFT P95 (ms)
+> 0510 15 20
+> BG Mean Completion Age (s)
+> 1079 800
+> 535
+> 586 4.2s 6.8s 9.9s 16.6s
+
+(c) Chunk Granularity M Sensitivity (FG Latency vs. BG Age)       
+
+> FG Burst TTFT P95 (ms) BG Mean Completion Age (s)
+> 85 74 75 71 41 30032 666
+> NoGate (77.5% cov) SymGate (28.8% cov) AsymGate (28.8% cov) CalibGate (37.5% cov) 020 40 60 80 100
+> Failed Queries (Qwen3.5-2B, 320-Q)
+
+(d) Three-Metric Error Decomposition (Real K = 4 Paraphrases) 
+
+> Total Err (All 320) Wrong-Commit Err Extra Dmg vs. RAG
+
+Fig. 4. External generalization, four-quadrant budget scheduling, chunk-granularity trade-off, and error decomposition. (a) Memora-150 FAMA and leave-one-persona-out ranges under frozen thresholds. (b) Causal-EV vs. single-feature ablation on the 267-pair real-time stream. (c) Dual-axis chunk count M
+
+trade-off on Orin. (d) Three-metric error decomposition over 320 current-state queries on Qwen3.5-2B. TABLE V FOUR -Q UADRANT 267-P AIR REAL -T IME STREAM BUDGET SCHEDULING ABLATION , C OLD PASS -T HROUGH , AND BREAKEVEN REUSE K∗
+
+Budget / Calls Ranking Policy Active Recall ρa Cold Pass-Through ρc Exact K∗ (⌈K∗⌉) Qwen 420-Q Phi-4 420-Q 25% / 67 FIFO 7.5% 32.6% 11.17 (12) 73.10% 74.05% 25% / 67 Freq-Only 47.5% 15.5% 1.76 (2) 74.29% 79.76% 25% / 67 TextConflict-Only 22.5% 26.2% 3.72 (4) 73.33% 75.00% 25% / 67 GuardMem Causal-EV 73.8% 4.3% 1.14 (2) 77.14% 80.48% 
+
+50% / 134 FIFO 46.2% 51.9% 3.62 (4) 75.71% 77.86% 50% / 134 Freq-Only 90.0% 33.2% 1.86 (2) 77.14% 81.19% 50% / 134 TextConflict-Only 67.5% 42.8% 2.48 (3) 76.43% 80.24% 50% / 134 GuardMem Causal-EV 81.2% 36.9% 2.06 (3) 77.38% 81.19% 
+
+75% / 200 FIFO 86.2% 70.0% 2.90 (3) 76.90% 82.14% 75% / 200 Freq-Only 100.0% 64.2% 2.50 (3) 77.14% 82.14% 75% / 200 TextConflict-Only 90.0% 68.5% 2.78 (3) 77.38% 82.14% 75% / 200 GuardMem Causal-EV 100.0% 64.2% 2.50 (3) 77.14% 82.14% 
+
+100% / 267 GuardMem Causal-EV 100.0% 100.0% 3.34 (4) 77.14% 82.14% 
+
+Note: Random scheduling (50-seed mean) achieves 24.5%/51.8%/74.3% active recall at 25%/50%/75% budgets. Total background-plus-online tokens at 25% budget are ≈103k (Qwen) and ≈83k (Phi-4). 
+
+ous peak single-process VmRSS stays within 0.74–1.33 GiB 
+
+(760.0–1,357.7 MiB), fitting 4GB–8GB edge gateways, while trading background completion latency up to 9.58 s and 8.62 s .Fig. 4(c) quantifies the granularity trade-off across M ∈{2, 4, 8, 16 } on Qwen3.5-2B. Increasing M from 2 to 4 and 8 lowers foreground TTFT P95 from 1,078.9 ms to 800.3 ms and 
+
+535.3 ms with zero token recomputation across all settings. Further splitting to M = 16 causes per-chunk scheduling over-head to outweigh slicing gains, rebounding P95 to 585.8 ms 
+
+while extending mean background drain time to 16.6 s and raising peak memory to 1,667.6 MiB , establishing M = 8 as the latency-resource knee. V. D ISCUSSION AND LIMITATIONS 
+
+State-pointer granularity and temporal-expression parsing jointly define the applicability boundary of bi-temporal up-dates. For atomic rule changes, session-level interval closure isolates obsolete states accurately. In compound sessions con-taining multiple parallel checklist items, however, session-level closure can inadvertently close unfinished items within the PREPRINT 9
+
+TABLE VI JETSON AGX O RIN 30W M ATCHED MICRO -B ATCH (-ub 512 ) B URSTY TAIL LATENCY , B ACKGROUND COMPLETION TIME , AND PEAK MEMORY                                                                                   
+
+> Backbone |Single-Process Policy TTFT P50 TTFT P95 [95% CI] TTFT Max Wall P95 BG Mean/Max (s) Peak VmRSS (MiB) Qwen3.5-2B |No-Maint (Lower Bound) 278.0 520.8 [474, 553] 692.2 767.5 –1042.9 Qwen3.5-2B |Sync-Blocking 542.6 1401.3 [1332, 1476] 1558.2 1648.0 2.59 / 4.64 1066.3 Qwen3.5-2B |DualSlot-NoAbort 1837.5 3686.1 [3609, 3908] 4961.4 4164.7 1.35 / 1.48 1345.2 Qwen3.5-2B |DualSlot-HTTPAbort 468.4 1081.8 [874, 1352] 1471.9 1330.7 4.12 / 6.86 1126.8
+> Qwen3.5-2B |GuardMem ( M=8 )417.2 637.1 [574, 689] 710.0 883.6 9.58 / 12.28 1357.7 Qwen2.5-1.5B |No-Maint (Lower Bound) 880.4 1778.9 [1668, 1889] 1977.9 2349.2 –736.6 Qwen2.5-1.5B |Sync-Blocking 1105.3 2036.8 [1856, 2280] 2335.1 2611.8 4.29 / 8.83 745.9 Qwen2.5-1.5B |DualSlot-NoAbort 2506.9 4411.9 [4013, 4689] 4851.3 5062.7 0.80 / 0.84 759.8
+> Qwen2.5-1.5B |GuardMem ( M=8 )947.1 1812.1 [1716, 1921] 2073.3 2387.1 8.62 / 12.93 760.0
+
+Note: Latencies in ms with cross-request cache disabled. Qwen3.5-2B uses 5 seeds (120 foreground, 50 background); Qwen2.5-1.5B uses 3 seeds (72 foreground, 30 background). 
+
+same turn. Refining raw-log pointers to clause or event micro-spans, paired with lightweight relative-time normalization for informal periodic expressions, can broaden coverage for T -class exceptions and multi-item lists without reintroducing lossy summarization. The gain profile of risk gating varies with backbone ca-pacity. As shown in Table IV, higher-capacity SLMs (Phi-4-mini) derive most accuracy gains from bi-temporal scoped retrieval, with gating acting primarily as a boundary safeguard. On capacity-limited models (Qwen3.5-2B), calibrated gating suppresses permanent overwrites to zero by abstaining on low-confidence writes, establishing an explicit trade-off between commit coverage and state consistency. Moreover, because quantized inference exhibits minor floating-point reduction differences across micro-batch chunk sizes, fitting Platt pa-rameters directly under the deployed chunk count ( M = 8 )keeps gate thresholds aligned with runtime logits. At the edge deployment level, dual-slot chunked yielding trades a few seconds of background drain latency for bounded foreground tail latency, matching line-powered smart home gateways and 30W edge hubs. Extending idle maintenance to battery-powered or thermally constrained wearable and handheld devices requires coupling trigger policies with re-maining battery, thermal throttling, and charging status. In multi-device personal IoT environments, incremental cross-node synchronization of bi-temporal state tables while keeping raw interaction logs strictly on-device remains an open direc-tion for future investigation. VI. C ONCLUSION 
+
+This paper presented GuardMem, a risk-aware gated long-term memory system for single-SLM IoT edge nodes. Guard-Mem decouples immutable raw interaction logs from a bi-temporal state table, eliminates language model calls during online ingestion, and merges scoped snapshots by valid time, transaction time, and subject scope at read time. During idle windows, it filters cold streams using pre-arrival mention frequency, write-time conflict priors, and verification cost, then applies asymmetric risk gating via per-model Platt-calibrated first-token log-probability margins. At the execution layer, dual-slot isolation and exact integer-token chunked prefill en-able low-overhead foreground preemption without modifying engine internals. Evaluations across 1.5B–3.8B quantized models and a 30W Jetson AGX Orin testbed demonstrate that GuardMem sig-nificantly outperforms lossy summarization and overwriting baselines on LongMemEval-S, improves multi-paraphrase se-mantic conflict accuracy by 20.71 to 27.62 percentage points over deterministic replacement with zero permanent over-writes, reduces the 70%-cold compute breakeven from 4 to 2 queries, and cuts Orin foreground TTFT P95 latency by 41.1% to 82.7% within 0.74–1.33 GiB single-process memory. Future work will address clause-level state pointers, power-aware maintenance scheduling, and privacy-preserving cross-device state synchronization. REFERENCES [1] ´A. Gij´ on Flores, C. Bola˜ nos Pe˜ no, H. Llumiguano Solano, J. Fern´ andez-Bermejo Ruiz, F. J. Villanueva Molina, and F. Rinc´ on Calle, “From voice to shell: A SLM-based assistant for IoT maintenance tasks on the edge,” 
+
+IEEE Internet Things J. , vol. 13, no. 2, pp. 3000–3012, Jan. 2026, doi: 10.1109/JIOT.2025.3632638. [2] M. Zhang, X. Shen, J. Cao, Z. Cui, and S. Jiang, “EdgeShard: Ef-ficient LLM inference via collaborative edge computing,” IEEE In-ternet Things J. , vol. 12, no. 10, pp. 13119–13131, May 2025, doi: 10.1109/JIOT.2024.3524255. [3] D. Rivkin, F. Hogan, A. Feriani, A. Konar, A. Sigal, X. Liu, and G. Dudek, “AIoT smart home via autonomous LLM agents,” IEEE Internet Things J. , vol. 12, no. 3, pp. 2458–2472, Feb. 2025, doi: 10.1109/JIOT.2024.3471904. [4] Y. Song, Z. Mi, H. Xie, and H. Chen, “PowerInfer: Fast large language model serving with a consumer-grade GPU,” in Proc. ACM SOSP , 2024, pp. 590–606, arXiv:2312.12456. [5] K. Alizadeh et al. , “LLM in a flash: Efficient large language model inference with limited memory,” in Proc. ACL , 2024, pp. 12562–12584, arXiv:2312.11514. [6] Z. Liu et al. , “MobileLLM: Optimizing sub-billion parameter lan-guage models for on-device use cases,” in Proc. ICML , 2024, arXiv:2402.14905. [7] J. Lin et al. , “AWQ: Activation-aware weight quantization for LLM com-pression and acceleration,” in Proc. MLSys , 2024, arXiv:2306.00978. [8] A. Maharana et al. , “Evaluating very long-term conversational mem-ory of LLM agents,” in Proc. ACL , 2024, pp. 13851–13870, arXiv:2402.17753. [9] D. Wu et al. , “LongMemEval: Benchmarking chat assistants on long-term interactive memory,” in Proc. ICLR , 2025, arXiv:2410.10813. [10] M. N. Uddin, K. Shubham, E. Blanco, C. Baral, and G. Wang, “From recall to forgetting: Benchmarking long-term memory for personalized agents,” in Proc. Findings of ACL , 2026, arXiv:2604.20006. [11] Z. Zhang et al. , “A survey on the memory mechanism of large language model based agents,” 2024, arXiv:2404.13501. [12] J. S. Park et al. , “Generative agents: Interactive simulacra of human behavior,” in Proc. ACM UIST , 2023, pp. 1–22, arXiv:2304.03442. [13] W. Zhong, L. Guo, Q. Gao, H. Ye, and Y. Wang, “MemoryBank: Enhancing large language models with long-term memory,” in Proc. AAAI , 2024, pp. 19724–19731, arXiv:2305.10250. PREPRINT 10 
+
+[14] C. Packer et al. , “MemGPT: Towards LLMs as operating systems,” 2023, arXiv:2310.08560. [15] J. Kang, M. Ji, Z. Zhao, and T. Bai, “Memory OS of AI agent,” in Proc. EMNLP , 2025, arXiv:2506.06326. [16] P. Chhikara, D. Khant, S. Aryan, T. Singh, and D. Yadav, “Mem0: Building production-ready AI agents with scalable long-term memory,” 2025, arXiv:2504.19413. [17] J. Fang et al. , “LightMem: Lightweight and efficient memory-augmented generation,” in Proc. ICLR , 2026, arXiv:2510.18866. [18] P. Rasmussen, P. Paliychuk, T. Beauvais, J. Ryan, and D. Chalef, “Zep: A temporal knowledge graph architecture for agent memory,” 2025, arXiv:2501.13956. [19] Q. Zhu, S. Chen, R. Yu, Z. Wu, and B. Wang, “From lossy to verified: A provenance-aware tiered memory for agents,” 2026, arXiv:2602.17913. [20] N. Yadav, “Temporal validity in retrieval memory: Eliminating stale-fact errors for AI agents over evolving knowledge,” MemStrata.dev, 2026, arXiv:2606.26511. [21] V. Patel, “Supersede: Diagnosing and training the memory-update gap in LLM agents,” 2026, arXiv:2606.27472. [22] N. F. Liu et al. , “Lost in the middle: How language models use long contexts,” Trans. Assoc. Comput. Linguistics , vol. 12, pp. 157–173, 2024, arXiv:2307.03172. [23] R. Xu et al. , “Knowledge conflicts for LLMs: A survey,” in Proc. EMNLP , 2024, pp. 8541–8565, arXiv:2403.08319. [24] S. Kadavath et al. , “Language models (mostly) know what they know,” 2022, arXiv:2207.05221. [25] Y. Geifman and R. El-Yaniv, “SelectiveNet: A deep neural network with an integrated reject option,” in Proc. ICML , 2019, pp. 2151–2159, arXiv:1901.09192. [26] W. Kwon et al. , “Efficient memory management for large language model serving with PagedAttention,” in Proc. ACM SOSP , 2023, pp. 611–626, arXiv:2309.06180. [27] A. Agrawal et al. , “Taming throughput-latency tradeoff in LLM infer-ence with Sarathi-Serve,” in Proc. USENIX OSDI , 2024, pp. 117–134, arXiv:2403.02310. [28] B. Wu et al. , “FastServe: Iteration-level preemptive scheduling for large language model inference,” in Proc. USENIX NSDI , 2026, arXiv:2305.05920. [29] P. Sarthi et al. , “RAPTOR: Recursive abstractive processing for tree-organized retrieval,” in Proc. ICLR , 2024, arXiv:2401.18059. [30] B. J. Guti´ errez, Y. Shu, Y. Gu, M. Yasunaga, and Y. Su, “HippoRAG: Neurobiologically inspired long-term memory for large language mod-els,” in Proc. NeurIPS , 2024, arXiv:2405.14831. [31] W. Xu, Z. Liang, K. Mei, H. Gao, J. Tan, and Y. Zhang, “A-MEM: Agentic memory for LLM agents,” in Proc. NeurIPS , 2025, arXiv:2502.12110. [32] A. Asai, Z. Wu, Y. Wang, A. Sil, and H. Hajishirzi, “Self-RAG: Learning to retrieve, generate, and critique through self-reflection,” in Proc. ICLR ,2024, arXiv:2310.11511. [33] H. Jiang, Q. Wu, C.-Y. Lin, Y. Yang, and L. Qiu, “LLMLingua: Com-pressing prompts for accelerated inference of large language models,” in Proc. EMNLP , 2023, pp. 13358–13376, arXiv:2310.05736. [34] P. O’Neil, E. Cheng, D. Gawlick, and E. O’Neil, “The log-structured merge-tree (LSM-tree),” Acta Informatica , vol. 33, no. 4, pp. 351–385, 1996, doi: 10.1007/s002360050048. [35] R. Prabhu, A. Nayak, J. Mohan, R. Ramjee, and A. Panwar, “vAttention: Dynamic memory management for serving LLMs without PagedAtten-tion,” in Proc. ACM ASPLOS , 2025, arXiv:2405.04437. [36] Qwen Team, “Qwen3.5: Towards native multimodal agents,” Alibaba Qwen Technical Blog and Model Release, Feb. 2026. [37] A. Abouelenin et al. , “Phi-4-Mini technical report: Compact yet powerful multimodal language models via mixture-of-LoRAs,” 2025, arXiv:2503.01743. [38] Qwen Team, “Qwen2.5 technical report,” 2024, arXiv:2412.15115. [39] Gemma Team, “Gemma 3 technical report,” 2025, arXiv:2503.19786.

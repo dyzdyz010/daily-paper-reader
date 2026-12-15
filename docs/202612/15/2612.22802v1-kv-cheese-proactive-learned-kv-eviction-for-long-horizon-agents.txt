@@ -1,0 +1,643 @@
+Title: KV-Cheese: Proactive Learned KV Eviction for Long-Horizon Agents
+
+URL Source: https://arxiv.org/pdf/2612.22802v1
+
+Published Time: Tue, 15 Dec 2026 06:57:59 GMT
+
+Number of Pages: 15
+
+Markdown Content:
+# KV-Cheese: Proactive Learned KV Eviction for Long-Horizon Agents 
+
+Wenhui Sun 1 Ming Zhao 1 Jianhua Lu 1
+
+Abstract 
+
+In long-horizon tool-using agents, exploratory rea-soning and tool observations typically occupy over two-thirds of resident context, exhausting GPU memory and triggering prefix-cache thrash-ing in local multi-session serving. While archi-tectural compression and quantization reduce per-token KV footprint, attention caches still grow with trajectory length, and training-free eviction heuristics often inflate model turns and tool calls even when final pass rate appears unchanged. We introduce KV-C HEESE , co-designing proac-tive learned KV eviction with a low-intrusion sparse serving runtime. A lightweight Dual-Delta controller tracks episode history and commit-ted removals in constant-size recurrent memory, while the runtime preserves logical prefix reuse, continues decoding without re-prefill, and asyn-chronously reclaims freed physical slots. Across SWE-Bench Pro V2 while evicting roughly 60% of the KV cache, KV-C HEESE matches F ULL -KV pass rate with modest trajectory overhead, avoiding most of the extra turns, tool calls, and context growth incurred by training-free evic-tion heuristics. In multi-turn serving, converting evicted KV directly into reusable capacity without re-prefill raises peak throughput by around 40% over an elastically pooled no-eviction baseline, nearly doubling F ULL -KV peak throughput, and delivers nearly 3× higher full-batch solved-task throughput than F ULL -KV on Hard-51. 
+
+1. Introduction 
+
+Compact open-weight models such as Qwen3.8-27B (Qwen Team, 2026b) have brought strong autonomous agent capa-bilities across software engineering, terminal control, and multi-step tool use to local GPU deployments. In our token-weighted context audit (Figure 1a; Appendix A), tool ob-
+
+> 1
+
+Tsinghua University, Beijing, China. Correspondence to: Jian-hua Lu. For technical inquiries, please contact Wenhui Sun <sun-wenhu21@mails.tsinghua.edu.cn>. 
+
+Preprint. December 15, 2026. 
+
+servations account for 41–58% of final resident context across coding cohorts, and interleaved reasoning plus tool outputs together reach 69–82% in the full cohorts that re-tain interleaved reasoning. While architectural KV com-pression (Ainslie et al., 2023; DeepSeek-AI, 2024; Yang et al., 2025; DeepSeek-AI, 2026) and quantization (Liu et al., 2024) substantially reduce per-token KV footprint, attention caches still accumulate linearly with trajectory length unless obsolete history is reclaimed. Unlike hyperscale cloud clusters with disaggregated mem-ory pools, local GPU servers operate under tight VRAM budgets where model weights already claim a large share of memory. Because tool-using agents alternate between model inference and external execution, they rely on cached prefixes to resume cheaply across turns. As concurrent ses-sions accumulate history, retaining obsolete context soon exhausts GPU prefix caches and evicts parked sessions, forc-ing returning agents to re-prefill evicted history and turning concurrency into redundant compute (Figure 1b). We there-fore shift from reactive eviction under memory pressure to proactive KV eviction : continuously removing obsolete context from frozen models and reclaiming its physical slots while preserving surviving logical coordinates. Training-free eviction policies rely on hand-crafted heuris-tics such as attention mass, redundancy, phase cues, or local observation scores (Zhang et al., 2023; Li et al., 2024; Cai et al., 2025; Liu et al., 2026a; Huang et al., 2026). On prescribed workloads with fixed follow-up prompts, evict-ing critical context directly lowers answer accuracy. In closed-loop tool-using agents, however, later actions are endogenous: because the filesystem or tool environment persists externally, an agent that loses earlier evidence can recover by issuing extra model turns and repeating inspec-tions (Lindenbauer et al., 2025; Liu et al., 2026b; Hong et al., 2026). Two challenges therefore motivate learning the selection policy for long-horizon agents: 1. Hand-crafted heuristics vs. multi-turn counterfactual utility. Heuristic scores reflect past or local reads rather than future downstream sensitivity: a verbose stack trace or search dump draws heavy attention while parsed be-fore turning stale, whereas an early repository constraint may stay dormant until final editing and verification, inducing compounding detours and retries if discarded. 1arXiv:2612.22802v1 [cs.CL] 14 Dec 2026 KV-Cheese: Proactive Learned KV Eviction for Long-Horizon Agents 0% 20% 40% 60% 80% 100%                    
+
+> Share of Final Resident Context Tokens (%)
+> SWE-Pro · Qwen3.8 (n=51) Open-SWE-Traces (n=1,995) SWE-Ver. · DeepSeek-V3.2 (n=20) SWE-Ver. · GLM-5 (n=30) SWE-Ver. · MiniMax-M2† (n=28) SWE-Ver. · Kimi-K2-Think† (n=32)
+> 39.9% 41.2% 17.1% 81.1%
+> 36.8% 45.2% 15.4% 82.0%
+> 28.4% 45.3% 22.9% 73.6%
+> 11.1% 58.1% 25.8% 69.2%
+> 57.9% 36.3% 58.9%
+> 57.8% 33.1% 58.9%
+> Think+Obs
+> (a) Where Long-Horizon Agent Context Tokens Go (5 Model Families)
+> Thinking (<think>) Tool Observations Actions & Visible Initial Prompt
+> Full-KV C=6 (healthy) Full-KV C=32 (overload)
+> 040 80 120 160
+> Whole-Run Throughput (tok/s)
+> (b) Full-KV Pre fi x-Thrashing Cli ff
+> 128.5 tok/s (7.1 h)
+> 42.0 tok/s
+> 025 50 75 100
+> Pre fi x Cache Hit Rate (%)
+> Pre fi x Cache Hit Rate (%)
+> 98.9% hit
+> 7.0% hit cli ff
+> (216M re-pre fi ll · 21.1 h)
+
+Figure 1. Context composition and F ULL -KV prefix thrashing. (a) Token-weighted breakdown of final resident context across coding cohorts audited with native tokenizers ( † marks harnesses that strip prior <think> blocks; details in Appendix A). (b) Prefix cache hit rate and whole-run throughput of F ULL -KV serving on SWE-Bench Pro with C=6 and C=32 concurrent sessions. 
+
+2. Eviction-unaware scoring across rounds. Scoring can-didate tokens independently of episode progression and prior committed removals makes it harder to calibrate retention as context and eviction pressure evolve over long trajectories. Addressing these challenges calls for a lightweight, stateful controller that encodes incoming KV representations once, tracks episode history and cumulative eviction state, and learns counterfactual retention end-to-end, co-designed with a sparse runtime that reclaims evicted physical slots without invalidating rotary embeddings or forcing re-prefill. 
+
+Contributions. We present KV-C HEESE , pairing proac-tive learned KV eviction with a low-intrusion sparse serving runtime: • Dual-Delta Learned Eviction (Section 3). Alightweight controller encodes each 8-token group once on arrival, tracks trajectory history in S and committed removals in D, and periodically scores surviving KV groups to evict low-utility context, distilled end-to-end against the frozen model. • Low-Intrusion No-Re-Prefill Runtime (Section 4). 
+
+Our SGLang integration decouples logical prefix lookup from fixed-RoPE sparse execution, asynchronously re-claims unreferenced physical slots via a policy-agnostic interface, and adds an elastic pool for hybrid backbones. • Closed-Loop Efficiency and Serving Scalability (Sec-tion 5). On all 642 SWE-Bench Pro V2 tasks at ∼60% KV eviction, KV-C HEESE preserves F ULL -KV pass rate (92.2% vs. 91.6%) and tool count with modest turn and context growth, cutting tool calls by 15–31% and total logical input by 19–50% relative to training-free eviction heuristics while lowering held-out 4-domain forward KL by 62%. In multi-turn serving, it raises throughput by 36–40% over Elastic F ULL -KV ( 1.87 × FULL -KV peak with zero re-prefill) and achieves 2.89 × higher end-to-end solved-task throughput than F ULL -KV. 
+
+2. Problem Formulation and Evaluation Objective 
+
+Consider an autonomous multi-turn agent episode with canonical token history Ht of length Lt = |Ht|, inter-leaving the initial prompt, reasoning, tool actions, and en-vironment observations. For a backbone with LFA full-attention layers, Hkv global KV heads, head dimension 
+
+dh, and skv bytes per cached element, each token consumes 
+
+btok = 2 LFA Hkv dhskv bytes of KV cache. Full retention therefore scales KV linearly as btok Lt; in hybrid recurrent– attention models, each active or parked session also holds a fixed recurrent state of size brec .Rather than truncating or shifting Ht, KV-C HEESE main-tains a sparse visible set Vt ⊆ { 0, . . . , L t−1} of live length 
+
+Mt = |Vt|. Positions are grouped into aligned 8-token blocks g = ⌊τ / 8⌋ spanning Ig = {8g, . . . , 8g+7 }. At peri-odic boundaries, the controller permanently evicts eligible groups Dt:
+
+V ′
+
+t = Vt \⋃︂ 
+
+g∈D t
+
+Ig . (1) Survivors keep their original logical indices and rotary em-beddings; newly generated or tool-returned tokens append at Lt while attending only to V ′
+
+t , and the physical KV slots backing Dt return to the global allocator while leaving recurrent-state transitions untouched in hybrid models. 
+
+Evaluation metrics. Because a closed-loop agent chooses its own future actions, losing useful context can lengthen trajectories even when final pass rate stays unchanged (Lin-denbauer et al., 2025; Liu et al., 2026b). Across N container-verified tasks with binary verdicts yi ∈ { 0, 1}, we pair Pass Rate , defined as 100 
+
+N∑︁ Ni=1 yi, with three primary per-task interaction metrics: Model Turns , counting generation re-quests T ; Executed Tools , counting environment commands; 2KV-Cheese: Proactive Learned KV Eviction for Long-Horizon Agents 
+
+and Total Logical Input , abbreviated Total Input and com-puted as ∑︁ Tt=1 L(t) 
+
+> prompt
+
+over pre-eviction prompt lengths to measure cumulative episode elongation rather than single-step KV occupancy. We also report Output Tokens per Confirmed Pass , abbreviated Tok/Pass and defined as to-tal generated tokens divided by ∑︁ Ni=1 yi, as an auxiliary diagnostic. 
+
+3. Dual-Delta Learned KV Eviction 
+
+To select evicted token groups without scanning live KV caches during decode, we design a compact stateful neural controller (Figure 2) organized into three stages: (i) one-time arrival encoding of each 8-token group, (ii) two constant-size recurrent memories tracking trajectory his-tory and committed removals, and (iii) stage-conditioned candidate scoring under a tunable retention budget. Full dimensions and hyperparameters appear in Appendix E. 
+
+3.1. One-Time Arrival Encoding and Causal Centering 
+
+Whenever new tokens enter the model via prefill, tool-return appends, or decoding, we extract an arrival descriptor from selected attention layers LFA , taking all full-attention lay-ers in hybrid models or a subset in deep pure Transform-ers. For each layer ℓ ∈ L FA , canonical-order keys and val-ues Kℓ,τ , V ℓ,τ ∈ RHkv dh are gathered before applying the layer’s rotary transform and cache quantization, normalized separately, concatenated, and projected to db dimensions via 
+
+W arr  
+
+> ℓ
+
+∈ Rdb×2Hkv dh . Complete 8-token groups g = ⌊τ / 8⌋
+
+pass once through a shared intra-group bidirectional trans-former ( GroupEncoder ) with two learned readout tokens to emit raw content uraw  
+
+> g
+
+and local summary rg ; confining atten-tion to each group ensures invariance to prefill chunking and turn boundaries, while trailing partial groups ( < 8 tokens) are encoded transiently without mutating state. We causally center uraw  
+
+> g
+
+against an exponential moving average of strictly earlier groups ( ρema =0 .99 ) to form ug , and append rg to an unpruned rolling summary ring so the controller retains an intact view of the current stage after older KV groups are evicted. Encoding runs once on ingestion and caches com-pact group descriptors, eliminating all decode-time live-KV scans and proxy attention materialization. 
+
+3.2. Dual-Delta Recurrent Memories 
+
+A write-once trajectory summary S tracks what has occurred across an episode, but never reflects subsequent evictions. We therefore pair S with an eviction-feedback memory D,maintaining both in constant per-session memory via two gated delta-rule matrices (Yang et al., 2025) over a shared unit-normalized address space ag = unit( Waug ).
+
+Write-once observation memory S. Each complete group updates S once on arrival with ¯Sg = αg Sg−1:
+
+Sg = ¯Sg + βg(︁ v(S) 
+
+> g
+
+− ¯Sg ag)︁ a⊤ 
+
+> g
+
+, (2) where v(S) 
+
+> g
+
+= Wv ug , αg = exp( −cασ(w⊤ 
+
+> α
+
+ug )) , and 
+
+βg = σ(w⊤ 
+
+> β
+
+ug ). Writing the residual against prior recall 
+
+¯Sg ag lets newer tokens overwrite earlier entries at similar addresses. Because non-commutative rank-1 updates and de-cay entangle each write with subsequent steps, retroactively erasing an arbitrary group from S is intractable without re-playing the trajectory; keeping S write-once preserves O(1) 
+
+streaming updates while delegating eviction tracking to D.
+
+Eviction-feedback memory D. Each group caches 
+
+v(D) 
+
+> g
+
+= Wdv(S) 
+
+> g
+
+on arrival. D updates only when a boundary commits removals δg ∈ {0, 1}, with Z =max(1 ,∑︁ g δg ):
+
+Dnew = Dold + 1
+
+> Z
+
+∑︁ g δg ηg (v(D) 
+
+> g
+
+−Dold ag )a⊤ 
+
+> g
+
+, (3) where ηg = σ(w⊤ 
+
+> d
+
+ug ) and all removals in a step read from Dold , with Z normalizing update scale across dele-tion counts. Together, S and D decouple episode history from the cumulative state of committed removals. 
+
+3.3. Stage-Conditioned Scoring and Tunable Budget 
+
+At each 512-token decision boundary, the controller forms a stage context c by cross-attending over the rolling summary ring, conditioned on current and target retention ratios, to produce a query address aq , reading (Sa q , Da q ), and fusing them with recent summaries. Each surviving candidate g
+
+compares (v(S) 
+
+> g
+
+, v (D) 
+
+> g
+
+) against (Sa g , Da g ) via shared rela-tion blocks, combines the output with ug and bounded rela-tive position features—capped age and exponentially decay-ing opening proximity—into eg , and emits a scalar retention score zg via a stage-conditioned MLP over [eg ; c; eg ⊙ c]
+
+in time linear in surviving groups. Extracting arrival keys before each layer’s rotary transform avoids direct rotary phase drift, while (S, D ) require fixed per-session storage independent of episode length and combine with bounded explicit position features in the scorer. On Qwen3.8-27B, the controller and arrival projections total 10 .18 M param-eters ( < 0.04% of the backbone; Appendix E) and run asynchronously off the decode critical path. 
+
+Proactive budget and top-k retention. We decouple 
+
+what to keep , governed by learned scores zg , from how much to keep , governed by a tunable schedule that always protects the initial prompt up to Pcap =8192 tokens plus a short recent suffix totaling Pt protected tokens. As com-pleted tool rounds rt ≥ 0 advance, target live length decays 3KV-Cheese: Proactive Learned KV Eviction for Long-Horizon Agents Decision Boundary (every 512 tokens) rg                       
+
+> ug,agSa g
+> Da g
+> zg
+> Committed evictions ( δg= 1 )→update D
+> Arrival Group
+> 8 tokens (once)
+> Rolling Summaries rg(ring)
+> Observation Memory S
+> Write-once Delta rule
+> Full trajectory summary; never erased on eviction
+> Eviction-Feedback Memory D
+> Commit-only Delta rule
+> Updates on evictions; tracks committed removals
+> Scoring Head Top-kRetain
+> Budget ρ(rt)
+> Prot. / Keep / Hole
+> GroupEncoder
+> Stage Context
+> c= Attn( r,S,D)
+> Relation Probe
+> (Sa g,Da g)vs vg
+> Cond. MLP →zg
+> ××
+> To Runtime (Fig. 3)
+> shared key ag
+
+Figure 2. Dual-Delta learned KV eviction controller. Each arriving 8-token group is encoded once via GroupEncoder to update write-once observation memory S and a rolling summary ring; at 512-token decision boundaries, stage-conditioned readouts from 
+
+(S, D ) score surviving candidates under budget ρ(rt), sending evicted group IDs to the runtime (Figure 3) and committing them into eviction-feedback memory D.
+
+smoothly toward an asymptotic floor ρmin :
+
+Tt = Pt + ρ(rt) ( Lt − Pt),ρ(rt) = ρmin + ( ρ0 − ρmin )e−rt/τ r , (4) with (ρ0, ρ min , τ r ) = (1 .0, 0.4, 3.0) , yielding a 60% asymp-totic eviction budget outside protected tokens. Over eligible unprotected candidates Et, the controller sets the eviction count ∆t = min( |E t|, max(0 , ⌊(Mt − Tt)/8⌋)) , applies exact top-kt retention with kt = |E t| − ∆t by keeping the 
+
+kt highest-scoring groups under zg , and marks the remain-ing ∆t groups for eviction ( δg =1 ), sending their IDs to the runtime and committing them into D.
+
+3.4. Counterfactual Distillation 
+
+Rather than imitating heuristics, we distill only the 10 .18 Mcontroller and arrival-projection weights against the frozen BF16 full-context model: first on < 2,000 trajectories from Open-SWE-Traces v1.2 (Ahmad et al., 2026), disjoint from SWE-Bench Pro, and then on 2,600 multi-domain trajecto-ries spanning coding/terminal, search, tool use, and long-doc QA in Appendix D. We minimize token-level forward KL strictly over assistant generation tokens T :
+
+LKL (θ) = 1
+
+> |T |
+
+∑︁ τ ∈T DKL (︁ pfull (· | H<τ )⃦⃦ 
+
+psparse (· | V<τ ; qST ))︁ . (5) Training streams across complete trajectories without trun-cation, carrying sparse KV and (S, D ) across 16 ,384 -token truncated BPTT segments decoupled from the 8-token groups and 512 -token boundaries. 
+
+Hard forward eviction with counterfactual gradients. 
+
+At each training boundary, the forward pass executes ex-act binary top-kt retention qhard  
+
+> g
+
+= 1 − δg ∈ { 0, 1} while propagating counterfactual gradients via a straight-through relaxation over group attention gates mg shared by all eight tokens in group g, where sg( ·) denotes stop-gradient: 
+
+mg = qST  
+
+> g
+
+= qhard  
+
+> g
+
++ qsoft  
+
+> g
+
+− sg( qsoft  
+
+> g
+
+),∂O i
+
+∂m g⃓⃓⃓⃓ mg =0 
+
+=∑︂  
+
+> τ∈I g
+
+eℓiτ 
+
+Zi
+
+(Vτ − Oi), (6) where qsoft  
+
+> g
+
+= σ(( zg − ϑt)/τ st ) uses temperature τst =0 .2
+
+with ϑt chosen so ∑︁ g∈E t qsoft  
+
+> g
+
+= kt when ∆t > 0 and 
+
+qsoft  
+
+> g
+
+=1 when ∆t=0 , and ℓiτ , Zi, Vτ , and Oi denote the attention logit, sparse partition function, value vector, and sparse output. Even though hard eviction sets mg = 0 
+
+forward, Equation (6) gives evicted groups direct first-order counterfactual gradients toward the full-context teacher; inference executes exact top-kt retention directly. 
+
+4. Low-Intrusion No-Re-Prefill Sparse Runtime 
+
+To convert proactive KV eviction into reusable serving ca-pacity with minimal changes to existing inference engines, we implement a policy-agnostic in-place sparse continu-ation layer atop SGLang (Zheng et al., 2024) (Figure 3). The runtime leaves model weights, attention semantics, and decode CUDA graphs intact, exposing a single boundary interface that accepts evicted 8-token group IDs from any learned or heuristic selector and reclaims their physical slots without re-prefill. 4KV-Cheese: Proactive Learned KV Eviction for Long-Horizon Agents Fast GPU Path · Logical View Switch (Zero Re-Pre fi ll) Async CPU Path · Ordered 3-Gate Physical Retirement Committed holes                           
+
+> View A: drop gi+ 1 ,gi+ 2
+> (slots Q, R)
+> Publish view A'
+> V → V'
+> Canonical radix pre fi x (views A, B) fi xed RoPE
+> Logical group gigi+ 1 gi+ 2 gi+ 3
+> Abefore A' after Blive
+> Sparse CSR
+> Live [ gi,gi+ 3 ]
+> → slots [P, S]
+> Decode / Append
+> FlashInfer skips ×
+> New suffix at Lt
+> Retire Q, R
+> pending
+> G1: Readers
+> GPU fwd & arrival
+> events con fi rmed
+> G2: Ranks
+> All TP ranks
+> unanimous
+> G3: No owners (ref = 0)
+> KV Free Pool
+> Next append or
+> new admission
+> From Fig. 2
+> PQRSP××SPQ×S
+> Q: 1 owner (B) → retain
+> R: 0 owners → reuse
+
+Figure 3. Fixed-RoPE sparse continuation and asynchronous 3-gate physical slot reclamation. Given committed holes from the controller (Figure 2), the fast GPU path immediately publishes logical view V →V ′ over canonical radix prefixes with zero re-prefill, while the asynchronous CPU path recycles retired slots only after GPU reader events ( G1 ), tensor-parallel rank unanimity ( G2 ), and zero shared-prefix ownership ( G3 ) hold. 
+
+4.1. Deletion-Transparent Prefix Matching and Sparse Execution 
+
+The runtime decouples canonical logical prefix matching from sparse physical execution: (1) Deletion-transparent prefix lookup: parked session frontiers and the shared radix prefix tree are indexed by the canonical token sequence Ht.When a parked agent returns with a new tool observation, lookup matches the full logical prefix length Lt verbatim so prefill runs strictly over the appended suffix. Concur-rent sessions sharing a canonical prefix with independent evictions (views A′ and B in Figure 3) share the radix path while maintaining per-view visibility masks and per-slot reference counts. (2) Fixed-RoPE sparse execution: on committed evictions ( A → A′ dropping gi+1 , g i+2 ), the runtime removes those group IDs. Surviving tokens keep their original RoPE coordinates, new tokens append at Lt,and a lightweight planner packs surviving group indices into paged compressed sparse row (CSR) buffers so attention kernels skip holes transparently across layers, heads, and tensor-parallel ranks. 
+
+Asynchronous safe reclamation. Because overlapped GPU forwards or sibling sessions may still reference evicted slots, reclamation splits into two non-blocking tracks (Fig-ure 3): the fast GPU track immediately publishes V → V ′
+
+with zero decode stall, while the asynchronous reclama-tion track evaluates retired slots (such as Q and R) through three ordered safety gates: prior GPU forward and arrival events complete in G1 , tensor-parallel ranks agree in G2 , and shared-prefix refcounts reach zero in G3 , so Q remains held by session B while unreferenced R is immediately freed. 
+
+4.2. Elastic Memory Pool for Hybrid Models 
+
+While Section 4.1 suffices directly on pure Transformers, hybrid recurrent–attention backbones allocate per-session recurrent states competing with attention KV for the same GPU memory (each state consumes the equivalent of 
+
+brec /b tok KV slots): static partitioning either caps concur-rency when recurrent slots saturate or shrinks the KV pool and accelerates thrashing. Building on SGLang’s CUDA vir-tual memory (VMM) elastic memory pool for hybrid mod-els (SGLang Team, 2025), we integrate a single-namespace VMM elastic arena with our sparse continuation and multi-rank reclamation runtime (Appendix B): fixed virtual ad-dress envelopes reserved at startup keep PyTorch tensors and captured decode CUDA graphs permanently valid, while physical VMM pages migrate at safe scheduler boundaries between unused trailing KV blocks and retired recurrent blocks under one shared per-GPU cap, with zero VMM calls during decoding. 
+
+5. Experiments 
+
+5.1. Experimental Setup 
+
+We evaluate KV-C HEESE on Qwen3.8-27B (Qwen Team, 2026a;b), serving the official FP8 checkpoint with FP8 KV caches and FP32 recurrent states across two 48 GiB GPUs; hyperparameters appear in Appendix E. Because closed-loop wall time mixes GPU serving speed with external tool execution, we evaluate agent quality and serving scalability separately using the metrics in Section 2: 1. Online Closed-Loop Evaluation. We evaluate coding agents across all 642 tasks of SWE-Bench Pro V2 (Deng et al., 2026; Dan et al., 2026), denoted Full-642 , grading 5KV-Cheese: Proactive Learned KV Eviction for Long-Horizon Agents 
+
+Table 1. Closed-loop quality and interaction efficiency on SWE-Bench Pro V2 at ρmin =0 .4, realizing ∼59% eviction across poli-cies and 49.0% for tool-boundary CommitKV. Turns , Tools , and 
+
+Total Input are primary per-task metrics; Tok/Pass is auxiliary. Best eviction values per panel are bolded.                                                                               
+
+> Method Runs Pass (%) Turns ↓Tools ↓Total Input ↓Tok/Pass ↓
+> Full SWE-Bench Pro V2 (all 642 tasks)
+> FULL -KV 1×91.6 51.0 68.5 2.60M 38.9k Random 1×90.3 60.8 79.6 4.36M 55.1k R-KV 1×90.3 76.7 98.6 6.28M 62.5k CommitKV 1×91.7 72.6 95.2 5.60M 57.8k Sink+Recent 1×90.3 62.3 79.1 3.85M 40.7k KV-C HEESE (ours) 1×92.2 53.4 67.6 3.14M 42.5k
+> Hard-51 long-horizon split (51 tasks)
+> FULL -KV 2×64.7 67.7 89.4 5.07M 98.5k Random 1×66.7 83.6 108.4 8.41M 119.3k R-KV 1×66.7 112.1 138.1 12.74M 138.6k CommitKV 1×60.8 110.0 138.0 11.86M 148.5k Sink+Recent 3×67.3 88.5 108.9 8.11M 97.2k
+> KV-C HEESE (ours) 3×69.3 72.9 90.9 6.01M 96.1k
+
+every submitted patch in fresh task containers. For multi-seed variance on the most challenging tasks, we also run multi-round evaluations on the 51-task Hard split, denoted Hard-51 , as summarized in Table 1. 2. Offline Trace Replay. To isolate serving scalability from container latency, we replay recorded 24-turn SWE-Bench Pro trajectories with a mean final context of 55.2k tokens under a 43.0 GiB/GPU memory cap via teacher forcing. Concurrent sessions do not share prefixes across sessions while preserving full cross-turn prefix continu-ity. 
+
+Baselines. For serving without eviction, we compare 
+
+FULL -KV , unmodified SGLang; FULL -KV (Tuned) ,a manually rebalanced static split of attention-KV and recurrent-state memory since default SGLang under-provisions hybrid concurrency; FULL -KV + HiCache ,adding 20 GiB/rank host-DRAM offloading; and Elastic FULL -KV , our elastic-pool runtime with eviction disabled. To ablate elastic pooling under eviction, KV-C HEESE 
+
+(Static) runs the same controller under a fixed memory split. At retention floor ρmin =0 .4, corresponding to a 60% asymptotic eviction budget on the shared 8-token sparse run-time, we compare Random uniform eviction, Sink+Recent 
+
+FIFO outside the initial prompt and recent 32-token tail, 
+
+R-KV (Cai et al., 2025) with max token score per group, 
+
+CommitKV (Huang et al., 2026) with pre-/post-observation page scoring, and KV-C HEESE .
+
+5.2. Closed-Loop Quality and Interaction Efficiency KV-C HEESE preserves pass rate with modest interaction overhead. In Table 1, all policies sustain high pass rates because persistent containers let agents recover from lost context via extra steps. At ∼59% realized eviction, KV-CHEESE reaches 92.2% pass rate on Full-642 and 69.3% on Hard-51, keeping executed tools near F ULL -KV (67.6 vs. 68.5; 90.9 vs. 89.4) with modest growth in turns ( +4 .7% ,
+
++7 .7% ) and Total Input ( +20 .8% , +18 .5% ). By contrast, training-free heuristics inflate tools by 15–44% and Total Input by 48–142% over F ULL -KV on Full-642, leaving KV-C HEESE with 15–31% fewer tools and 19–50% lower Total Input. 
+
+Learned eviction cuts per-task round trips and re-inspections. Table 2 compares KV-C HEESE task-by-task against Sink+Recent, the strongest training-free baseline in Table 1. Although Sink+Recent emits shorter replies per turn and logs a slightly lower auxiliary Tok/Pass on Full-642, those tokens are spread across far more round trips: KV-CHEESE cuts executed tools by 14.6% from 79.1 to 67.6 and Total Input by 18.6% from 3.85M to 3.14M across all 642 tasks, widening to 16.5% fewer tools and 25.9% lower Total Input on multi-round Hard-51, with comparable sav-ings on jointly solved subsets. Two-sided paired Wilcoxon signed-rank tests on per-task executed tools confirm sig-nificance over every heuristic on Full-642 at p < 10 −18 
+
+and across every cohort in Table 2. Delayed exact rereads— identical non-test inspections returning the same non-trivial output at least 10 actions later—drop 5.6× from 548 under Sink+Recent to 97 under KV-C HEESE on Full-642 against zero for F ULL -KV; meanwhile, CommitKV logs fewer ex-act rereads despite heavy tool inflation, showing that poor eviction mainly induces broader detours and retries. 
+
+Interaction savings compound on longer horizons. 
+
+Across equal tertiles stratified by F ULL -KV peak length in Table 2, the gap over Sink+Recent stays modest on Short 
+
+tasks, where recency covers much of the working set, but widens sharply on Long tasks: KV-C HEESE lowers tools from 113.9 to 96.3 and Total Input from 7.52M to 6.09M on Full-642, and from 139.4 to 113.7 tools and 13.57M to 10.05M on Hard-51. Appendix F confirms consistency across individual rounds and checkpoints. 
+
+5.3. Serving Scalability and End-to-End Tradeoff Sparse reclamation and elastic pooling are jointly re-quired. Figure 4 isolates serving scalability under offline trace replay. Without eviction, default F ULL -KV and F ULL -KV + HiCache collapse under 4.04 × re-prefill by C=24 ,while F ULL -KV (Tuned) saturates past C=24 . Elastic FULL -KV scales cleanly up to C=32 , where all sessions fit in the shared VMM pool, but hits the physical pool ceil-ing beyond C=32 in Figure 4b: admission backpressure then caps resident concurrency while boundary memory pressure induces minor re-prefill of 3–4% in Table 5 and an under-filled tail batch, causing a slight dip at C=48 
+
+followed by a flat throughput plateau. Conversely, KV-6KV-Cheese: Proactive Learned KV Eviction for Long-Horizon Agents 
+
+Table 2. Paired comparison of KV-C HEESE vs. Sink+Recent ( Sink ) across cohorts and context-length tertiles , with F ULL -KV as zero-eviction reference (Hard-51 task means: 3× for eviction policies, 2× for F ULL -KV). Tertiles split tasks equally by F ULL -KV peak logical context; Aux. Rereads counts delayed exact inspection repeats, Tools W/L excludes ties, and Wilcoxon p is two-sided on per-task tools.                                                                                                                                                                           
+
+> Model Turns ↓Executed Tools ↓Total Input (M) ↓Aux. Rereads KV-C HEESE vs. Sink
+> Cohort FULL -KV KV-C HEESE Sink FULL -KV KV-C HEESE Sink FULL -KV KV-C HEESE Sink KV-C HEESE Sink Tools W/L Wilcoxon p
+> Full SWE-Bench Pro V2 (642 tasks, 1×)
+> All Tasks (642) 51.0 53.4 62.3 68.5 67.6 79.1 2.60 3.14 3.85 97 548 442 / 186 5.7×10 −29
+> Jointly Solved (556) 49.9 51.9 61.3 67.0 65.9 78.1 2.45 2.86 3.67 75 447 393 / 151 1.8×10 −31
+> Short [2 k– 49 k](214) 26.7 32.7 36.2 38.5 44.1 49.3 0.57 1.07 1.20 14 70 135 / 76 4.1×10 −6
+> Medium [49 k– 77 k](214) 45.9 48.1 57.1 63.0 62.4 74.2 1.67 2.24 2.84 37 182 153 / 56 4.9×10 −12
+> Long [78 k– 238 k](214) 80.3 79.5 93.5 104.0 96.3 113.9 5.55 6.09 7.52 46 296 154 / 54 5.1×10 −14
+> Hard-51 long-horizon split (51 tasks, multi-round task mean)
+> All Tasks (51) 67.7 72.9 88.5 89.4 90.9 108.9 5.07 6.01 8.11 45 209 42 / 9 3.4×10 −7
+> Jointly Solved (36; 85 pairs) —75.7 94.4 —93.3 115.9 —6.35 8.61 14 113 31 / 5 8.7×10 −6
+> Short [46 k– 88 k](17) 41.1 53.4 59.5 58.5 70.3 78.0 1.76 2.93 3.77 14 52 12 / 5 4.5×10 −2
+> Medium [89 k– 118 k](17) 68.9 70.2 88.8 92.0 88.7 109.2 4.29 5.05 6.99 12 73 15 / 2 3.8×10 −4
+> Long [120 k– 215 k](17) 92.9 95.2 117.3 117.7 113.7 139.4 9.15 10.05 13.57 19 84 15 / 2 7.6×10 −5816 24 32 48 56
+
+Concurrency C
+
+> 0100 200 300 400 500
+> Output Tokens / s
+> 4.04× re-pre fi ll
+> Pool cap (3.2% re-pre fi ll)
+> 449.8 tok/s (1.87× peak)
+
+(a) Throughput vs. Concurrency      
+
+> 816 24 32 48 56
+
+Concurrency C
+
+> 010 20 30 40
+> Peak VRAM (GiB)  43 GiB cap
+
+(b) Peak VRAM vs. Concurrency   
+
+> 20 40 60
+
+Realized Eviction (%)  
+
+> 350 375 400 425 450 475
+> Output Tokens / s
+> ρmin = 0.8
+> 0.6 0.4 0.3
+
+(c) Budget Sweep ( C = 48 ) 
+
+> Throughput Peak VRAM 32.5 35.0 37.5 40.0 42.5 45.0
+> Peak VRAM (GiB)
+> Full-KV Full-KV (Tuned) Full-KV + HiCache Elastic Full-KV Random KV-Cheese (Ours) R-KV KV-Cheese (Static)
+
+Figure 4. Multi-turn serving scalability under offline trace replay across 24-turn trajectories under a 43.0 GiB/GPU cap. (a) Output throughput and (b) peak VRAM vs. concurrency C, where × marks runs exceeding 3600 s or the 43.0 GiB cap. (c) Throughput and peak VRAM across retention floors ρmin at C=48 .
+
+CHEESE (Static) enables learned eviction without elastic pooling and still hits the 43.0 GiB cap at C=48 due to rigid recurrent-state partitioning. Combining both mechanisms, KV-C HEESE stays well below the memory cap with zero re-prefill, lifting throughput over Elastic F ULL -KV by 36– 40% at C=48 –56 and reaching 1.87 × the peak throughput of default F ULL -KV and 1.52 × that of F ULL -KV (Tuned). In Figure 4c, lowering ρmin from 0.8 to 0.3 at C=48 fur-ther trades retention for 20% higher throughput and 7.3 GiB lower peak VRAM without retraining, with latency broken down in Appendix C; an exploratory closed-loop sweep in Appendix G likewise widens KV-C HEESE ’s lead over Sink+Recent down to ρmin =0 .20 before interaction cost rises at ρmin =0 .15 .
+
+Modest scoring overhead unlocks end-to-end closed-loop throughput. In trace replay, KV-C HEESE trails Random by only 5.4–6.4% raw token throughput at C=48 –56 , show-ing that raw speedups stem primarily from physical recla-mation while Dual-Delta adds modest overhead to curb eviction-induced trajectory inflation. Evaluating full-batch Hard-51 wall-clock throughput with the earlier checkpoint audited in Appendix F, KV-C HEESE at C=51 finishes all 51 tasks in 2.80 h with 39 passes, delivering 13.94 solved tasks/h . By contrast, F ULL -KV at its thrash-free limit of 
+
+C=6 takes 7.06 h for 34 passes at 4.82 solved tasks/h, 2.89 ×
+
+slower , while Random at C=51 takes 3.43 h for 34 passes at 9.92 solved tasks/h, losing 29% effective throughput to trajectory inflation. 
+
+5.4. Selection Quality and Dual-Delta Ablations Multi-domain forward KL and Dual-Delta memory read-outs. To separate content selection from budget and pro-tection rules, Table 3 measures token-weighted forward KL against F ULL -KV under exact hard eviction across cod-ing/terminal, search, tool/data analysis, and long-doc QA. Holding protection and per-step eviction counts identical, KV-C HEESE lowers forward KL by 62.2% over Random and 61.7% over Sink+Recent across the four held-out do-mains. Masking readouts on the frozen controller shows that counterfactual arrival encoding and stage scoring drive the majority of this gain, while removing the S and D readouts still raises forward KL by 7.4–9.0% across both cohorts 7KV-Cheese: Proactive Learned KV Eviction for Long-Horizon Agents                                  
+
+> Table 3. Offline forward-KL policy and frozen-controller read-out ablation in nats per target token at ρmin =0 .4with matched 8,192-token prompt and 32-token recent protection on held-out
+> Multi-Domain and SWE sessions. Ablation rows mask readouts on the frozen controller without retraining. Policy / Variant Multi-Dom. (48) ↓SWE (32) ↓
+> Random (3-seed mean) 0.0446 —Sink+Recent 0.0440 —w/o S&Dreadouts 0.0184 (+9.0%) 0.0350 (+7.4%) w/o Sreadout 0.0177 (+4.8%) 0.0342 (+5.0%) w/o Dreadout 0.0172 (+2.2%) 0.0331 (+1.7%)
+> KV-C HEESE (Full S+D)0.0169 0.0326
+
+despite adding only 0.56M parameters and O(1) per-session state. 
+
+6. Related Work 
+
+Architectural KV compression. GQA (Ainslie et al., 2023), MLA (DeepSeek-AI, 2024), recurrent hybrids (Yang et al., 2025), Compressed Sparse Attention 2 (DeepSeek-AI, 2026), and KV quantization (Liu et al., 2024) shrink per-token footprint or read cost; orthogonally, KV-C HEESE 
+
+permanently evicts obsolete KV groups from frozen models and reclaims their physical slots. 
+
+Heuristic and learned KV eviction. Long-horizon soft-ware agents (Desai et al., 2026) motivate logical-level obser-vation masking (Lindenbauer et al., 2025) and supersession removal (Hong et al., 2026), both noting trajectory elon-gation or repeated inspections under compaction. At the KV level, StreamingLLM (Xiao et al., 2024), H 2O (Zhang et al., 2023), SnapKV (Li et al., 2024), Ada-KV (Feng et al., 2025), R-KV (Cai et al., 2025), and LightThinker (Zhang et al., 2025) use sinks, attention scores, redundancy, or rea-soning compression; agent-focused variants add phase cues in AgentKV (Liu et al., 2026a), observation page scoring in CommitKV (Huang et al., 2026), online proxy-query com-paction (Liu et al., 2026b), and soft-token compression (He et al., 2026). KVzip scores KV pairs through context recon-struction (Kim et al., 2025), while Fast KVzip (Kim et al., 2026b) and Gu et al. (2026) learn lightweight eviction gates on frozen models via reconstruction or dense-teacher KL distillation. Other learned selectors include per-head RL in KVP (Moschella et al., 2026) and cross-turn IntentKV (Li et al., 2026a), which tracks query intent and redirects pruned tokens to a sentinel slot via query-key cross-attention. In contrast, KV-C HEESE encodes 8-token groups once on ar-rival without decode-time live-KV scans, conditions hard-gated straight-through KL distillation on Dual-Delta memo-ries (S, D ) tracking both trajectory history and committed removals, and physically reclaims evicted slots. 
+
+Agent serving and slot reclamation. PagedAtten-tion (Kwon et al., 2023) and RadixAttention (Zheng et al., 2024; SGLang Contributors, 2026) provide paged KV and prefix reuse, while SGLang’s elastic pool (SGLang Team, 2025) and concurrent StateTier (Li et al., 2026b) rebalance or compress hybrid recurrent states. For sparse KV serving, Continuum (Li et al., 2025), Tangram (Kim et al., 2026a), and vToken (Gao et al., 2026) target multi-turn retention and intra-block reclamation, while SparseEngine (Hao et al., 2026) builds a ground-up sparse engine supporting cross-turn continuation and logical-prefix pruning. Rather than replacing the serving stack, KV-C HEESE adds low-intrusion fixed-RoPE sparse continuation, asynchronous multi-rank reclamation, and a fixed-envelope VMM elastic arena di-rectly to SGLang. 
+
+7. Conclusion and Limitations 
+
+We presented KV-C HEESE , co-designing a Dual-Delta learned KV eviction controller with a low-intrusion, no-re-prefill sparse serving runtime for long-horizon agents. By encoding arriving token groups once, conditioning coun-terfactual retention on trajectory memory S and eviction memory D, and asynchronously reclaiming physical slots over fixed logical coordinates, KV-C HEESE turns proac-tive eviction into real multi-session GPU capacity. Across SWE-Bench Pro V2 and held-out multi-domain sessions, learned selection preserves F ULL -KV pass rate with modest trajectory overhead, curbing training-free heuristic inflation while raising multi-turn serving and solved-task throughput. 
+
+Limitations. First, our experiments instantiate KV-CHEESE on a single hybrid recurrent–attention backbone, Qwen3.8-27B; although both the controller and sparse run-time operate solely on standard attention KV caches, em-pirical validation on pure-Transformer and other attention backbones remains future work. Second, closed-loop evalu-ation focuses on software engineering on SWE-Bench Pro V2: given multi-seed pass-count variance, our Full-642 pass rate of 92.2% vs. 91.6% indicates comparable pass rate at 
+
+∼60% eviction rather than a statistically significant accuracy gain, whereas per-task interaction-cost savings hold under paired Wilcoxon tests in Table 2, and broader online eval-uation across non-coding domains and retrained ablations remains open. 
+
+Impact Statement 
+
+This paper presents work whose goal is to advance the field of machine learning. There are many potential societal consequences of our work, none of which we feel must be specifically highlighted here. 8KV-Cheese: Proactive Learned KV Eviction for Long-Horizon Agents 
+
+References 
+
+Ahmad, W. U., Ludwig, N., Majumdar, S., and Ginsburg, B. OPEN-SWE-TRACES: Advancing dual-mode multilin-gual distillation for software engineering agents. In Lee, H.-Y., Dev, S., Li, J., and Elliott, D. (eds.), Findings of the Association for Computational Linguistics: EMNLP 2026 , pp. 2668–2679, Budapest, Hungary, October 2026. Association for Computational Linguistics. ISBN 979-8-89176-462-0. doi: 10.18653/2026.findings-emnlp.131. URL https://aclanthology.org/2026.findings-e mnlp.131/ .Ainslie, J., Lee-Thorp, J., de Jong, M., Zemlyanskiy, Y., Lebron, F., and Sanghai, S. GQA: Training generalized multi-query transformer models from multi-head check-points. In Bouamor, H., Pino, J., and Bali, K. (eds.), Pro-ceedings of the 2023 Conference on Empirical Methods in Natural Language Processing , pp. 4895–4901, Sin-gapore, December 2023. Association for Computational Linguistics. doi: 10.18653/v1/2023.emnlp-main.298. URL https://aclanthology.org/2023.emnlp-main. 298/ .Cai, Z., Xiao, W., Sun, H., Luo, C., Zhang, Y., Wan, K., Li, Y., Zhou, Y., Chang, L.-W., Gu, J., Dong, Z., Anand-kumar, A., Asi, A., and Hu, J. R-KV: Redundancy-aware KV cache compression for reasoning models. In 
+
+Advances in Neural Information Processing Systems ,2025. doi: 10.52202/085713- 2038. URL https: //proceedings.neurips.cc/paper_files/paper/2 025/hash/57e0358aed314784cad14a26e1eba642-A bstract-Conference.html .Chowdhury, N., Aung, J., Shern, C. J., Jaffe, O., Sherburn, D., Starace, G., Mays, E., Dias, R., Aljubeh, M., Glaese, M., Jimenez, C. E., Yang, J., Ho, L., Patwardhan, T., Liu, K., and Madry, A. Introducing SWE-bench Verified. OpenAI, 2024. URL https://openai.com/index/int roducing-swe-bench-verified/ . August 13, 2024. Dan, S., Da, J., Bhutani, S., Romero Calvo, M., Guevara, I., Carabedo, F., Bernal, J., Reyna, J., Monsalve Mendez, L. L., Liu, Y., and Zhang, D. Y. SWE-Bench Pro V2: A cleaner, harder-to-game coding benchmark. arXiv preprint arXiv:2610.24206 , 2026. DeepSeek-AI. DeepSeek-V2: A strong, economical, and ef-ficient mixture-of-experts language model. arXiv preprint arXiv:2405.04434 , 2024. DeepSeek-AI. DeepSeek-V4.1-Flash: Pushing the limits of KV cache compression. arXiv preprint arXiv:2609.19969 ,2026. Deng, X., Da, J., Pan, E., He, Y. Y., Ide, C., Garg, K., Lauf-fer, N., Park, A., Rane, C., Sampath, K., Krishnan, M., Kundurthy, S. R., Hendryx, S. M., Wang, Z., Zhang, C. B. C., Jacobson, N., Liu, B., and Kenstler, B. SWE-bench pro: Can AI agents solve long-horizon software engineer-ing tasks? In Zhang, T., Dudik, M., Jaggi, M., Agarwal, A., Li, S., Schuurmans, D., Zhu, J., Berkenkamp, F., Dong, H., and Bietti, A. (eds.), Proceedings of the 43rd International Conference on Machine Learning , volume 306 of Proceedings of Machine Learning Research , pp. 23917–23934. PMLR, 06–11 Jul 2026. URL https: //proceedings.mlr.press/v306/deng26f.html .Desai, R., Hu, J., Cabezas, J., Harsola, N., Shukla, P., Ben Chaim, R., El Assadi, A., Kamath, O. M., Faldu, F., Hebbar, P., Sun, J., Li, Y., Srinivasan, P., Gupta, I., Settles, C., Wang, D., Chen, D., Raja, P., Liu, A., Šuppa, M., Sasikumar, N., Kong, L., Quintanilla, E., Li, X., Bercovich, I., and Dillmann, S. SWE-Marathon: Can agents autonomously complete ultra-long-horizon soft-ware work? arXiv preprint arXiv:2606.07682 , 2026. URL https://arxiv.org/abs/2606.07682 .Feng, Y., Lv, J., Cao, Y., Xie, X., and Zhou, S. K. Ada-KV: Optimizing KV cache eviction by adaptive budget allocation for efficient LLM inference. In Advances in Neural Information Processing Systems (NeurIPS) , 2025. doi: 10.52202/085713-3773. Gao, Y., Yang, X., Chen, Y., Chen, H., Lv, Q., Wu, W., and Li, D. vToken: Token-level virtualization for reclaimable KV caches. arXiv preprint arXiv:2608.13263 , 2026. Gu, H., Yang, X., Li, Z., Zhu, L., Yang, J., Zhu, Q., Li, D., Zhang, J., Kou, Z., Wang, H., Liu, B., Liu, J., and Han, S. The gating mechanism of KV cache eviction. 
+
+arXiv preprint arXiv:2611.07605 , 2026. URL https: //arxiv.org/abs/2611.07605 .Hao, J., Gu, Q., Huang, Q., and Yu, J. SparseEngine: Sparse-first inference engine. arXiv preprint arXiv:2609.39068 ,2026. doi: 10.48550/arXiv.2609.39068. URL https: //arxiv.org/abs/2609.39068 .He, X., Fan, K., Zhang, R., Wang, B., Zhang, Y., Jiang, X., and Dong, Y. In-model context compression with agentic soft tokens for long-horizon LLM agents. arXiv preprint arXiv:2610.41291 , 2026. Hong, C., Shan, B., Pang, W. S., Lu, C., Guo, X., Shiv-araman, N., Luo, T., Choukse, E., Lin, K., and Ustiu-gov, D. Contexture: Runtime context eviction for high-throughput agent serving, 2026. URL https://arxiv. org/abs/2611.26980 .Huang, W., Zhang, J., and Zheng, X. CommitKV: Commit-aligned KV cache compression for multimodal agents. 
+
+arXiv preprint arXiv:2608.07855 , 2026. doi: 10.48550/a rXiv.2608.07855. URL https://arxiv.org/abs/2608 .07855 .9KV-Cheese: Proactive Learned KV Eviction for Long-Horizon Agents 
+
+Jimenez, C. E., Yang, J., Wettig, A., Yao, S., Pei, K., Press, O., and Narasimhan, K. SWE-bench: Can language mod-els resolve real-world GitHub issues? In International Conference on Learning Representations (ICLR) , 2024. Kim, H., Kim, M., Kim, H., and Choi, J. Tan-gram: Unlocking non-uniform KV cache compression for efficient multi-turn LLM serving. arXiv preprint arXiv:2606.06302 , 2026a. Kim, J.-H., Kim, J., Kwon, S., Lee, J. W., Yun, S., and Song, H. O. KVzip: Query-agnostic KV cache compres-sion with context reconstruction. In Advances in Neural Information Processing Systems (NeurIPS) , 2025. Kim, J.-H., Han, D., and Yun, S. Fast KVzip: Efficient and accurate LLM inference with gated KV eviction. In Advances in Neural Information Processing Systems (NeurIPS) , 2026b. URL https://arxiv.org/abs/26 01.17668 .Kwon, W., Li, Z., Zhuang, S., Sheng, Y., Zheng, L., Yu, C. H., Gonzalez, J. E., Zhang, H., and Stoica, I. Ef-ficient memory management for large language model serving with PagedAttention. In Proceedings of the ACM SIGOPS 29th Symposium on Operating Systems Princi-ples (SOSP) , 2023. Li, H., He, R., Mang, Q., Zhang, Q., Mao, H., Chen, X., Zhou, H., Zhang, H., Cheung, A., Gonzalez, J., and Stoica, I. Continuum: Efficient and robust multi-turn LLM agent scheduling with KV cache time-to-live. arXiv preprint arXiv:2511.02230 , 2025. doi: 10.48550/arXiv.2511.02230. URL https://arxiv. org/abs/2511.02230 .Li, J., Lou, J., and Li, J. IntentKV: Cross-turn intent-aware KV cache pruning for agent inference. arXiv preprint arXiv:2606.09916 , 2026a. doi: 10.48550/arXiv.2606.09 916. URL https://arxiv.org/abs/2606.09916 .Li, R., Lu, D., and Gao, L. Run exact, rest compressed: Slot-efficient recurrent state caching for hybrid LLM serving. 
+
+arXiv preprint arXiv:2612.07603 , 2026b. URL https: //arxiv.org/abs/2612.07603 .Li, Y., Huang, Y., Yang, B., Venkitesh, B., Locatelli, A., Ye, H., Cai, T., Lewis, P., and Chen, D. SnapKV: LLM knows what you are looking for before generation. In Advances in Neural Information Processing Systems , 2024. doi: 10.52202/079017-0722. URL https://proceedings. neurips.cc/paper_files/paper/2024/hash/28ab4 18242603e0f7323e54185d19bde-Abstract-Confere nce.html .Lindenbauer, T., Slinko, I., Felder, L., Bogomolov, E., and Zharov, Y. The complexity trap: Simple observation masking is as efficient as LLM summarization for agent context management. arXiv preprint arXiv:2508.21433 ,2025. Liu, T. T., Wong, J. T. H., Xiao, C., Yang, B., Chen, H. M., and Zhao, Y. AgentKV: Phase-aware KV eviction for agentic LLMs. arXiv preprint arXiv:2609.14872 , 2026a. Liu, Y., Ji, J., An, L., Jain, R., Polatkan, G., Zhu, S., and Chang, S. Practical online KV cache compaction for LLM agents: An empirical study. arXiv preprint arXiv:2608.00902 , 2026b. doi: 10.48550/arXiv.2608.00 902. URL https://arxiv.org/abs/2608.00902 .Liu, Z., Yuan, J., Jin, H., Zhong, S., Xu, Z., Braverman, V., Chen, B., and Hu, X. KIVI: A tuning-free asymmetric 2bit quantization for KV cache. In Proceedings of the 41st International Conference on Machine Learning (ICML) ,2024. URL https://proceedings.mlr.press/v235 /liu24bz.html .Moschella, L., Manduchi, L., and Sener, O. Learning to evict from key-value cache. In Zhang, T., Dudik, M., Jaggi, M., Agarwal, A., Li, S., Schuurmans, D., Zhu, J., Berkenkamp, F., Dong, H., and Bietti, A. (eds.), Proceed-ings of the 43rd International Conference on Machine Learning , volume 306 of Proceedings of Machine Learn-ing Research , pp. 90470–90496. PMLR, 06–11 Jul 2026. URL https://proceedings.mlr.press/v306/mosch ella26a.html .Qwen Team. Qwen3.8-27B-FP8 model card. Hugging Face, 2026a. URL https://huggingface.co/Qwen/Qwen3. 8-27B-FP8 .Qwen Team. Qwen3.8-27B model card. Hugging Face, 2026b. URL https://huggingface.co/Qwen/Qwen3. 8-27B .SGLang Contributors. SGLang Mamba Radix cache and checkpoint management, 2026. URL https://github .com/sgl-project/sglang/blob/71de97b264b04dc d514cf904003028aefe9775c8/python/sglang/srt/ mem_cache/mamba_radix_cache.py . Source version v0.5.18. SGLang Team. Hybrid models meet SGLang: More than full attention. PyTorch Blog, 2025. URL https://py torch.org/blog/hybrid-models-meet-sglang-mor e-than-full-attention/ . December 3, 2025. Xiao, G., Tian, Y., Chen, B., Han, S., and Lewis, M. Effi-cient streaming language models with attention sinks. In 
+
+International Conference on Learning Representations ,2024. URL https://proceedings.iclr.cc/paper_ files/paper/2024/hash/5e5fd18f863cbe6d8ae392 a93fd271c9-Abstract-Conference.html .10 KV-Cheese: Proactive Learned KV Eviction for Long-Horizon Agents 
+
+Yang, S., Kautz, J., and Hatamizadeh, A. Gated delta net-works: Improving Mamba2 with delta rule. In Interna-tional Conference on Learning Representations , 2025. URL https://proceedings.iclr.cc/paper_files/ paper/2025/hash/4904fad153f6434a7bcf04465d4b e2cc-Abstract-Conference.html .Zhang, J., Zhu, Y., Sun, M., Luo, Y., Qiao, S., Du, L., Zheng, D., Chen, H., and Zhang, N. LightThinker: Thinking step-by-step compression. In Christodoulopou-los, C., Chakraborty, T., Rose, C., and Peng, V. (eds.), 
+
+Proceedings of the 2025 Conference on Empirical Meth-ods in Natural Language Processing , pp. 13307–13328, Suzhou, China, November 2025. Association for Com-putational Linguistics. ISBN 979-8-89176-332-6. doi: 10.18653/v1/2025.emnlp-main.673. URL https: //aclanthology.org/2025.emnlp-main.673/ .Zhang, Z., Sheng, Y., Zhou, T., Chen, T., Zheng, L., Cai, R., Song, Z., Tian, Y., Ré, C., Barrett, C., Wang, Z., and Chen, B. H2O: Heavy-hitter oracle for efficient genera-tive inference of large language models. In Advances in Neural Information Processing Systems (NeurIPS) , 2023. Zheng, L., Yin, L., Xie, Z., Sun, C., Huang, J., Yu, C. H., Cao, S., Kozyrakis, C., Stoica, I., Gonzalez, J. E., Barrett, C., and Sheng, Y. SGLang: Efficient execution of struc-tured language model programs. In Advances in Neural Information Processing Systems , 2024. doi: 10.52202 /079017-2000. URL https://proceedings.neurips. cc/paper_files/paper/2024/hash/724be4472168f 31ba1c9ac630f15dec8-Abstract-Conference.html .11 KV-Cheese: Proactive Learned KV Eviction for Long-Horizon Agents 
+
+A. Cross-Family Context Composition 
+
+Table 4 reports the full token-weighted breakdown of final resident context corresponding to Figure 1a across five open-weight model families, counting each logical token position once up to the final turn with each model’s official tokenizer. Alongside our closed-loop Qwen3.8-27B runs on SWE-Bench Pro and 1,995 public trajectories from NVIDIA Open-SWE-Traces v1.2 (Ahmad et al., 2026), we audit seven public mini-SWE-agent submissions on SWE-bench Verified (Jimenez et al., 2024; Chowdhury et al., 2024) from the official submission archive over a shared 32-task roster. Across all audited cohorts, tool observations alone consume 41.2%–58.1% of final resident context, and combined reasoning plus observations reach 69.2%–82.0% across full cohorts whenever harnesses preserve interleaved thinking across turns. 
+
+Table 4. Four-way breakdown of final resident context tokens (token-weighted %) and episode length distributions across closed-loop runs, NVIDIA Open-SWE-Traces v1.2, and public SWE-bench Verified submissions. 
+
+Cohort / Model (Interface) Init. (%) Think (%) Action (%) Obs. (%) Think+Obs (%) Median Max 
+
+Long-horizon closed-loop & public corpora (interleaved thinking retained) 
+
+SWE-Bench Pro · Qwen3.8-27B ( n=51 ) 1.74 39.87 17.15 41.24 81.11 101.4k 248.5k Open-SWE-Traces v1.2 ( n=1 ,995 ) 2.66 36.80 15.36 45.18 81.98 55.8k 253.9k Open-SWE-Traces v1.2 ≥100k ( n=373 ) 1.44 41.31 14.75 42.50 83.82 — 253.9k 
+
+SWE-bench Verified public submissions (native tools, reasoning retained) 
+
+DeepSeek-V3.2 · native tools ( n=20 ) 3.49 28.36 22.89 45.26 73.62 54.2k 96.2k GLM-5 · native tools ( n=30 ) 5.01 11.12 25.82 58.05 69.18 30.8k 73.4k 
+
+SWE-bench Verified public submissions (text-command harness, prior <think> stripped) 
+
+DeepSeek-V3.2 Reasoner · text ( n=32 ) 7.47 7.63 39.25 45.65 53.28 20.7k 59.9k GLM-4.6 · text ( n=31 ) 7.85 0.00 41.67 50.48 50.48 17.7k 38.6k Kimi-K2-Thinking · text ( n=32 ) 8.06 1.04 33.07 57.82 58.86 15.2k 71.7k MiniMax-M2 · text ( n=28 ) 4.76 0.98 36.33 57.93 58.91 30.4k 112.7k Qwen3-Coder-480B · text ( n=32 ) 7.29 0.00 38.56 54.15 54.15 18.5k 75.3k 
+
+B. Elastic Memory Pool Architecture 
+
+Figure 5 illustrates the single-namespace CUDA VMM elastic arena that migrates physical backing pages between attention KV blocks and recurrent-state slots at safe scheduler boundaries without invalidating tensor pointers or captured decode CUDA graphs. Fixed Virtual Addresses · Reserved Once at Startup (CUDA Graphs Bound Permanently)                     
+
+> Attention KV Virtual Range · 2LFA K/V regions (fixed base pointers) Recurrent-State Virtual Range (fi xed base)
+> State A · KV-Heavy (Long Context)
+> FA KV region (tail page) Mapped KV stripes
+> Recurrent (ext. page) Active states —(reserved, unmapped)
+> State B · State-Heavy (High Concurrency)
+> FA KV region (tail page) Mapped KV stripes —(unmapped) Recurrent (ext. page) Active states
+> Interior holes reused fi rst
+> new tokens stop growing KV tail
+> Full tail stripe empty, ref=0 & fence
+> (1 live slot in tail blocks donation)
+> Boundary: unmap KV tail
+> map P⋆to recurrent slot
+> State retired or safely evicted
+> (parked active states stay intact)
+> Boundary: unmap idle state
+> return VMM pages to shared arena
+> Map P⋆into KV tail
+> expand KV stripes on demand
+> Hot decode: zero VMM calls
+> P⋆(mapped)
+> P⋆(same VMM page)
+
+P⋆
+
+⇄
+
+> Shared GPU cap
+> A → B Need states B → A Need KV slots
+
+Figure 5. Elastic memory pool for hybrid models. Fixed virtual address envelopes preserve tensor pointers and decode CUDA graphs while physical VMM pages migrate between attention KV and recurrent-state pools at safe scheduler boundaries, with zero VMM calls during decoding. 
+
+12 KV-Cheese: Proactive Learned KV Eviction for Long-Horizon Agents 
+
+C. Trace-Replay System Overhead Breakdown 
+
+Table 5 breaks down mean GPU decode step latency, host-side selector boundary latency, excess re-prefill ratio, and peak VRAM under offline trace replay at C=16 and C=48 , corresponding to Figure 4. 
+
+Table 5. System overhead breakdown under offline trace replay at C=16 and C=48 (43 GiB/GPU cap). Decode is mean GPU decode step latency; Selector is host-side boundary latency; Re-prefill is excess recomputation ratio. Method C Decode (ms) Selector (ms) Re-prefill (%) VRAM (GiB) FULL -KV 16 33.6 — 6.44 41.4 Elastic F ULL -KV 16 32.1 0.0 0.00 28.0 Random 16 28.4 1.3 0.00 22.5 R-KV 16 30.2 77.0 0.00 25.3 
+
+KV-C HEESE (ours) 16 28.7 39.1 0.00 23.4 
+
+Elastic F ULL -KV 48 43.1 0.0 3.17 42.6 Random 48 40.9 1.3 0.00 36.2 R-KV 48 46.6 79.0 0.00 41.8 
+
+KV-C HEESE (ours) 48 42.1 23.6 0.00 38.1 
+
+D. Training Corpus and Two-Stage Distillation Recipe 
+
+Controller distillation freezes the BF16 Qwen3.8-27B backbone and updates only the 10 .18 M controller and arrival-projection parameters in two stages: 1. Stage 1 (Single-domain initialization). Distilled on < 2,000 multi-turn software-engineering trajectories from NVIDIA Open-SWE-Traces v1.2 (Ahmad et al., 2026). 2. Stage 2 (Multi-domain continuation). Continued on 2,600 multi-domain long-horizon trajectories (Table 6; 136 .5Minput tokens, 45 .3M supervised assistant tokens; median 43 ,781 , p90 102 ,536 , max 183 ,035 tokens), paired with a disjoint 48-trajectory development set (12 per domain). Training uses logical batch size 16 over 16 ,384 -token truncated BPTT segments with a warmup–stable–decay (WSD) schedule ( 1.5×10 −6 constant learning rate, cosine decay toward 10 −7 starting at step 785, with the learning rate frozen at step 1,000 before a second pass). 
+
+Table 6. Multi-domain Stage-2 distillation corpus (2,600 training trajectories; 136.5M input tokens). Domain Trajectories Sources Coding & Terminal 900 OpenCode (220), OpenHands (260), SWE-agent (280), Tmax/Nemotron Terminal (140) Search & Retrieval 650 DeepDive (200), OpenSeeker (450) Tools & Interactive Envs 650 Jupyter/FineEnvs (150), Nemotron Interactive (150), Nemotron Tool (150), Toucan (200) Long-Doc Multi-Turn QA 400 Constructed ledger (200) and repository-log (200) episodes 
+
+13 KV-Cheese: Proactive Learned KV Eviction for Long-Horizon Agents 
+
+E. Backbone Instantiation and Hyperparameters 
+
+Table 7 summarizes the core controller and serving hyperparameters on Qwen3.8-27B. 
+
+Table 7. Core controller and serving hyperparameters on Qwen3.8-27B under 2-way tensor parallelism. Component Hyperparameters Backbone layers 16 full-attention layers, indices {3, 7, . . . , 63 }; 4 global KV heads, dh=256 ; pre-RoPE BF16 keys and values. Arrival & GroupEncoder db=128 per layer (4.19M arrival-projection weights); 8-token groups, 8 heads, FFN width 1024, content width 512, summary width 256 (3.29M encoder weights). Dual-Delta memories S:512 × 512 and D:64 × 512 in FP32 (1.125 MiB/session total; 0.56M projection weights); cα=0 .008 ,
+
+ρema =0 .99 .Stage readout & scorer Stage context width 256 over latest 64 summaries (1.13M weights); candidate relation and MLP scoring head (1.00M weights); 512-token decision interval. Budget & protection (ρ0, ρ min , τ r ) = (1 .0, 0.4, 3.0) ; initial prompt protected up to 8,192 tokens; latest 32 tokens protected. Serving memory pool FP8 KV cache, 16 KiB/token/rank; FP32 recurrent state, ≈73.4 MiB/slot/rank; shared 28 GiB/rank VMM elastic arena with up to 63 recurrent-state slots. 
+
+F. Per-Round Hard-51 Breakdown and Checkpoint Robustness 
+
+Table 8 disaggregates the multi-round F ULL -KV, KV-C HEESE , and Sink+Recent Hard-51 runs from Table 1, alongside three rounds of the earlier checkpoint evaluated in Section 5.3. Default and Elastic F ULL -KV exhibit nearly identical interaction metrics, and both KV-C HEESE checkpoints reduce model turns, executed tools, Total Input, and delayed exact rereads relative to Sink+Recent in every individual round. In the batch wall-clock comparison of Section 5.3, Round 1 of the earlier KV-C HEESE checkpoint ran at full concurrency C=51 and finished in 2.80 h with 39 passes, compared with 7.06 h for 34 passes under Default F ULL -KV at C=6 and 3.43 h for 34 passes under Random at C=51 ; all elapsed times cover end-to-end rollout generation and tool execution while excluding offline patch grading. 
+
+Table 8. Per-round Hard-51 breakdown and checkpoint robustness. Rereads reports delayed exact read pairs / task-rounds containing a pair. Run / Pool Pass (/N) Turns Tools Total Input (M) Out (k) Tok/Pass (k) Rereads Default F ULL -KV 34/51 (66.7%) 67.9 90.4 5.32 64.0 96.0 0 / 0 Elastic F ULL -KV 32/51 (62.7%) 67.4 88.4 4.81 63.5 101.1 0 / 0 Sink+Recent Round 1 36/51 (70.6%) 84.7 104.7 7.53 65.4 92.7 64 / 21 Sink+Recent Round 2 38/51 (74.5%) 91.5 112.2 8.55 67.4 90.5 78 / 29 Sink+Recent Round 3 29/51 (56.9%) 89.4 109.7 8.26 63.5 111.7 67 / 26 KV-C HEESE (Primary) Round 1 36/51 (70.6%) 73.1 89.8 5.99 66.3 93.9 7 / 5 KV-C HEESE (Primary) Round 2 36/51 (70.6%) 71.5 90.4 5.79 66.6 94.4 21 / 12 KV-C HEESE (Primary) Round 3 34/51 (66.7%) 74.2 92.5 6.26 66.8 100.2 17 / 10 KV-C HEESE (Earlier) Round 1 39/51 (76.5%) 73.7 92.9 6.20 67.3 88.0 27 / 11 KV-C HEESE (Earlier) Round 2 32/51 (62.7%) 73.5 92.3 6.39 69.4 110.7 16 / 13 KV-C HEESE (Earlier) Round 3 35/51 (68.6%) 72.2 91.2 6.10 67.1 97.8 17 / 11 
+
+KV-C HEESE (Earlier) Pooled 106/153 (69.3%) 73.1 92.1 6.23 68.0 98.1 60 / 35 
+
+14 KV-Cheese: Proactive Learned KV Eviction for Long-Horizon Agents 
+
+G. Exploratory Zero-Shot Tight-Budget Stress Test 
+
+Figure 6 evaluates the frozen controller without retraining across ρmin ∈ { 0.30 , 0.20 , 0.15 } against Sink+Recent at matched concurrency C=11 on an 11-task Hard-51 subset solved under both the ρmin =1 .00 and 0.40 anchors; pass counts serve as a sanity check on this pre-solved subset while interaction cost tracks scaling from 59% to 84% realized eviction. At 
+
+ρmin =0 .30 and 0.20 , KV-C HEESE beats Sink+Recent on executed tools on all 11 tasks, widening its lead to 39.8% fewer tools and 45.8% lower Total Input at ρmin =0 .20 while keeping turns near the anchor at 81.3 vs. 134.5 for Sink+Recent, compared with 70.7 vs. 89.7 at ρmin =0 .40 . At ρmin =0 .15 , corresponding to 84% eviction, Sink+Recent drops to 9/11 solved while KV-C HEESE ’s own interaction cost begins climbing above the F ULL -KV anchor to 97.5 turns and 117.2 tools, indicating a practical zero-shot operating floor near ρmin ≈0.20 .0.40 59% 0.30 69% 0.20 79% 0.15 84% 80 100 120 140 160 180 
+
+> Tools / Task
+> Zero-shot
+> Full-KV: 108.8
+> −39.8%
+> 10/11 pass 9/11 pass
+
+(a) Executed Tools 
+
+> 0.40 59% 0.30 69% 0.20 79% 0.15 84% 4710 13 16
+> Total Input (M tokens)  Zero-shot
+> Full-KV: 7.20
+> −45.8%
+
+(b) Total Input  
+
+> 0.40 59% 0.30 69% 0.20 79% 0.15 84% 010 20 30 40
+> Reread Pairs (11 tasks)  Zero-shot
+> Full-KV: 0
+> 720 33 34 39514
+
+(c) Delayed Exact Rereads      
+
+> Budget Floor ρmin and Realized Eviction (%)
+> KV-Cheese (Ours) Sink+Recent Full-KV anchor ( ρmin = 1.0, 0% evict)
+
+Figure 6. Exploratory zero-shot tight-budget sweep on an 11-task Hard-51 solved subset at C=11 . Dashed horizontal lines show the FULL -KV anchor at ρmin =1 .00 with 0% eviction; ρmin =0 .40 is the trained anchor, and shaded regions evaluate the frozen controller across ρmin ∈ { 0.30 , 0.20 , 0.15 } without retraining. Every unmarked point solves 11/11 tasks; only KV-C HEESE at ρmin =0 .20 with 10/11 and Sink+Recent at ρmin =0 .15 with 9/11 miss any task. 
+
+15

@@ -1,0 +1,641 @@
+Title: Active Scene Graphs in CORTEX: a probabilistic cognitive architecture designed around active inference
+
+URL Source: https://arxiv.org/pdf/2612.17694v1
+
+Published Time: Mon, 14 Dec 2026 01:26:56 GMT
+
+Number of Pages: 41
+
+Markdown Content:
+# Active Scene Graphs in CORTEX: a probabilistic cognitive architecture designed around active inference 
+
+## Pablo Bustos 1* , No´ e Zapata 1 and Pedro N´ u˜ nez 1
+
+1RoboLab, Universidad de Extremadura, C´ aceres, Spain. *Corresponding author(s). E-mail(s): pbustos@unex.es; 
+
+Abstract 
+
+Scene graphs are a common representation of the environment for mobile robots, but the graph is usually a record that perception writes and planning reads: it rarely states how uncertain its nodes are, and it does not act to make them less so. We present the Active Scene Graph, in which the shared working memory of our CORTEX cognitive architecture is rebuilt under active inference. Each node is the belief of a concept agent, which estimates the geometry of its instances by minimising free energy and publishes the view that would most reduce their uncertainty as an offer priced by its expected information, so that one controller ranks the offers of all concepts on one scale. Long-term memories of rooms and objects extend the graph beyond the sensor horizon, and the robot’s sensor mounts are represented as beliefs in the same graph. In simulation, the offers of the room and door concepts lead the robot to build non-convex rooms from scratch and to lay out a three-room home from an empty memory, and a room it already knows is recalled instead of duplicated. On the physical robot, the offers of the objects move the robot from one object to the next, and errors injected into the mounts of its LiDARs are recovered from recordings of its ordinary driv-ing. An audit against the design principle supports estimation and pricing by one principle, but finds the object agents over-confident, so their offers cannot yet be trusted to deliver the information they promise. 
+
+Keywords: active scene graphs, active inference, cognitive architecture, scene graphs, mobile robots 
+
+1arXiv:2612.17694v1 [cs.RO] 10 Dec 2026 1 Introduction 
+
+A robot that lives in a home has to know what is around it and how sure it is of each thing: how many chairs there are, whether the kitchen door is open, which room it is in and even where its own camera is mounted. The confidence attached to each belief tells the robot where to look next and what it can safely do. Three-dimensional scene graphs have become the usual way of representing this knowledge [1–4]. In these systems the graph is a record, written by perception and read by planning. It usually holds no estimate of its own uncertainty. When it is incomplete, something outside it has to fill the gaps, whether that is an exploration module, a task planner or a person with a joystick. 
+
+cortex is our cognitive architecture for robots [5, 6]. It is made up of agents, which are separate processes that each do one job, such as localising the robot or tracking a class of objects. The agents never call each other. They communicate only by reading and writing on shared graphs, which we call the memories [7]. The working memory represents the present. Its nodes are the robot, its rooms and the objects around it, and its edges carry the relations between them. Longer-lived memories are graphs of the same kind. All of these graphs are replicated across processes and guarantee eventual consistency [8, 9]. The work presented in this paper rebuilds cortex around active inference [10, 11]. In active inference, perception and action minimise one quantity, the free energy, which bounds how surprising the observations are under the robot’s model of the world. Perception changes the beliefs so that they explain the observations, and action seeks the observations that would most reduce the uncertainty of those beliefs. The shared graph and its agents remain, but the graph is now fully probabilistic. Each belief is held by the agent that minimises its free energy. In the model, how many objects and rooms exist is decided by a difference of the same free energy, and the deployed system still takes some of these decisions by other rules (Section 8). Each belief that a view could improve publishes that view as an action the robot may take, priced by the information it is expected to add, and a single controller chooses among all such actions. Exploring a room and looking again at an object are therefore not separate modules but offers of the concepts concerned, and the parameters of the body are beliefs in the same graph. Four terms are used in a precise sense throughout. A concept is the model of one class of thing (a table, a door, a room, the robot’s body) together with the beliefs held under it. A concept agent is the process that maintains one or more concepts, and an 
+
+instance is one individual of a concept, held as one node of the graph. An instance asks to be acted on by publishing an offer , an action together with its expected value. The working memory, whose nodes carry their own uncertainty and publish offers, is what we call an Active Scene Graph . The term comes from a workshop paper on a few simulated concepts [12]. Fig. 1 shows an Active Scene Graph built by the physical robot in the laboratory, both as a graph and projected into the robot’s camera. 
+
+Platform 
+
+The physical robot, Shadow, is a differential-drive robot built in our laboratory [13]. It carries a forward RGB-D stereo camera, a 360 ◦ camera and two LiDARs, and its 2Fig. 1 An Active Scene Graph built by the physical robot in the laboratory. Top: The graph in three dimensions, showing the room’s walls and floor, a door, and the instances of each object class at their estimated poses. The upper rings mark two object arrangements (meta-concepts), a dining set and a kitchen, and the robot appears as Shadow . Bottom: The same beliefs projected into the robot’s 360 ◦ camera, showing the room’s outline in red and blue, and doors and objects as bounding boxes of their estimated geometry. 
+
+perception hub runs an open-vocabulary instance segmenter [14] and a dense semantic segmenter [15]. The twin is a model of the same robot and of the physical apartment in the Webots simulator, with the same sensors simulated (Online Resource 1, Sect. S11). 
+
+Contributions 
+
+The main contribution is a representation that acts. In an Active Scene Graph, each belief states its own uncertainty and proposes the views that would reduce it. A controller turns these proposals into motion, the new observations change the beliefs, and the changed beliefs propose new views. The contributions of this work can be summarised in four points: 
+
+• The Active Scene Graph. Every concept agent estimates the geometry of its instances by minimising free energy, and every concept that a view can improve publishes epistemic offers priced from its own posterior, so that one controller can 3rank the offers of all concepts by the information they are expected to add (Sections 3 and 5). 
+
+• The architecture rebuilt around it. The concept agents share one lifecycle, long-term memories of rooms and objects extend the graph beyond the sensor horizon, and the protocols between agents are model-checked (Sections 4 to 7). 
+
+• The body as a belief. The robot’s sensor mounts are beliefs in the same graph as the scene, learnt from ordinary driving with no calibration manoeuvre ( §6.2). 
+
+• A deployment in a simulated twin and on a physical robot, audited against the principle. In the twin, the robot builds non-convex rooms from scratch, moved inside each room by the offers of the room and its doors, archives each room it leaves, and recalls a room it enters again instead of duplicating it. About three quarters of the objects are held at the end of a tour, nearly every one of them by a single instance. On the physical robot, the objects’ offers move the robot to look at them, and errors injected into the sensor mounts are recovered from recordings of ordinary driving. Memory across rooms has not yet been shown on the physical robot. Several decisions of the deployed system still follow other rules, among them the creation of instances, which uses a count that stands in for the free-energy comparison, the price of the room’s offers, which is not computed from the room’s posterior, and the choice of the next room, which uses a fixed rule. Section 8 lists them. We do not claim that the design is more accurate than a well-built heuristic. We test whether building a part by the principle costs accuracy ( §9.1). The audit separates two properties. Estimation and the pricing of offers follow the principle. Comparing prices on one scale also requires that a price predicts what its view delivers, which holds only if the agent’s declared uncertainty matches its errors, the robot reaches the view, and the agent updates its belief there. In the runs reported here no object agent was shown to meet all three conditions, so the prices of different agents cannot yet be compared on one scale. Section 2 places the work. Section 3 states the model and the objective, and Section 4 the agents, the substrate they run on and the interface through which a lan-guage model reads the graph. Sections 5 to 7 describe the concepts, the room and the body, and the memories. Section 8 lists where the deployed system departs from the model, Section 9 gives the evidence, and Section 10 its limits. Online Resource 1 holds the lifecycle audit, the design decisions argued in full, and the material of a longer version that this paper leaves out (Sect. S10). 
+
+# 2 Related work 
+
+This section compares the work with the research most closely related to its contribu-tions. Every capability of cortex has precedents, which Online Resource 1 (Sect. S4) summarises in a table. 
+
+Scene graphs as representations 
+
+Three-dimensional scene graphs layer a map into objects, places, rooms and build-ings [1–3], and open-vocabulary versions attach language features to the nodes [4, 16]. 4Situational graphs make walls and rooms factors in the SLAM estimator [17]. Several systems model change, by estimating whether a feature or an object is still present, pre-dicting where it has moved or testing its volume on revisits [18–22], and In4Graph also recognises human–object events [23]. Belief Scene Graphs add expected objects to a partial graph with a probability each [24]. Probabilistic Scene Graphs define the graph as a posterior over structure and geometry and hold each object as a Gaussian, with the structure fixed by the segmenter and the trajectory given [25]. SCOUT chooses views by the expected gain in label certainty, coverage and travel cost, in a planner outside the graph and over a given occupancy map [26]. Active scene graph genera-tion selects viewpoints from the partial graph and sends the robot towards regions of high semantic uncertainty [27, 28], and Remember with Confidence scores the seman-tic uncertainty of each object in a spatio-temporal memory and chooses views to refine the most uncertain ones within a query budget [29]. PUF fuses detections into the nodes of an online scene graph by probabilistic association and accumulates their class evidence [30], and belief-based planning over a hierarchical scene graph scores exploratory macro-actions by rollouts [31]. In these systems the views are chosen by a planner that reads the graph. In most of these the graph is a record that perception writes and planning reads, and open-vocabulary pipelines admit a node when counts pass thresholds [32]. In none of them is the existence of a node a posterior that the node itself acts to resolve. An Active Scene Graph differs from all of them in that each node prices its own views from its posterior, in one unit shared by every concept. 
+
+Existence of objects and rooms 
+
+Random-finite-set and Bernoulli filters carry a birth and death intensity or a prob-ability of existence per target and weigh a missed detection by the probability of detection [33, 34]. Object-level SLAM holds each object as a landmark with a shape model, a known mesh in SLAM++ [35], a dual quadric in QuadricSLAM [36] and a cuboid in CubeSLAM [37], and estimates the objects jointly with the camera trajec-tory. In these systems the detector decides which objects exist, and the association of detections to objects is fixed by a heuristic or, in probabilistic data association, treated as a latent variable [38]. cortex also holds each object as a parametric shape with class priors on its extent, but it does not leave existence to the detector. In the model of cortex , whether an instance exists is decided by a free-energy comparison of the model with it and the model without it ( §3.3). In active inference, structure learning is Bayesian model selection, expansion and reduction [39, 40]. 
+
+Active inference in robotics 
+
+Active inference has been applied to robot navigation with places or learnt latents as hidden states [41–43], up to AIMAPP, which builds a topological map online and plans exploration and goals with one expected free energy on a real robot [44]. Closest to the concepts of cortex , Van de Maele and colleagues give each object a generative model of its own and choose viewpoints by expected free energy [45]. cortex shares the objective and the treatment of structure as model selection, but its hidden states are concepts held where other agents can read them, at the cost of a hand-written generative model per kind of thing. 5Active perception and self-calibration 
+
+Frontier exploration drives the robot to the boundary of known space [46], and information-based exploration chooses the view that most reduces the entropy of the map [47, 48]. The epistemic value of a view is the expected information gain of Bayesian experimental design [49]. No run of this paper sets a preference C, so the deployed controller ranks information gain less a cost of travel, as information-based exploration does. In cortex the offers are part of the representation, and each is produced by the owner of a belief. Calibration from ordinary motion is done inside the estimator or in a separate factor graph [50–52]. We found no system that keeps the body’s parameters as beliefs in the same scene graph as the objects and rooms. 
+
+Cognitive architectures 
+
+Soar and ACT-R/E divide memory into working, episodic, semantic and procedural stores [53, 54], and their working memory is symbolic. Agents that share a store and a controller that chooses among their proposals follow the blackboard pattern [55], and votes to a central arbiter [56] or competition for activation [57] are earlier forms of the arbitration in cortex , where each proposal carries a price in nats (natural units of information). Language models have been grounded in a scene graph read as a snapshot [58, 59], while in cortex a language model reads the live posteriors through tools. cortex itself grew from the RoboComp framework [60] and a graph that joined geometric and symbolic knowledge [7], through its distributed graph [5, 9] and our concept agents for rooms and doors [61]. 
+
+# 3 Probabilistic model 
+
+This section states what cortex computes, before Section 4 says which agents com-pute it. The robot’s belief about the scene is a factorised posterior ( §3.1). Each factor is fitted by minimising its free energy ( §3.2), and in the model a difference of the same free energy decides how many objects and rooms exist ( §3.3). Action is chosen by the expected free energy, in the same units ( §3.4). Where the deployed system still departs from the model is listed in Section 8, once its parts have been described. The model says nothing about scheduling, transport or the order in which agents write, which are matters of the implementation. 
+
+## 3.1 Factorised posterior 
+
+A robot in a home holds beliefs about things it does not know in advance: how many tables there are, where each one stands, whether a door is open, where the robot itself is and what shape the room around it has. For one class c of objects, each instance 
+
+i ∈ I c has a geometry θi (for a table, the centre, height, width, depth and yaw of a box) and an existence ϵi ∈ { 0, 1}, whose belief is held as the log-odds ℓi. The robot follows a trajectory X, the room has a geometry R, and the data are camera masks with three-dimensional support points, LiDAR sweeps and odometry. The index set Ic
+
+is not fixed: how many instances exist is as much an unknown as where they are. The full joint density and its factor graph are given in Online Resource 1 (Sect. S10.2). 6The posterior is intractable, and cortex approximates it with a density q that factorises as 
+
+q(S) = ∏︂ 
+
+> n
+
+q(en)∏︂ 
+
+> k
+
+q(︁ rk | ea(k), e b(k))︁ , (1) where S is the state of the world the robot believes in, with one factor per entity en
+
+and one per relation rk between two of them. This is the sense in which the working memory of cortex is a scene graph: it is a structured approximation to a posterior. Each node carries the sufficient statistics of its factor, 
+
+n =(︁ cn, μ n, Σn, ℓ n, w n)︁ , (2) that is, its class, the mean and covariance of its geometry, its existence log-odds and the identity of the agent that writes it. Each geometric edge carries a rigid transform with a timestamp and a covariance. The graph stores beliefs with their uncertainty, and not sensor data, because every consumer needs that uncertainty: the controller prices an action by the covariance it would shrink, and the memory weighs a recalled room against a new one. Because each factor has its own model, sensors and rate, each can be maintained by its own process. The factorisation also separates what exists, a question about the index set, from 
+
+where it is, a continuous refinement. If existence were decided inside the continuous estimator, the estimator would have to carry one graph per hypothesis. Objects and the robot’s pose are coupled through the sensors, but cortex uses that coupling in one direction only: the pose and its covariance enter every object’s estimate, and objects do not correct the pose, so that a false object cannot pull the robot’s localisation. 
+
+## 3.2 Perception as free-energy minimisation 
+
+Each concept agent minimises the variational free energy of its own factor, an upper bound on surprise that is tight when q equals the true posterior [10, 11]. Under mean-field and hard-matching assumptions (Online Resource 1, Sect. S10.2), the bound separates by class and by instance. The local objectives are not shown to bound the surprise of the joint model (Section 10). The term that an agent of class c owns for its instance i is 
+
+Fi = Eq[︁ − ln P ( ¯Zi | θi, ˆX)]︁ ⏞ ⏟⏟ ⏞
+
+> accuracy
+
++ DKL [︁ q(θi) ∥ P (θi | ϵi=1) ]︁ ⏞ ⏟⏟ ⏞
+
+> complexity
+
+, (3) where ¯Zi are the points associated with instance i, ˆX the estimated robot pose at capture and P (θi | ϵi=1) the prior on the geometry of an instance that exists. An agent keeps the geometry that best explains the points it has assigned to an instance while departing least from what it expected before it saw them. Each agent writes only an error function and its Jacobian. A shared Gauss–Newton engine minimises (3) and publishes the inverse Hessian as the covariance, so every concept holds a Laplace posterior, a Gaussian whose covariance is the curvature of the fit. The accuracy term is a mixture of object surface, clutter and known wall, so an outlier costs a finite, modelled amount and is not cut. 7Effects that a conventional system handles with thresholds, such as range and motion blur, enter as covariance. The error in the robot’s pose shifts every point of a frame together and does not average down, which caps what one frame can contribute (Online Resource 1, Sect. S10.3). Deep networks enter the model only as likelihoods. A detection carries no prior, no persistence and no identity, because the concept supplies these. A detector’s silence lowers the belief only in proportion to P (detect | v), the probability that the detector would have seen the instance from the viewpoint v, which each concept models over the visible fraction of the instance and its range. 
+
+## 3.3 Structure selection by free-energy comparison 
+
+In a tracker the index set grows when a detection has been seen in k of the last n
+
+frames [33], and in a scene graph when a detector’s score crosses a value. In the model of cortex the index set is inferred. Deciding whether an object exists is a comparison between the world with n instances of the class and the world with n + 1, made in the free energy that the agent is already minimising: ∆F = F (n+1) − F (n) = Eq[︁ − ln P ( ¯Z | θ1: n+1 )]︁ − Eq[︁ − ln P ( ¯Z | θ1: n)]︁ ⏞ ⏟⏟ ⏞
+
+> change in accuracy, negative when the new instance explains evidence
+
++ DKL [︁ q(θn+1 ) ∥ P (θn+1 | ϵn+1 =1) ]︁ ⏞ ⏟⏟ ⏞
+
+> complexity of the new instance
+
+.
+
+(4) In the model a new instance is born when ∆ F < 0, that is, when the evidence it would explain is worth more, in nats, than the cost of describing one more object. The second term is the complexity that (3) already charges every live instance, and it stops the model from explaining every stray mask with a new object. In F (n) the evidence that no live instance explains is scored by the clutter likelihood of the residual concept ,which holds whatever no other concept explains, so the hypothesis that nothing new is present has a likelihood of its own. Eq. (4) has no prior on the number of instances. Removal is the reverse comparison. Bayesian model reduction [39, 40] scores the model with instance i against the model without it, using the existence evidence the instance has accumulated. In the model, birth and death are measured by the same quantity in the same units, so an object cannot be born on evidence that would not have kept it alive. In the model, room identity ( §7.1) and the edits of a room’s outline ( §6.1) are decided by the same comparison. Section 8 lists which of these decisions the deployed system takes by it. 
+
+## 3.4 Action selection by expected free energy 
+
+Perception minimises free energy with respect to beliefs, but the free energy of the present is not a function of action. Action needs an objective over the future, which 8is the expected free energy of a policy π,
+
+G(π) = − Eq(oπ )[︁ ln C(oπ )]︁ ⏞ ⏟⏟ ⏞
+
+> pragmatic
+
+−(︂ H[q(s)] − Eq(oπ )[︁ H[q(s | oπ )] ]︁)︂ ⏞ ⏟⏟ ⏞
+
+> epistemic
+
+, (5) where q(oπ ) is the predicted distribution of outcomes under π, C is a prior preference over outcomes, and the second term is the expected information gain [11, 62]. A policy therefore scores well when it is expected to lead to outcomes the robot prefers, or to tell it most about what it is unsure of. Both terms are in nats, so in the model the trade between exploring and pursuing a goal needs no weight between the two terms. The deployed controller adds a cost of travel and a commitment to the offer being executed, which are constants in nats, and two further constants described in §8 (Table 1). 
+
+cortex uses (5) in two regimes that differ only in C. When C is flat , only the epistemic term survives. This is the always-on regime, in which the robot moves so as to represent the world and keep the representation true. When C is sharp over a goal, such as “the robot in the kitchen”, the pragmatic term dominates, and in the model an epistemic action off the route is taken when its information gain exceeds the cost of the detour, in the same units. This second regime is designed, and no run in this paper uses a sharp C (Section 8). Each concept publishes the epistemic value of a viewpoint v from its own posterior as 
+
+E[∆ H]( v) = P (detect | v)∑︂  
+
+> j
+> 12
+
+log (︂ 1 + Ij (v)Λj)︂ , (6) where Λ j is the precision already held and Ij (v) the Fisher information that the view adds, both along the principal axes of the current covariance. This is exact when the added information is diagonal in that basis and an approximation otherwise, which by Hadamard’s inequality never understates the gain. The price is conditional on the robot reaching v and on the agent updating there. The value of a view is the reduction in uncertainty it would bring if the instance were detected, multiplied by the probability of detecting it. A belief that has lost precision therefore publishes a more valuable offer, and a belief that is nearly resolved publishes a less valuable one. Table 1 lists every term that the controller ranks, with the agent that produces it. Prices from different agents can be added only if each agent’s declared uncertainty is right. 
+
+# 4 Agents and substrate of CORTEX 
+
+Section 3 stated what cortex computes. This section describes the system that com-putes it at two levels. The functional level is the set of agents that the model calls for (§4.1). The infrastructure is the distributed software on which they run, which owes nothing to active inference and comes mostly from earlier versions of cortex [5, 8, 9] (§4.2). The protocols that keep the agents consistent are given last ( §4.3). Fig. 2 shows both levels, and Fig. 1 shows a graph that the agents built on the physical robot. 9Table 1 Every term the controller ranks is, in the model, a log-probability, produced by the agent that owns the corresponding belief. †Deployed today as a hand-set constant standing in for this term ( §8). 
+
+Term Price (nats) Producer 
+
+Epistemic value P (detect) ∆ H, Eq. (6) each concept, from its own Σ Precondition log p(precondition), e.g. 
+
+p(door open) the producer of a pragmatic offer Task preference − log C(oπ ) the mission Navigation cost † growth of pose entropy along the path controller Commitment † expected loss of abandoning the offer being executed controller Value of verifying existence † a floor on the epistemic value of an instance whose existence is in doubt each concept Weight of the room’s offer † the room’s gain scaled while another concept’s offer is published or being executed controller 
+
+## 4.1 Kinds of agent 
+
+An agent is a separate process with one job. Table 2 lists the kinds of agent, the part of the model each one implements and what each may write. Two rules hold for every functional agent. First, each factor has one writer. A node carries the identity of the agent that writes it (2), and a concept agent writes only its own instances while every other agent reads them. This rule makes the factorisation (1) hold across processes, and it is meant to let a new class of object be added as a new concept agent alone. Second, only concept agents decide what exists. The perception hub reports likelihoods, and it never tracks or merges detections. A hub that did would be a second source of belief that nothing could audit, so every decision about what exists is taken in a concept, under the lifecycle of Section 5. 
+
+## 4.2 Shared substrate 
+
+Every graph, the working memory and each long-term memory alike, is typed and directed, and every agent that uses it holds a full local replica [8, 9, 60]. Agents publish changes over DDS (the Data Distribution Service, a publish–subscribe middleware standard), and the replicas merge without conflict, attribute by attribute [63], with no central server and no messages between agents. Geometric edges carry a rigid transform with a timestamp history and a covariance, so the scene graph and the robot’s frame tree are one structure, and any pose is a query that names two frames and a time. Sensor streams do not go through the graph. They travel on a separate media plane over shared memory, so the graph, which carries only beliefs, stays small enough to replicate. Below the agents, one driver per device publishes in its own frame and takes no decisions. 10 COGNITIVE LEVEL SUB-COGNITIVE LEVEL 
+
+Working memory 
+
+replicated graph of beliefs root room robot body camera LiDAR IMU door table offer person rigid transforms 
+
+LTSM rooms, passages; own graph Episodic memory commitments, effects LTOM individuals, names Room concept localiser, outline Door concept Object concepts 9 classes Human concept Residual null hypothesis Meta-concepts dining set, kitchen Language agent local VLM, on board Self-calibration body beliefs Robot concept frame tree, bridge Perception hub DNNs → likelihoods Controller ranks offers by G
+
+> tools
+
+Media plane own DDS domain · shared memory · zero-copy · descriptors on sensor nodes          
+
+> LiDAR
+> stereo camera 360 ◦
+> camera LiDAR upper LiDAR lower IMU base ZED Ricoh Helios Bpearl IMU 9DoF motors
+> velocity commands
+
+drivers devices 
+
+Fig. 2 The cortex architecture. At the cognitive level, every process is a peer of the working memory (centre), the replicated graph of beliefs whose miniature shows the robot’s frame tree, the room with its concepts, a person and an offer. Concept agents (blue; stacked boxes own many instances) and memory agents (green) read and write it, and each memory agent keeps a graph of its own on the same distributed substrate. The language agent (plum) reaches the working memory and every memory through tools. The robot concept and its self-calibration agent (the two agents of one concept, §6.2), the perception hub and the controller (terracotta) connect beliefs to the body: sensor streams rise on the media plane (blue arrows) and velocity commands go down to the base (terracotta). Grey arrows are reads and writes of the working memory. The coloured agents are the functional level ( §4.1); the graphs, the media plane and the drivers are the infrastructure ( §4.2). 
+
+## 4.3 Presence, ownership and protocols 
+
+Each agent declares the peers it requires and the nodes it owns, and publishes a heartbeat as a node in the graph, so that ownership is enforced at run time, also when an agent crashes or is restarted while the robot runs (Online Resource 1, Sects. S10.10 and S10.11). During development, the failures that took longest to find came from the order in which several agents acted, not from inside one agent. Whenever several agents must complete a sequence together, the sequence is therefore written as a protocol, kept as single-writer facts in the working memory, and model-checked in TLA+ [64] before it is trusted. There are three: presence and ownership, the claim of an offer by 11 Table 2 The kinds of functional agent, the part of the model of Section 3 each one implements, what it writes, and where it is described. Every agent may read every graph. 
+
+Agent Implements Writes Where 
+
+Concept (one per generative model) factors of (1); birth by accumulated evidence, death by ∆ F (4); epistemic and pragmatic offers its own instances, their relations and their offers 
+
+§5, 6 Robot concept the body’s factor: frames, mounts, motion model; base parameters estimated in the room concept, mounts by a self-calibration agent the body-to-sensor edges §6.2 Residual concept the null of (4): clutter likelihood of unexplained space residual occupancy §5.2 Controller choice of action by expected free energy (5) the claim on one offer; velocity commands 
+
+§5.3 Memory (spatial, episodic, object) priors beyond the working memory in space, time and identity; room identity by passage and geometric evidence its own graph; restored beliefs §7Perception hub likelihoods from deep networks mask nodes §5.4 Language reads the whole model; task preference C (designed, not set in the runs of this paper) missions §4.3 
+
+the controller, and the transition from one room to the next. A model of the room transition as the code stood reproduced two live bugs, and the redesigned crossing (§7.1) was checked before its C++ existed. Each check guarantees that the facts the agents write are consistent whatever the perceptual verdict, and not that the verdict is right. Online Resource 1 (Sect. S9.2) gives what each model covers and what it leaves out. 
+
+Language interface 
+
+A local vision-language model is a cortex agent that reads the graph, including its uncertainties, through 32 tools, and writes the robot’s tasks as missions in a small language whose predicates are over beliefs. In the design a mission enters the objective as a sharp preference C in (5), which no run of this paper sets. This paper makes no claim about the language layer, which is described in Online Resource 1 (Sects. S2 and S10.7 to S10.9). 12 5 Concepts, objects and affordances 
+
+In cortex every belief about the world, whether about a table, a door, a room or the robot’s own body, is held by a concept. The concept agent owns one factor of (1), keeps it consistent with the evidence by minimising (3), and publishes what the robot could do to improve it. Every concept follows one fixed pattern, the lifecycle , which says what a concept may do to the shared graph and in what order. The pattern is meant to let a new class of object be added by supplying only its generative model. One agent, the cabinet’s, showed a limit of this ( §9.4). This section states the lifecycle (§5.1), the catalogue built from it ( §5.2), the offers through which concepts ask to be acted on ( §5.3), and how objects are born from the camera’s evidence ( §5.4). 
+
+## 5.1 Concept lifecycle 
+
+An instance starts as a private hypothesis of its agent, with no node in the graph, and once born it is a node with a belief over its geometry and an existence log-odds. Five stages govern its life, and they are implemented once, in a library that every concept agent links. 
+
+CREATE. An instance is born when its accumulated evidence reaches a fixed count, which stands for ∆ F < 0 (4) under an assumed rate of false detections ( §8). Identities are never reused, so a reference to a removed instance cannot point to a new one. 
+
+UPDATE. A frame moves geometry only if it shows enough of the instance, in the reliable region of the sensor, without motion smear. A frame that fails these tests is used for prediction only. 
+
+REMOVE. An instance is removed only on evidence and not by a count of missed detections, because a miss can be due to occlusion. Observed absence where the instance should be visible counts against it, weighted by P (detect) and only along lines of sight that clear the walls. Occlusion, being out of view and never having been looked at leave the belief unchanged. Instances are also deleted, with no verdict on their existence, when the robot leaves their room, and the long-term object memory keeps them ( §7.2). 
+
+HISTORY. Process noise is written as Q = eζ , and the log-volatility ζ is inferred. It rises when measurements surprise the instance more than its covariance predicts and falls when they surprise it less. 
+
+OWNERSHIP. Each node has one writer, which is the only agent allowed to delete it ( §4.3). CREATE and REMOVE act on the index set, UPDATE on the accuracy term, HIS-TORY on the transition prior and OWNERSHIP on the factorisation, so the lifecycle gives the rules by which the model may change at run time. The stages are kept in shared code, and most agents are audited against them stage by stage (Online Resource 1, Sect. S1). To add a concept, a developer supplies an error function and its Jacobian, its sensors and its offers. 13 5.2 Concept catalogue 
+
+The catalogue covers ten household classes, the door and the room, and with the residual and the robot it makes 14 concepts. The person is not evaluated in this paper. Most classes are rigid and countable, and they are modelled as an oriented box or a cylinder with class priors on its extent, so that one agent can serve several classes. Table 3 lists the concepts used in this paper. For each it gives the generative model and the offers it publishes. Every concept that a view can improve publishes an epistemic offer. Two concepts publish none, for reasons given below. Further concepts, including people and arrangements of objects, are described in Online Resource 1 (Sect. S10.5).  
+
+> Table 3 Concepts used in this paper. Every one implements the same lifecycle. The epistemic offer in the last column is priced by (6) from the concept’s own posterior, except the room’s ( §8).
+
+Concept Generative model Offers (epistemic in italics) 
+
+room rectilinear outline read from an occupancy map, then localised against; edits by ∆ F (§6.1) 
+
+standpoint that would complete the outline 
+
+door aperture in a wall; posterior over the leaf angle; p(open) approach, open, cross; 
+
+look 
+
+table oriented box, 6 parameters, full covariance 
+
+viewpoint 
+
+chair pose against a template; four-fold yaw resolved by the backrest 
+
+viewpoint ; approach bottle cylinder with velocity viewpoint ; grasp refrigerator box flush against a wall; door seam fixes yaw 
+
+viewpoint ; open bed, nightstand, toilet oriented box with class priors on its extent, one agent program for the three classes 
+
+viewpoint 
+
+hood box hanging below the wall cabinets; agent adapted from the refrigerator’s 
+
+viewpoint 
+
+cabinet run of boxes along a wall viewpoint (left out of the main object tour, run in others) person position on the floor, tracked; not evaluated in this paper –residual occupancy of whatever no other concept explains; the null hypothesis none robot frame tree, sensor mounts, motion model ( §6.2) none 
+
+14 Residual 
+
+The residual concept is the null hypothesis of (4). It holds an occupancy field and, at read-out, subtracts what every other concept explains, each weighted by the probabil-ity that its own covariance assigns to the cell. What remains is what the robot has not yet explained. The residual is the safety layer, because an obstacle does not need to be recognised to be avoided, and it is the evidence from which new instances are born. It publishes no offer, because it has no geometry that a view would make more precise. 
+
+Door 
+
+The door is an articulated object. Its p(open) is read from the posterior over the leaf angle. Its offers to approach, open and cross it are pragmatic, and its offer to look at the leaf is epistemic. 
+
+## 5.3 Affordances as priced offers 
+
+A concept asks to be acted on by publishing an affordance , in the sense of an action that the environment makes possible for the robot [65, 66]. It is a node attached to its instance that states the view or action wanted, its value, how execution is monitored and what counts as completion. What the node proposes to the controller is an offer .Epistemic offers are priced by (6). Pragmatic offers, such as opening a door, carry a precondition read from the graph as a probability. In the design, during a mission they also carry a value from the preference C of (5). No run of this paper sets a preference, and a pragmatic offer enters the controller only as the single entrant of a mission step (§8). The producer states what it wants in its own frame, and the controller decides where the robot goes. Producers do not publish world poses, because a producer cannot know, for example, that a chair blocks the face of the object it wants to see. Three examples show the range. While a room is being built, its offer is the stand-point that would reveal the most unknown floor ( §6.1). An object’s offer is a viewpoint from which its covariance would shrink most. Its value rises when the belief loses pre-cision, for instance after the robot has been away and the log-volatility of HISTORY has grown. The door’s offers to approach, open and cross it lead the robot from one room to the next. 
+
+Selection 
+
+One generic controller ranks all offers in every cycle by 
+
+a⋆ = arg min  
+
+> a
+
+G(a), G(a) = cost( a) − E[∆ H]( a) − pragmatic( a), (7) the one-step form of (5), with its terms priced as in Table 1. The deployed controller scores each offer by its gain less 0.2 nats per metre of straight-line distance to the viewpoint, adds the commitment to the offer being executed, and takes the best. A one-step choice is greedy, and a two-step policy that scores each candidate with its best follow-up is designed but not deployed (Online Resource 1, Sect. S9.4). The controller claims the winning offer and executes it with one of a few motion primitives until the offer’s completion predicate holds. A producer’s gain falls as its covariance 15 (a) (b) 
+
+## (c) (d)   
+
+> Fig. 3 Masks and beliefs from one frame on the physical robot, in the dining area. (a) The frame of the forward RGB-D camera. (b) The camera’s point cloud, coloured by the masks that the perception hub published for this frame and labelled with the class and the score. (c) Top view in the room frame: the boxes of the instances that these masks fed, at their current estimates. (d) The same beliefs projected into the robot’s 360 °camera.
+
+shrinks, unless it sits at the floor that Section 8 lists for instances whose existence is in doubt, so an offer that is nearly resolved loses value and is overtaken by others, and interruption needs no rule beyond the commitment price of Table 1. The controller has no knowledge of specific concepts, so it ranks the offers of a new class without being told what the class is. 
+
+Affordance claim 
+
+A small state machine on the affordance node records the offer and which agent has claimed it. Its invariants are model-checked (Online Resource 1, Sect. S9.2): no transition has two owners, hand-over is atomic, and at most one offer executes at a time. 
+
+## 5.4 Instance birth from camera masks 
+
+The perception hub runs two networks on the frames of the forward RGB-D camera, at 17–22 Hz in the logged runs: an open-vocabulary instance segmenter and a dense semantic segmenter that supplies masks for what the first misses. Each frame becomes one mask node per mask in the working memory (Fig. 3), with its label and score, support points and the motion of the camera during exposure. No gating is applied at the hub. The concept moves the points into the room frame through the transform at the capture time and adds that transform’s uncertainty to them. 16 Detections are assigned to live instances by the mode of the matching. A detection that no instance explains opens or feeds a provisional instance, a private hypothesis with no node. Its weight is the detector’s score attenuated with range, raised where the residual concept reports unexplained occupancy and lowered where another concept claims the place. The instance is born when this weighted evidence reaches a fixed count. The count stands for the comparison of (4) against the residual’s null, under a rate of false detections that is assumed rather than measured ( §8). 
+
+Top-down evidence 
+
+A detector’s score may cross its threshold and fall back, and nothing may be reported when the object fills the image. If each lapse counted as absence, real objects would be removed. Each live instance therefore predicts how it should look in the current image and tests the prediction. Its silhouette is projected into the image, and only its detectable part is used. There, pixels covered by a mask of its label count for the instance, and pixels covered by no mask count against it, weighted by P (detect). A second channel tests the image gradient across the projected contour of the model, with no classifier (Online Resource 1, Sect. S10.6). Neither channel can create an instance. They only confirm it, refute it or leave it as it was. Together with the observed absence of REMOVE, these channels form the existence channel of the instance, which updates its existence log-odds. 
+
+# 6 Room and body concepts 
+
+Every other concept depends on two concepts, the room and the robot’s body. The room gives every instance the frame it lives in, and the robot’s body sits between every measurement and the world. Neither is an object that the detector sees. The room is built from the LiDAR while the robot is still localising against it, and the body’s parameters are inferred from evidence that the robot produces by moving. 
+
+## 6.1 Room construction from scratch 
+
+A room the robot has never seen poses a circular problem. The controller needs a room to plan in, and the outline converges only if the robot moves. A pose solved against an outline that is still being built inherits its errors, and the pose then corrupts the outline further. The room concept breaks the circle by separating the two (Fig. 4). From the first second it publishes a proto-room , a room node whose frame is fixed once at the robot’s pose and whose boundary is the free space confirmed so far, so the controller can plan and the room’s own offers can move the robot. Meanwhile the pose comes from plain scan-to-map SLAM. The LiDAR returns at wall height are matched to an occupancy grid of 5 cm cells, with odometry as a heavy-tailed prior. Nothing about the outline enters the pose, so an error in the outline does not propagate to it. The outline is read from that map. The room is the connected region around the robot in which more beams passed through each cell than ended in it, with the furniture inside it filled. Its boundary is simplified along the dominant wall direction into an outline of axis-aligned edges, and each edge is moved onto the wall it faces, at the median of the returns near it. While a room is being built it publishes one offer, 17 (a) Proto-room 
+
+> xy
+
+frame fixed once at the robot; boundary = free space confirmed so far 
+
+(b) Map from plain SLAM 
+
+pose from scan-to-map matching; cells beams crossed (blue) vs. ended in (black) 
+
+(c) Outline and next view 
+
+> most unknown floor per metre of route
+
+axis-aligned out-line, edges snapped onto the walls; next standpoint 
+
+(d) Promotion   
+
+> worktop front
+> F2wall: F1< F 2
+
+F = nll + κ|V |
+
+promote arg min F
+
+the outlines of the last minute compete; then refined while ∆ F < 0
+
+Fig. 4 Building a room from scratch ( §6.1). (a) A proto-room is published at once: its frame is fixed at the robot’s pose and its boundary is the free space confirmed so far, so the controller can drive. (b) The pose comes from plain SLAM against an occupancy map that counts, per cell, beams that crossed it and beams that ended in it; the outline never enters the pose. (c) The outline is read from the map: the crossed region (dashed) is drawn as axis-aligned edges and each edge is moved onto the returns of its wall; the room’s offer is the standpoint that would reveal the most unknown floor (dot size). (d) Beside furniture the drawn outline flips between the wall and the furniture front; the room is promoted with the outline of shortest description on the accumulated evidence, and later edits are adopted only when they lower it further. True walls are dashed grey. 
+
+the standpoint from which a predicted scan would reveal the largest area of unknown floor near the outline. Candidate standpoints are ranked by that area, discounted by the length of the route to them. The area is a proxy for the information the scan would add about occupancy, but it is published in square metres and not in nats ( §8). Exploration ends when no standpoint would reveal at least the area of the robot’s footprint. An earlier, offline explorer priced a standpoint by the expected reduction in the entropy of the occupancy and of the walls, as in (6), and it is the one compared with a heuristic explorer in §9.2. The outline that is kept is chosen by comparing descriptions of the room. Beside furniture that stands off a wall, the outline flips between the wall and the front of the furniture. The room concept keeps the distinct outlines of the last minute and promotes the proto-room with the one that describes the accumulated evidence most briefly. Brevity is the negative log-likelihood (nll) of the evidence plus κ|V |, where 18 |V | is the number of vertices and κ = ln( D/σ ) is the cost in nats of one vertex, with 
+
+D the room’s extent and σ the noise of a wall return. It has the form of (4), and it is a description-length criterion [67]. Only then is the outline publishable , meaning that other agents may rely on it. From then on the room is localised against it, while the map keeps running and keeps judging it. Later edits, such as moving an edge or adding a step, are adopted only when they shorten the description further, including the cost of naming the vertex that the edit touches. A wall seen once carries little weight and a wall confirmed many times carries much, so the evidence needed for an edit accumulates with observation and no counter is required. 
+
+## 6.2 Robot concept 
+
+The robot’s posterior has a third factor beside the world and its pose: the body itself, meaning where its sensors are mounted and how its wheels turn commands into motion. Every belief the robot holds is measured through the body, so in cortex the body is held as a concept. Its frame tree lives in the same graph as the scene, and its parameters are beliefs with covariances. The sensor mounts are estimated by a self-calibration agent from the disagreement between two sensors about the same wall, and the robot concept agent, the single writer of the body-to-sensor edges, commits them once they are informative. The base parameters (wheel and heading scales, gyro bias) are learnt by a passive calibrator inside the room concept’s localisation cycle, from its pose repairs, and are used only there. Each ordinary motion makes some parameters observable, as Online Resource 1 (Table S9) lists. The robot concept publishes no offer, by design, because calibration is a by-product of the motions that the robot makes anyway. The body therefore tests estimation by the principle, and not the pricing of offers. 
+
+# 7 Memories 
+
+The working memory holds what the robot believes now, about the space it can cur-rently sense. Inference often needs more: rooms beyond the sensor horizon, the record of what earlier actions did, and the identity of an object last seen yesterday. cortex 
+
+adds a memory only when inference needs something that the working memory can-not hold. Each memory is a graph on the same substrate with an agent that manages it, and each extends the working memory in one direction: the long-term spatial mem-ory (LTSM) in space, the episodic memory in time and the long-term object memory (LTOM) in identity. One growing map would mix what is true now, what was true when the robot was last there and what it did. These need different update rules, so each memory has its own writer and its own forgetting, and the working memory stays the size of what the robot can sense. 
+
+## 7.1 Long-term spatial memory 
+
+The LTSM is one agent with two graphs. It joins the working memory and owns a second graph, which is persistent. Each room is copied whole into it, with its walls, doors and objects, and rooms are joined by passages , nodes with no pose and one edge 19 to each face of the door they stand for. There is no global frame. Each room stays in the frame in which it was built, so a recalled room arrives in that frame. The metric 
+
+layout of the rooms is a separate belief about them, used as a prior for recognition and for long routes. The LTSM grows out of the multi-room scene graph of our earlier work [61]. 
+
+Room exit 
+
+When the robot crosses a door, the controller writes an exit fact into the graph, naming the door face crossed, the room it belongs to and the room predicted behind it. Every agent keys on that fact. The room concept switches rooms, and the LTSM measures the seam , the relative pose of the two rooms at the door, while both are still attached to the robot. It then copies the room left behind, pairs the passage, verifies the copy, and only then lets the owners delete the old room. In an earlier version each agent inferred the crossing from geometry, and six failures had the same cause: an agent decided again what the robot had already done. The crossing is now a fact, written by the controller because the controller performed it, and the protocol that orders these steps is model-checked (Online Resource 1, Sect. S9.2). 
+
+Room entry 
+
+Which room the robot is now in has to be inferred. In the model it is decided by the comparison of §3.3. The room just left is not a candidate. The candidates are each room k recalled from memory and a new room, and each is scored by the free energy of the evidence gathered on the far side, the LiDAR returns L and an appearance signature Y of the space (a self-supervised visual embedding), 
+
+Fk = Eq[︁ − ln P (L | X, Rk)]︁ ⏞ ⏟⏟ ⏞
+
+> geometry
+
++ Eq[︁ − ln P (Y | k)]︁ ⏞ ⏟⏟ ⏞
+
+> appearance
+
++DKL [︁ q(X, Rk) ∥ P (X, Rk | A )]︁ .
+
+(8) The prior of a recalled room places its stored outline Rk at the pose implied by the passage just crossed and by the solved layout, and for a new room the complexity reduces to the code length κ|V | of §6.1. A new room is created when Fnew −min k Fk <
+
+0, and otherwise the best recalled room is adopted. On recall, the room, its doors and its lasting objects are restored and the robot is relocalised in that frame. For a new room, the room concept builds the outline from scratch. The deployed system implements part of this comparison ( §8). When the robot arrives through a door it has crossed before, the room behind it is recalled from the identity of the passage. Through any other door, a recogniser compares the geometry term alone for each recalled room and for a new room. A room that the recogniser proposes is not adopted at once. The room concept relocalises the robot in the proposed room’s remembered outline, without writing anything to the graph, and sums the log-likelihood ratio of each new scan under that outline against a broad alternative, starting from the recogniser’s log-odds. The proposal is adopted when the sum reaches ln 19 and rejected when it falls to 
+
+− ln 19, the boundaries of a sequential probability-ratio test with error rates of 0.05. 20 Layout 
+
+The layout of all remembered rooms is the MAP estimate of one generative model over the room poses, solved as a factor graph whenever the memory changes. Its five families of energy (seams, a Manhattan mixture, overlap, shared walls and adjacency) are likelihoods with precisions, and none of them is a gate (Online Resource 1, Sect. S6). Section 9.3 shows layouts before and after the solve. 
+
+## 7.2 Episodic and object memory 
+
+The episodic memory writes nothing back into the working memory. For each mission, mission step and claimed offer it records what was asked, the outcome and the beliefs about the target before and after, which is what the pragmatic term of (5) would need in order to be learnt (Online Resource 1, Sect. S10.12). The long-term object memory keeps individuals after they leave the working mem-ory. It holds one entry per physical object, built from many sightings. When the robot enters a room, the memory publishes a recall node per remembered object, with the covariance of its sightings. Whether a remembered object is still where it was left is at present a fixed prior of each class. A Beta belief per entry, raised when the object is found and lowered by its absence where it would have been seen, is designed but not built ( §8). A concept that creates an instance may give it the remembered identity, but the decision to create remains with the concept, so the memory never becomes a second writer of the structure. A consequence is that instances, which are deleted from the working memory when the robot leaves their room, return only when they are seen again. A remembered object that has moved or gone has no belief and no offer until then, and its absence is not tested against the memory ( §9.4). 
+
+# 8 Approximations of the deployed system 
+
+The model of Section 3 derives every decision about state and action from the free energy. The deployed system follows it for the estimation of each instance’s geometry and the pricing of the epistemic offers of the objects and the doors, and for the removal of objects and the edits of a room’s outline, although these two did not yet do their task in the runs reported. For the decisions in Table 4 it does not, and the claim is not made for them. Each row names the term of the model that the deployed mechanism stands for and where its effect can be seen in the evidence. Three of these stand-ins shape the evidence most. The controller ranks the offers with four hand-set constants: the cost of travel, the commitment to the offer being executed, a floor on the value of verifying an instance’s existence, which stands in for an information that cannot exceed ln 2 nats, and a scale on the room’s gain. In a known room, the room’s price adds to the information about the robot’s pose a neglect term that grows with the time since the target cell was visited. The room holds no belief about whether a cell has changed since it was seen, so this term is not an information gain, and the scale keeps it from outbidding the objects. While a room is being built, its offer is the area of floor a view would reveal, in square metres and not in nats. In the runs reported it never competed with an object’s offer. 21 Table 4 Decisions for which the deployed system departs from the model. Evidence is where the consequence of the departure is measured or visible. 
+
+Decision Model Deployed Evidence 
+
+Birth of an instance ∆F < 0 (4) a fixed count of weighted evidence 
+
+§9.4 Matching of detections marginal over assignments the mode of the assignment –Room identity comparison (8) the passage through a known door, otherwise a geometric recogniser with a threshold 
+
+§9.3 Next room an offer weighed by (5) cross the nearest door found and not yet crossed, otherwise return through the entry door 
+
+§9.2 Object still where it was left a belief per object a fixed prior per class §9.3 Travel and commitment growth of pose entropy, expected loss of an interruption constants in nats Online Resource 1, Table S26 Value of verifying existence the information a view adds about whether the instance exists a floor of 5 nats on the gain of an instance whose existence is in doubt 
+
+§9.6 Room’s offer while a room is built the information a view adds about the outline, in nats the area of unknown floor a view would reveal, in m 2 §9.2 Room’s offer in a known room the information a view adds to a belief the room holds the information about the robot’s pose plus a neglect term  
+
+> 12
+
+ln(1 + a/τ ), with a the time since the target cell was visited and τ = 120 s; 4.49 nats for a cell never visited 
+
+§9.6 Weight of the room’s offer none: every gain in nats the room’s gain scaled by 0.35 while another concept’s offer is published or being executed 
+
+§9.6 Pragmatic offers weighed with the epistemic ones by (5) enter only as the single entrant of a door-passage mission; no preference C in any run 
+
+§9.6 Structural gain of a view a price in the controller designed, not built –Horizon of the choice a policy over several steps (5) one step, the best offer now –First outline of a room priced by the code length κ a constant tolerance §9.2 Pose of the robot corrected by every instance corrected only by the room, so that a false object cannot move the robot –Admissibility of a frame a likelihood that models motion blur and truncation a gate on turning rate and image border –Presence of an agent – heartbeat timeouts –
+
+22 The birth count, under the complexity term of (4), corresponds to a detector that reports an absent object in 16–23% of views (Online Resource 1, Sect. S11.3). The admissibility gate guards against a bias that the model does not represent, which no reweighting can bound (Online Resource 1, Sect. S10.3). Online Resource 1 (Sect. S9.1) lists the constants with their roles and the model terms that should replace them. 
+
+# 9 Evidence 
+
+This section gives the evidence for the rooms, the memory, the objects and the sensor mounts in turn, and it closes with what they show together about the principle ( §9.6). The numbers behind most figures and the failures are given in Online Resource 1, Sect. S11. The evidence is organised as demonstrators. For each part of the system, a demon-strator runs in the twin, on the physical robot, or on both. A demonstrator shows that the mechanism works end to end on one run, not how often it succeeds. The results on the physical robot are preliminary. Where a larger set of runs exists, its numbers are given as well. Table 5 lists the demonstrators and what each one shows. 
+
+Table 5 Demonstrators for each part of the system, in the twin and on the physical robot ( real ).                             
+
+> Part Twin Real
+> Rooms Rooms built from scratch on the bench, in the apartment and in a three-room world, moved by the room’s offer and the doors’ offers; parity of an earlier, offline explorer with a heuristic explorer on 594 floor plans (Fig. 5) The apartment’s outline built from scratch in 23 s of driving, IoU 0.95; the room’s offer was not executed Memory Three-room world laid out from an empty memory; known rooms recalled by the pas-sage or the recogniser, unseen rooms created, no duplicate (Table 6, Fig. 6) Not yet demonstrated Objects, state Furnished tours: one instance per held object, 11 of 15 objects held (Table 7); in aregistered test the full state was over-confident in the three classes that could be graded ( §9.6) Three held-out tours replayed through the robot’s object agent (Fig. 7a) Objects, action A moved chair corrected after its offer was claimed in one run; not replicated in five more per arm; no removed object found miss-ing ( §9.4) One 22 min tour moved by the objects’ offers (Fig. 7b,c) Sensor mounts Not tested LiDAR mounts recovered from injected errors and rewritten live (Fig. 8)
+
+## 9.1 Experimental setup 
+
+Runs and worlds 
+
+A run is in simulation unless it is marked real . The twin is built to the measured plan of the physical apartment. It runs the robot’s binaries with only the drivers and the sensor calibration changed, and the runs on the robot use subsets of the agents (Online Resource 1, Table S10). A bench runs one concept agent alone against a simulated 23 sensor. A tour is one autonomous run of the whole system, a leg is one crossing from room to room, and a warm-started tour begins with the memory of an earlier one. Runs are archived with the commit of the code they ran, the build . The overlap between a learnt room outline and the true one (IoU) is reported with seen where it was recorded, the fraction of the true boundary that the robot observed, because an outline of straight walls can score a high IoU by extending walls into parts of the room that were never observed. 
+
+Comparisons 
+
+One comparison sets an explorer derived from the room’s posterior against a heuristic explorer built for the task, to test whether the derivation costs accuracy. One removes one part of the system to show what it does, the objects’ offers ( §9.4), and that test did not replicate. The other mechanisms argued for in this paper, among them the weighting of absence by P (detect) and the top-down channels, have no ablation here. We made no comparison with other scene-graph systems. Those systems map a sensor stream that something else drives, so on our recordings they would be tested on views that cortex ’s own offers chose. A comparison of object precision and recall on the same trajectories is still possible with that caveat, and it is left for future work. A part built by the principle is taken to cost no accuracy if it comes within 0.01 in IoU of the heuristic, a margin set after the campaign had been run. 
+
+## 9.2 Room construction and exploration 
+
+Hypothesis. From a random start, with no map and no prior shape, the robot reaches a publishable, non-convex outline, moved inside the room by the room concept’s offer and by the doors’ offers, room after room in a multi-room home. On real floor plans an explorer that chooses views by their information gain reaches the same accuracy as a heuristic explorer built for the task. 
+
+Runs. On the bench, the room concept’s own explorer built 20 L- and U-shaped rooms and attempted 100 random rooms, of which 99 were promoted. In the twin, the open-plan apartment was mapped from 10 starts, and 15 tours of a three-room world ran on one frozen build, five from each room. A paired campaign on the 594 real floor plans of MatterportLayout [68, 69] compares an earlier, offline version of the explorer, which chose views by the information gain (6), with a heuristic explorer written by us, both with a budget of 900 frames. The same plans were also run through the room concept’s own pipeline, with the explorer that publishes the room’s offer, which chooses views by the area of unknown floor they would reveal. On the physical robot, the room concept built the apartment’s outline once, from scratch. Online Resource 1 (Sect. S11.1) gives the details. 
+
+Outcome. The rooms were built close to their true outline, and the failures have known causes. Most rooms overlap the true room with an IoU above 0.95 (Fig. 5a). In two U rooms the outline closed across the base of the U before the far arm was seen, and no offer led there (Section 10). In the three-room world, 13 of the 15 tours crossed all three doors. Refining the outline by the free-energy comparison did not improve the rooms on average, and it produced the worst ones. On the bench it changed the median IoU by 24 0.6 0.7 0.8 0.9 1.0 IoU with the true room big room (tours) L-shaped bath (tours) bedroom (tours) open-plan apartment U rooms (bench) L rooms (bench) random rooms (bench)               
+
+> 0.976 (n=13) 0.990 (n=15) 0.985 (n=14) 0.978 (n=10) 0.966 (n=10) 0.976 (n=10) 0.971 (n=99)
+> (a) every room built from scratch 0200 400 plans completed by both (583)
+> 251 69 263
+> mean paired difference in IoU
+> 0.0007 [0.0019 ,+0.0004 ]
+> (b) 594 real floor plans
+> higher IoU, information gain tie higher IoU, heuristic
+
+Fig. 5 Rooms built from scratch. (a) Every room is one dot, placed by its overlap (IoU) with the true room; the bar is the median, given at the right with the number of runs. The bench runs one room agent alone; the apartment and the three rooms are full runs of the system. (b) On 594 real floor plans, the number of plans on which an earlier, offline version of the explorer or a heuristic explorer reached the higher IoU, both at a budget of 900 frames, and the mean paired difference in IoU with its 95% interval. The 11 plans that either explorer failed are left out. On the bench the IoU is measured in the frame of the robot’s own pose estimate, so it includes the pose error. In the apartment and the tours it is measured after the best rigid fit (rotation and translation) of the outline to the true room. 
+
+only +0.002, and the three rooms below 0.90 were all made worse by it, two of them from a pose that had drifted by more than a metre (Online Resource 1, Sect. S9.3). On the floor plans, the earlier explorer and the heuristic explorer built equally good layouts (Fig. 5b). In that campaign the 95% interval of the mean paired difference in IoU lies within ±0.002. All runs stopped at the same budget, so the result is equal accuracy for an equal budget, near the ceiling of the measure. Parity is what the design predicts, since the explorer was derived from the room’s posterior and was not tuned for the task. The explorer that publishes the room’s offer is less accurate, and it sometimes stops too early. Its mean IoU on the same plans was 0.02 lower, but the two pipelines also estimate the room differently, so the difference cannot be assigned to the explorer alone. It ended with less than 95% of the boundary seen in 84 plans (14%). The parity above is therefore shown for the earlier explorer only. The deployed explorer falls outside the margin of 0.01 in IoU stated in §9.1, and its offer is not priced from the room’s posterior (Table 4). The uncertainty that drives the explorer is informative. On the 594 floor plans, a corner that the room concept declared publishable lay within its declared bound in 86% of cases, against 63% for corners it withheld (Online Resource 1, Sect. S11.1). On the physical robot the room concept built the apartment’s outline from scratch in 23 s of driving, with an IoU of 0.95. In this run the controller did not execute the room’s offer, so the run shows the estimation on real data and not the action. 25 9.3 Room archive, layout and recall 
+
+Hypothesis. Each room left behind is archived in its own frame, and the layout solved from the archive places the rooms where they are. Crossing into an unseen room creates a new room, and returning to a known room recalls it and creates no duplicate. 
+
+Runs. The 15 three-room tours of §9.2 provide the layouts. Room identity was tested on the current build in 7 tours, four from an empty memory and three warm-started with a stored memory of the three rooms. Door crossings follow the fixed rule of §8. On the physical robot, memory has not been demonstrated. The real apartment is handled as one room with a given plan, and no crossing with recall on return has been recorded. Earlier runs on a previous build are reported in Online Resource 1 (Sect. S11.2). 
+
+Outcome. Solving the layout moves the rooms closer to where they are. Chained through the passages alone, the rooms overlap and sit askew (Fig. 6). In the three tours of the figure, the median error of a room’s position fell from 8.4 to 2.5 cm when the layout was solved, which is close to the resolution of the measurement, while the error in orientation stayed at about 0.3 ◦ (Online Resource 1, Sect. S11.2). No room was duplicated and no room was taken for another, but most recalls were lookups and not inferences (Table 6). A return through a known door recalls the room from the passage, which the protocol guarantees, so those cases test the bookkeeping of the memory. The inference of identity rests on 2 recalls by the recogniser and 3 proposals of the recogniser that the room concept rejected, because the remembered outline did not fit its evidence ( §7.1). These come from one world whose three rooms differ clearly in shape. Five of the seven tours completed, and the two failures had causes other than room identity. The recogniser alone is often wrong, and the room concept’s check keeps the iden-tities right. In the frozen three-room tours, 23 of its 38 claims were wrong, and the room concept accepted none of the wrong ones. Every claim it accepted was correct (Online Resource 1, Sect. S11.2). The long-term object memory recalled remembered objects with their identity in about half of the cases on re-entering a room, 4 of 9, and in most cases after a restart. No recall went to the wrong object; each failure was a missed recall or an object that was not seen again (Online Resource 1, Sect. S11.2).              
+
+> Table 6 Room identity in the 5 completed tours on the current build.
+> Entry Decided by Correct
+> Return through a known door passage 13 of 13 Warm start in a known room memory 2 of 2 Known room through a new door recogniser 2 of 2 Unseen room new room created 6 of 6 of which a remembered room was proposed rejected by the room concept 3 of 3
+
+26 0246810 12 14 before: chained y (m)            
+
+> bath bedroom big room
+> start: bath
+> F= 41.7 nats
+> bedroom bath big room
+> start: bedroom
+> F= 20.6 nats
+> big room bath bedroom
+> start: big room
+> F= 47.5 nats 50x (m) 0246810 12 14 after: MAP layout y (m)
+> bath bedroom big room
+> F= 3.9 nats 50x (m)
+> bedroom bath big room
+> F= 6.6 nats 50x (m)
+> big room bath bedroom
+> F= 4.8 nats
+
+Fig. 6 The three-room world built from scratch in three tours, one from each start room (from the frozen series of §9.2). Each room keeps its own frame, and the layout is a belief about where those frames sit. Top row: the layout chained through the passages alone, before the long-term spatial memory solves it. Bottom row: the MAP estimate of the five energy families of §7.1. F is the energy of the layout in nats. Passages are drawn in black, and each learnt outline in the colour of its room over the true rooms in grey. The layouts were re-solved offline from the last archived memory of each tour, with the layout solver of the frozen build. 
+
+## 9.4 Object lifecycle and offers 
+
+The evidence for objects has a state part, the birth and removal of instances, and an action part, the robot moved by the objects’ offers. 
+
+Hypothesis. Across the catalogue, instances created from accumulated evidence (§5.4) hold each physical object with one instance through the tour, and the removal by (4) deletes only instances whose object is absent. 
+
+Runs. In the twin, one three-room tour of the furnished world with eight object agents and the long-term object memory starting empty. The cabinet agent was left out, because it attached the kitchen cabinets to every new room and so stopped the rooms from being archived. Further tours, with the cabinet agent and in a changed world, are in Online Resource 1 (Sect. S11.3). An instance is matched to the nearest object of its class within a radius set per class by the grader, from 0.4 m for the bottle to 1.2 m for the bed. On the physical robot, one agent holds every object class and runs the same lifecycle library as the per-class agents of the twin. Recordings of ordinary tours were replayed through it against a hand-measured ground truth of 51 objects. Ten recordings were used for development, and three later tours were held out, with the tests registered as dated files before the data were opened and run once. 27 Table 7 Objects on the physical robot and in the twin. Tours 1 to 3 are the held-out tours replayed through the robot’s object agent, against a ground truth of 51 objects. The twin column is one furnished tour graded against the simulator’s ground truth with the same row definitions but a separate grader (per-class matching radii of 0.4 to 1.2 m), and without a calibration measure, which is reported per class in §9.6. The last column gives the value of an ideal agent or of a calibrated estimator. Precision : correct instances, one per held object, over all instances. The NEES (normalised estimation error squared) is the squared error weighted by the inverse of the declared covariance and divided by its two degrees of freedom, and the 1 σ disc is the set where this normalised NEES is at most 1.                                                                  
+
+> Tour 1 Tour 2 Tour 3 Twin Ideal
+> Objects seen enough to count 49 50 48 15 –Objects held at the end 34 (0.69) 40 (0.80) 38 (0.79) 11 (0.73) –Instances per held object 1.03 1.05 1.00 1.00 1Objects removed while present 00010Instances on another class’s object 37700Instances with no object behind 85300Precision 0.74 0.74 0.79 1.00 1Median delay to birth (s) 28 23 27 4.5 –Planar error, median (m) 0.10 0.11 0.12 0.14 –Planar error, 90th percentile (m) 0.24 0.33 0.45 ––NEES, median 0.55 0.85 0.70 –0.69 Errors within the 1 σdisc 0.66 0.54 0.57 –0.63
+
+Objects never born are counted, because every measure of over-segmentation rewards a conservative rule. 
+
+Outcome. Nearly every object that is held is held by one instance, but many objects are not held at the end, and on the robot some instances have no object behind them (Table 7, Fig. 7a). On the robot, about three quarters of the objects seen enough to count were held at the end, and about one instance in four was not a correct one: it stood on an object of another class, had no object behind it, or was a second instance of a held object. In the twin, 11 of 15 were held, each by one instance, with no phantom. On the robot the declared uncertainty of the position was calibrated in the median. The removal by (4) removed real objects. In the seven object tours of the twin, no object was taken away, yet the existence channel removed 13 instances. Four of them were phantoms or an instance on an object of another class. The other 9 deleted the belief about an object still in its place. Removal by free energy has therefore been seen removing phantoms, but also real objects, and it has not been seen removing an object that had gone. One of the 13 falls in the tour of Table 7. Most false removals counted absence while the object’s place was out of view (Online Resource 1, Sect. S11.3). 
+
+Robot motion driven by object offers 
+
+The views that the objects’ offers bought reduced the declared uncertainty of the beliefs, but this does not show that the estimates improved. The action part was run on the physical robot with one agent per object class, each publishing viewpoint offers as in the twin, because the single agent publishes none. In one tour the controller claimed 60 offers. For the tables and the refrigerator, the uncertainty fell during most visits more than in a passive window of the same length before it, in 17 of 21 visits 28 tour 1 1.03 inst./obj. tour 2 1.05 inst./obj. tour 3 1.00 inst./obj. 020 40 60 count  34 40 38 15 10 10 8 5 3          
+
+> (a) State: three held-out tours, replayed
+> objects held at the end objects never born instances with no object
+> passive window before the visit during the visit −1 0123uncertainty reduction (nats)
+> 17 of 21 visits reduce more
+> (b) Action: visits claimed from the objects' offers 05σ (cm) (c) One stretch of the tour: belief uncertainty and offer price; shaded, the visit the controller claimed
+> table A table B refrigerator table C
+> 01234567time in the tour window (min) 024price (nats)
+
+Fig. 7 Objects on the physical robot. (a) State: the three held-out tours replayed through the robot’s object agent, with the objects held at the end, the objects never born and the instances with no object behind them; below each tour, the instances per physical object. (b) Action, in one 22 min tour moved by the objects’ viewpoint offers: for each claimed visit, the reduction of the belief’s uncertainty during the visit against a passive window of the same length just before it. (c) A 7.5 min stretch of that tour: the position uncertainty of each belief (top) and the price its offer published (bottom); shaded, the visits the controller claimed, in the colour of the object. Tables B and C are one table held by two instances in turn. The refrigerator’s price of about 1.1 nats between visits is the existence floor times the probability of detection, not a geometric gain. 
+
+(Fig. 7b). The analysis is exploratory, since its rule for selecting visits was written after the data were seen (Online Resource 1, Sect. S11.3). The 21 visits are to three physical objects, so no test of significance is computed. Looking made the beliefs more precise but not more accurate. Of 42 visits matched to a ground-truth object, the error fell by more than 1 cm in 12, rose by as much in 10, and did not change in the median. 
+
+Self-correction 
+
+The robot did not correct a moved object by its offer, and it did not notice an object that had been taken away. We call self-correction what the principle predicts: when an object has been moved while the robot is in another room, its belief loses precision, the price of its offer rises, the controller claims it, and the new view corrects the belief. In one pair of tours, a chair moved by 1.09 m out of view was seen again by chance and corrected after its offer was claimed. The control arm, with the offer disabled, 29 never had the chair’s new place in view before it left the room, so the pair does not show that the correction needed the offer. In five more tours per arm the result did not replicate. The chair was corrected as often without the offer as with it, and no correction came from the offer (Online Resource 1, Sect. S11.3). Objects taken out of the house were never found missing on return, in any of 6 tests. The logs give one cause for both failures. Leaving a room removes its object instances, and on return the long-term object memory only gives a new detection its old identity. A moved or removed object therefore has no belief and no offer until it is seen again. The offer can complete the correction of a belief that exists, but it does not search for an object whose belief has been dropped (Online Resource 1, Sect. S11.3). 
+
+## 9.5 Sensor-mount calibration 
+
+Hypothesis. The robot’s sensor mounts, held as beliefs in the graph, are learnt from ordinary driving with no calibration manoeuvre, and an error in them is recovered. 
+
+Runs. The mounts are learnt by a self-calibration agent from the disagreement between sensors about the same walls. They were tested on the physical robot only, by replaying recordings of ordinary tours with errors injected into the two LiDAR mounts, with the tests registered as dated files before the data were opened, and in two live sessions that started from an outdated calibration. The calibration of the robot’s base, learnt by a separate calibrator in the room concept, is reported in Online Resource 1 (Sect. S11.4) for an earlier build and is not claimed here. 
+
+Outcome. Errors injected into the LiDAR mounts are recovered. With errors in all the degrees of freedom of the two mounts at once, every one was recovered with a slope close to one, also on four held-out tours, where it lay between 0.94 and 1.03 (Fig. 8a). A mount changed during a tour is adopted. A mount moved by 2 cm or 1 ◦ in the middle of a tour was half adopted within 50–170 s (Fig. 8b). Without injected errors, the agent agreed with a calibration that the same agent had built a week earlier from other sessions in 43 of 44 pairs of DoF and tour, which shows that the method repeats across days. The robot rewrote its own mounts live. In two sessions that started from an out-dated calibration, it rewrote the mounts of its sensors, the depth camera’s included, with no manoeuvre and no operator. Of the 14 DoF it writes, 12 were outside tolerance before and 10 were within it afterwards (Fig. 8c). This live result is preliminary. Each recovery is measured against the agent’s own estimate on the same tour without injection. These tests therefore show sensitivity and repeatability, not absolute accuracy. 
+
+## 9.6 Arbitration and calibration of offers on one scale 
+
+Within the departures of Table 4, the evidence supports estimation and the pricing of offers by the principle, but not yet the comparison of prices on one scale. The objects and the sensor mounts estimate their states by minimising free energy, the room chooses its outline by a description length of the same form, and the objects’ offers, priced from their posteriors, move the robot ( §§ 9.2, 9.4 and 9.5). The room’s 30 −1 0 1error injected (of largest dose) −1 01error recovered           
+
+> 11 DoF, 24 runs slope 0.98–1.01
+> (a) 11 LiDAR DoF injected at once 04812 minutes after the mount changed 0.0 0.2 0.4 0.6 0.8 1.0 1.2 fraction of new mount adopted  x+2 cm
+> y+2 cm yaw +1°
+> (b) lower LiDAR moved mid-tour 0.01 0.1 110 mount error (in tolerances) upper LiDAR lower LiDAR stereo cam. 360° cam.
+> (c) live correction on the robot
+> before session 1 session 2
+
+Fig. 8 Sensor mounts learnt from ordinary driving on the physical robot. No calibration manoeuvre was made. (a) Errors injected into all 11 DoF of the two LiDAR mounts at once, in 24 replays of a 22 min tour, and the errors the agent recovered, each DoF scaled by its largest dose; the dashed line is exact recovery. (b) The lower LiDAR’s mount changed in the middle of the tour: the fraction of the new mount adopted; the grey band is full adoption (0.9–1.1). (c) Live, the 14 mount DoF of the four sensors, as the error of the outdated calibration the robot started from (open) and after the robot rewrote its own mounts in two sessions (filled), in units of the tolerance, twice the scatter of the reference between sessions (0.2 ◦ or 3 mm where it is not known). 
+
+offers also move it, but they are not priced from its posterior ( §8). Online Resource 1 (Sect. S11.5) counts which rule took each decision. 
+
+Arbitration 
+
+Two hand-set constants decide most contests between the room and the objects (Table 8). They are a floor of 5 nats on the value of verifying an instance’s existence and a scale of 0.35 on the room’s gain. In the six furnished tours the objects won nearly all their contests with the room. Recomputed from the logged scores without the room’s scale, the room wins more of these contests than the objects, although the recomputation does not replay what the robot would have done next. We found the same pattern on a build without the floor, in which each object agent priced the exis-tence of an instance by the information that a view gives about it: with the scale the objects won most of their contests with the room (27 of 41), and without it the room won most (8 of 10) (Online Resource 1, Sect. S11.5). 
+
+Prices and delivery 
+
+In the twin, most claimed object offers were never tested, because the robot did not reach the offered view. Where a view was reached, nearly every offer promised the same price, so these runs cannot show whether a price predicts what its view delivers (Online Resource 1, Sect. S11.5). 
+
+Registered test 
+
+The object agents failed a registered test of calibration in every class that could be graded. After the runs above, we registered four tests of the object agents before running them: calibration of the full state at the first visit, agreement of promised and delivered information, a count of hand-set constants, and a world built blind. Twelve 31 tours from registered starts in the twin gave enough first visits to grade three of the seven classes, the nightstand, the bed and the chair, and all three failed the first test (Table 9). The second test could therefore not be graded, and the count of hand-set constants rose. The world built blind has not been run. Online Resource 1 (Sect. S11.7) gives the tests, the runs and every verdict. By the test stated in Section 1, prices cannot yet be compared on one scale, because no object agent was shown to meet all three conditions. The chair, the bed and the nightstand failed the registered test of calibration, and the other classes had too few visits to be graded. In an earlier estimator of its centre, the chair was calibrated in position while its updates were gated and became over-confident once the gate was removed. In the current estimator, its full state failed the test, mostly in its heading. In the twin, most of the views claimed by object offers were not reached, in every class that claimed them.           
+
+> Table 8 The controller’s choices in the six furnished tours. Contested : offers of at least two concepts eligible. Without the room’s scale: each contested choice recomputed from the logged scores with the room’s gain not scaled. The scale applies while an offer of another concept, an object’s or a door’s, is published or being executed. The two extra contests without the scale were won by a door as run, with an object also eligible.
+> Quantity Value
+> Contested choices 133 won by an object / the room / a door 78 / 40 / 15 Object against room, as run 77 / 6 without the room’s scale 41 / 44 Contested winners changed without the room’s scale 43 Object winners priced exactly at the floor 41 of 78 Median margin of the winner 0.93 nats
+
+Calibration of the agents 
+
+The prices of different agents can be added only if each agent’s declared uncertainty is right ( §3.4). We checked this in two ways. In position, with the earlier estimator of the centre and over the four static furnished tours, the chair was calibrated and the final beliefs of the refrigerator, the bed and the nightstand were within a factor of two of the calibrated value (Table 9). The table and the toilet were over-confident, and so were the hood and the nightstand during their first visit. In the full state, at the end of the first visit, every class with enough visits failed the registered test. The errors of the nightstand and the bed were about twice their declared standard deviation (mean NEES of 4.5 and 3.1 against 1), and the chair failed by orders of magnitude, mostly in its heading, partly because some chairs were held with their orientation reversed. The room’s estimate of the robot pose is under-confident in position. The door agents cannot be checked, because their prior is the size of the simulated door. Online Resource 1 (Sects. S11.6 and S11.7) gives every agent and state. 32 Table 9 NEES divided by the degrees of freedom, in the twin. Position : median over the furnished tours, position of the centre (two degrees of freedom), from an earlier estimator of the centre; calibrated values 0.45 (one degree of freedom), 0.69 (two), 0.79 (three). Full state, registered : mean over the first or last visits of twelve registered tours, position, orientation and size (six degrees of freedom); pass band about [0.7, 1.4] for ten visits, narrower for more. Classes with fewer than ten visits are not graded (n.g.), and their means are given in Online Resource 1 (Sect. S11.7).                                     
+
+> Position Full state, registered Agent First visit Final belief First visit Last visit
+> room, full pose / heading / position 0.39 / 0.75 / 0.08 ––chair 0.47 0.56 6751 3442 bed 1.30 0.91 3.06 2.62 refrigerator 0.79 1.13 n.g. n.g. nightstand 5.70 1.20 4.51 4.46 table 2.33 5.6 n.g. n.g. hood 29.8 0.85 n.g. n.g. toilet 44.4 27 n.g. n.g.
+
+# 10 Limitations 
+
+Unseen boundaries 
+
+A boundary never seen produces no returns and no uncertainty to reduce, and once a confident outline closes across an opening, the unseen part lies outside the room whose offers are computed. This is why two U rooms failed and why the explorer of the room’s offer stopped early on 84 floor plans ( §9.2). A term for the probability that the room extends beyond its outline, priced like any other epistemic offer, has not been built. 
+
+Hand-set prices 
+
+The floor and the scale that decide most contests ( §9.6) should be replaced by the terms they stand for. The floor should become the computed information about existence. The scale would no longer be needed if the room’s neglect term were replaced by a belief over room cells that may have changed since they were seen. An offer’s price should also include the probability that the robot reaches its view, which the occupancy belief can supply. 
+
+Declared uncertainty 
+
+The update caps the error shared by the points of one frame, but treats successive frames from one view as independent, so the uncertainty shrinks with the number of frames and not with the number of views. The cap should apply to each view, and the price should use the same cap. A prototype in several object agents carries the shared error across frames as a latent variable. It removed the over-confidence of the two nightstands in one tour, but in the registered test, where it was active, the nightstand remained over-confident ( §9.6). Evidence may also be counted twice: the same mask feeds geometry and existence, two segmenters run on one frame, and the room, the residual and the objects use the same LiDAR returns. 33 Calibration in a new scenario 
+
+The rate of detection, the noise of each sensor and the probability of reaching a view were set in one apartment and one simulator. The principle treats them as slow variables of each model, learnt by the same minimisation of free energy, as the mount calibrator does for the body ( §9.5). For the object agents this is not built. 
+
+Self-correction 
+
+Self-correction needs a belief to correct, and leaving a room removes its instances (§9.4). A remedy we have not built is for the recall to publish an offer to look where the object is remembered. 
+
+Structure 
+
+The deployed system decides structure by ∆ F only for the removal of objects and the edits of a room’s outline, and in neither did it do its task in the runs reported: removals deleted real objects and never an object that had gone, and edits did not improve the rooms ( §§ 9.2 and 9.4). Births and room identity use the stand-ins of Section 8. 
+
+Assumptions and scale 
+
+Collapsing the matching of detections to its mode is the one approximation for which we have no principled defence, and multi-target filters that marginalise the association would remove it [70, 71]. With one-way coupling, hard matching and point estimates of other agents’ states, the sum of the agents’ free energies is a set of local objectives and is not shown to bound the surprise of the joint model. The recogniser has not been tested with two similar rooms, and the system has not been tested at the scale of a building. 
+
+Simulation and hardware 
+
+Except for the sensor mounts, the object lifecycle on three held-out tours, one tour moved by the objects’ offers and one room built from scratch, the evidence comes from the twin. On the robot, births still rely on the count, because no recorded evidence separates real objects from persistent false detections. A birth rule based on the model, which creates an instance when its probability of existence exceeds one half, has since been implemented in the object agents but has not yet been tested live, and none of the runs reported here used it. 
+
+Calibration of the body 
+
+The mount estimates repeat across tours only to about 1.5 times their reported uncer-tainty in the tilts and in the lower LiDAR’s translation. The robot’s own lean at each stop (0.2–0.3 ◦) is not modelled, and the tests for a changed mount then raise false alarms. The upper LiDAR’s heading differs by about 0.35 ◦ from the direction of travel, and we have not explained why. The depth camera’s mount is estimated and writ-ten, but its estimate has not passed its tests on held-out tours, and the live loop that rewrites the mounts is preliminary. No external measurement of the mounts has been compared with the agent’s estimates yet. On the current build the base calibrator receives too few pose repairs to learn. 34 11 Conclusion 
+
+We have described cortex , a cognitive architecture of agents that share a replicated graph, rebuilt around active inference. Each concept estimates its own instances by minimising free energy, and one controller chooses among the offers of every concept that a view can improve. In the twin, the robot builds rooms from scratch and recalls them on return, and it holds about three quarters of the objects, each by one instance. On the physical robot it built one room, was moved by its objects’ offers in one tour, and estimated its sensor mounts from recordings of ordinary driving. Memory across rooms has not been demonstrated on the physical robot. The evidence supports estimation and the pricing of offers by one principle. It does not yet support the comparison of prices on one scale. All prices share one unit, but a price predicts what a view delivers only if the agent is calibrated, the robot reaches the view and the agent updates there, and in these runs no object agent was shown to meet all three of these conditions ( §9.6). A test of the objects registered before its runs found every object class that could be graded over-confident in its full state, and these agents are the part of the architecture that remains to be calibrated. 
+
+Note on this version 
+
+This preprint reports the system as it stood in November 2026, together with a test of the object agents that was registered before its runs. The object agents’ estimator is being revised to learn its noise and detection rates online, and the registered tests will be applied to the revised agents with the same pass rules. Every amendment to the tests is dated in the registry, and a second test on the same starting positions would not be independent, so the world built blind is the independent test. Online Resource 1, cited throughout, is available at https://github.com/robocomp/active inference/blob/ 8e6f5f4d0dd670efce2332c25b47a0c4585e523b/paper/auro2026/Online Resource 1.pdf and will accompany the journal version. Online Resource 1 was written against an earlier numbering. Its labels C1 to C4 are the rooms, the memory, the objects and the sensor mounts of Section 9. C0a is estimation and the pricing of offers by the principle, and C0b is the comparison of prices on one scale ( §9.6). Its Section 3.5 and Table 2 are Section 8 and Table 4 here, and its Sections 8.1 to 8.6 are Sections 9.1 to 9.6. 
+
+Acknowledgements. This work was co-funded by the FEDER Project 0124 EUROAGE MAS 4 E under the POCTEP Programme 2021–2027, and by the R&D&i project PID2022-137344OB-C31, supported by MICI-U/AEI/10.13039/501100011033 and “FEDER, Una manera de hacer Europa”. Additional co-funding was provided by the European Union through the European Regional Development Fund (85%) and by the Junta de Extremadura. The manag-ing authority is the Ministerio de Hacienda (Spain). It was also supported by grant GR24194 of the Junta de Extremadura and by the SWEET Project, Horizon Europe Marie Sklodowska-Curie grant (Agreement No. 101168792). 
+
+# Declarations 
+
+• Funding: As listed in the Acknowledgements. 35 • Prior publication: The term Active Scene Graph and a simulation of a few concepts under one free-energy functional for perception and action appeared in a workshop paper [12]. The architecture, the memories, the protocols and every experiment of this paper are new. 
+
+• Competing interests: The authors declare no competing interests. 
+
+• Ethics approval and consent to participate: Not applicable. 
+
+• Data availability: The builds of the runs without the floor and with the chair’s gate replaced are tagged auro-v1-step1 and auro-v1-chairfix in the code repository, and the TLA+ specifications of the offer claims and of room transitions are in the repository at commit 8e6f5f4d ; the presence specification is available on request. The object agents of these runs are tagged auro-v1-objects . The registered test of the object agents ran on commit 91598c88 of branch feat/shared-engine , and the tests and every verdict are given in Online Resource 1 (Sect. S11.7). The registry with its dated amendments is available on request. The other data, and the build of each result, are available from the corresponding author on request. 
+
+• Code availability: cortex and the agents are open source at https://github.com/ robocomp/active inference. 
+
+• Author contributions: All authors contributed to the conceptual design. Pablo Bustos implemented the system in simulation. No´ e Zapata implemented it on the physical robot. Pedro N´ u˜ nez designed the experiments. All authors read and approved the final manuscript. 
+
+# References 
+
+[1] I. Armeni, Z.-Y. He, J. Gwak, A. R. Zamir, M. Fischer, J. Malik, and S. Savarese, “3D scene graph: A structure for unified semantics, 3D space, and camera,” in 
+
+IEEE/CVF International Conference on Computer Vision (ICCV) , 2019, pp. 5664–5673. [2] A. Rosinol, A. Gupta, M. Abate, J. Shi, and L. Carlone, “3D dynamic scene graphs: Actionable spatial perception with places, objects, and humans,” in 
+
+Robotics: Science and Systems (RSS) , 2020, arXiv:2002.06289. [3] N. Hughes, Y. Chang, and L. Carlone, “Hydra: A real-time spatial perception system for 3D scene graph construction and optimization,” in Robotics: Science and Systems (RSS) , 2022. [4] Q. Gu, A. Kuwajerwala, S. Morin, K. M. Jatavallabhula, B. Sen, A. Agarwal, C. Rivera, W. Paul, K. Ellis, R. Chellappa, C. Gan, C. M. de Melo, J. B. Tenen-baum, A. Torralba, F. Shkurti, and L. Paull, “ConceptGraphs: Open-vocabulary 3D scene graphs for perception and planning,” in IEEE International Conference on Robotics and Automation (ICRA) , 2024, pp. 5021–5028. [5] P. Bustos Garc´ ıa, L. J. Manso Arg¨ uelles, A. Bandera, J. P. Bandera, I. Garc´ ıa-Varea, and J. Mart´ ınez-G´ omez, “CORTEX: A new cognitive architecture for social robots,” in EUCognition Meeting - Cognitive Robot Architectures , Vienna, 2016. [6] P. Bustos, L. Manso, A. Bandera, J. Bandera, I. Garc´ ıa-Varea, and J. Mart´ ınez-G´ omez, “The CORTEX cognitive robotics architecture: Use cases,” Cognitive 
+
+36 Systems Research , vol. 55, 2019. [7] L. V. Calderita Est´ evez, “Deep state representation: A unified internal representa-tion for the robotics cognitive architecture CORTEX,” PhD Thesis, Universidad de Extremadura, 2015. [8] P. Bustos Garc´ ıa, J. C. Garc´ ıa, R. Cintas Pe˜ na, E. Martinena Guerrero, P. Bachiller Burgos, P. N´ u˜ nez Trujillo, and A. Bandera, “DSRd: A proposal for a low-latency, distributed working memory for CORTEX,” in Advances in Physical Agents II . Cham: Springer International Publishing, 2021, pp. 109–122. [9] J. C. Garc´ ıa, P. N´ u˜ nez, P. Bachiller, and P. Bustos, “Towards the design of efficient and versatile cognitive robotic architecture based on distributed, low-latency working memory,” in IEEE International Conference on Autonomous Robot Systems and Competitions (ICARSC) , 2022. [10] K. Friston, “The free-energy principle: a unified brain theory?” Nature Reviews Neuroscience , vol. 11, no. 2, pp. 127–138, 2010. [11] T. Parr, G. Pezzulo, and K. J. Friston, Active Inference: The Free Energy Principle in Mind, Brain, and Behavior . Cambridge, MA: MIT Press, 2022. [12] P. Bustos, N. Zapata, and P. N´ u˜ nez, “Active Scene Graphs,” in Proceedings of the 26th Workshop on Physical Agents (WAF 2026) , Jarandilla de la Vera, C´ aceres, Spain, 2026. [13] A. Torrej´ on, N. Zapata, L. Bonilla, P. Bustos, and P. N´ u˜ nez, “Design and devel-opment of Shadow: A cost-effective mobile social robot for human-following applications,” Electronics , vol. 13, no. 17, p. 3444, 2024. [14] A. Wang, L. Liu, H. Chen, Z. Lin, J. Han, and G. Ding, “YOLOE: Real-time seeing anything,” in IEEE/CVF International Conference on Computer Vision (ICCV) , 2025, arXiv:2503.07465. [15] G. Jocher and J. Qiu, “Ultralytics YOLO26,” https://github.com/ultralytics/ ultralytics, 2025. [16] A. Werby, C. Huang, M. B¨ uchner, A. Valada, and W. Burgard, “Hierarchical open-vocabulary 3D scene graphs for language-grounded robot navigation,” in 
+
+Robotics: Science and Systems (RSS) , 2024, doi:10.15607/RSS.2024.XX.077. [17] H. Bavle, J. L. Sanchez-Lopez, M. Shaheer, J. Civera, and H. Voos, “Situational graphs for robot navigation in structured indoor environments,” IEEE Robotics and Automation Letters , vol. 7, no. 4, pp. 9107–9114, 2022. [18] D. M. Rosen, J. Mason, and J. J. Leonard, “Towards lifelong feature-based map-ping in semi-static environments,” in IEEE International Conference on Robotics and Automation (ICRA) , Stockholm, Sweden, 2016, pp. 1063–1070. [19] A. Kurenkov, M. Lingelbach, T. Agarwal, E. Jin, C. Li, R. Zhang, L. Fei-Fei, J. Wu, S. Savarese, and R. Mart´ ın-Mart´ ın, “Modeling dynamic environments with scene graph memory,” in Proceedings of the 40th International Conference on Machine Learning (ICML) , ser. Proceedings of Machine Learning Research, vol. 202. PMLR, 2023, pp. 17 976–17 993, arXiv:2305.17537. [20] Y. Zhang, W. Bi, G. Tian, C.-H. Zhang, C. Hua, and S. X. Yang, “Task-oriented hierarchical environment modeling via spatial belonging relationships for domestic service robots,” SmartBot , p. e70062, 2026. 37 [21] J. Qian, V. Chatrath, J. Yang, J. Servos, A. P. Schoellig, and S. L. Waslander, “POCD: Probabilistic object-level change detection and volumetric mapping in semi-static scenes,” in Robotics: Science and Systems (RSS) , 2022. [22] L. Schmid, J. Delmerico, J. L. Sch¨ onberger, J. Nieto, M. Pollefeys, R. Sieg-wart, and C. Cadena, “Panoptic multi-TSDFs: A flexible representation for online multi-resolution volumetric mapping and long-term dynamic scene consistency,” in IEEE International Conference on Robotics and Automation (ICRA) , 2022, pp. 8018–8024. [23] J. Bae and U.-H. Kim, “In4Graph: Incremental global–temporal 4D scene graph generation for dynamic human environments,” arXiv:2612.04994, 2026, to appear at AAAI 2027. [24] M. A. V. Saucedo, A. Patel, A. Saradagi, C. Kanellakis, and G. Nikolakopoulos, “Belief scene graphs: Expanding partial scenes with objects through computa-tion of expectation,” in 2024 IEEE International Conference on Robotics and Automation (ICRA) , 2024, pp. 9441–9447, arXiv:2402.03840. [25] W. Ali, M. Antonazzi, T. Homberger, T.-M. Nguyen, L. Rosenberger Schmid, P. Jensfelt, and Y. Cai, “Probabilistic scene graphs: Hierarchical representation and real-time system,” arXiv:2609.23144, 2026. [26] J. Mao, S. Ayoubi, V. D. Sharma, I. Hadˇ zi´ c, and M. Andrews, “SCOUT: Semantic scene COverage via Uncertainty-guided Traversal,” Jun. 2026, arXiv:2606.06721 [cs.RO]. 2026 ICRA Workshop on Uncertainty in Open World Robotics. [Online]. Available: https://arxiv.org/abs/2606.06721 [27] G. Modi, D. Buoso, G. Averta, and D. De Martini, “RGB-only active 3D scene graph generation for indoor mobile robots,” May 2026, arXiv:2605.18197 [cs.RO]. [Online]. Available: https://arxiv.org/abs/2605.18197 [28] G. Modi, D. Buoso, G. Averta, and D. De Martini, “Fixed external cam-eras as common prior maps for active 3D scene graph generation,” May 2026, arXiv:2605.18184 [cs.RO]. [Online]. Available: https://arxiv.org/abs/2605.18184 [29] H. Zhang, N. Gorlo, and L. Carlone, “Remember with confidence: Uncertainty quantification for spatio-temporal memory with probabilistic guarantees,” Jun. 2026, arXiv:2606.08277 [cs.RO]. [Online]. Available: https://arxiv.org/abs/2606. 08277 [30] Y. Yang, M. Castillo, B. Rosenhahn, and M. Y. Yang, “PUF: Plug-and-play uncertainty-aware fusion for online 3D scene graph generation,” in European Conference on Computer Vision (ECCV) , 2026, arXiv:2607.07170. [31] B. Wu, Z. Chen, and C. Chen, “Hierarchical 3D scene graph construction and belief-based planning for semantic navigation,” in European Conference on Computer Vision (ECCV) , 2026, arXiv:2606.31071. [32] D. Rotondi, F. Argenziano, S. Koch, N. Hughes, M. B¨ uchner, J. Wald, L. R. Schmid, D. Nardi, A. Valada, L. Paull, F. Tombari, L. Carlone, and K. O. Arras, “3D scene graphs: Open challenges and future directions,” Annual Review of Control, Robotics, and Autonomous Systems , 2026, invited article, to appear; arXiv:2606.19383 (15 Jun 2026). [33] R. P. S. Mahler, Statistical Multisource-Multitarget Information Fusion . Nor-wood, MA: Artech House, 2007. 38 [34] B. Ristic, B.-T. Vo, B.-N. Vo, and A. Farina, “A tutorial on Bernoulli filters: The-ory, implementation and applications,” IEEE Transactions on Signal Processing ,vol. 61, no. 13, pp. 3406–3430, 2013. [35] R. F. Salas-Moreno, R. A. Newcombe, H. Strasdat, P. H. Kelly, and A. J. Davison, “SLAM++: Simultaneous localisation and mapping at the level of objects,” in 
+
+2013 IEEE Conference on Computer Vision and Pattern Recognition , 2013, pp. 1352–1359. [36] L. Nicholson, M. Milford, and N. S¨ underhauf, “QuadricSLAM: Dual quadrics from object detections as landmarks in object-oriented SLAM,” IEEE Robotics and Automation Letters , vol. 4, no. 1, pp. 1–8, 2019. [37] S. Yang and S. Scherer, “CubeSLAM: Monocular 3-D object SLAM,” IEEE Transactions on Robotics , vol. 35, no. 4, pp. 925–938, 2019. [38] S. L. Bowman, N. Atanasov, K. Daniilidis, and G. J. Pappas, “Probabilistic data association for semantic SLAM,” in 2017 IEEE International Conference on Robotics and Automation (ICRA) , 2017, pp. 1722–1729. [39] K. Friston, T. Parr, and P. Zeidman, “Bayesian model reduction,” arXiv preprint arXiv:1805.07092 , 2018. [40] R. Smith, P. Schwartenbeck, T. Parr, and K. J. Friston, “An active inference approach to modeling structure learning: Concept learning as an example case,” 
+
+Frontiers in Computational Neuroscience , vol. 14, p. 41, 2020. [41] O. C ¸ atal, T. Verbelen, T. Van de Maele, B. Dhoedt, and A. Safron, “Robot navigation as hierarchical active inference,” Neural Networks , vol. 142, pp. 192– 204, 2021. [42] Z. Fountas, N. Sajid, P. A. M. Mediano, and K. Friston, “Deep active infer-ence agents using Monte-Carlo methods,” in Advances in Neural Information Processing Systems , vol. 33, 2020, pp. 11 662–11 675. [43] P. Lanillos, C. Meo, C. Pezzato, A. A. Meera, M. Baioumy, W. Ohata, A. Tschantz, B. Millidge, M. Wisse, C. L. Buckley, and J. Tani, “Active inference in robotics and artificial agents: Survey and challenges,” arXiv:2112.01871, Dec. 2021. [44] D. de Tinguy, T. Verbelen, E. Gamba, and B. Dhoedt, “Online structure learning and planning for autonomous robot navigation using active inference,” arXiv:2510.09574, 2025. [Online]. Available: https://arxiv.org/abs/2510.09574 [45] T. Van de Maele, T. Verbelen, P. Mazzaglia, S. Ferraro, and B. Dhoedt, “Object-centric scene representations using active inference,” Neural Computation , vol. 36, no. 4, pp. 677–704, 2024, arXiv:2302.03288. [46] B. Yamauchi, “A frontier-based approach for autonomous exploration,” in Pro-ceedings of the IEEE International Symposium on Computational Intelligence in Robotics and Automation (CIRA) , Monterey, CA, USA, 1997, pp. 146–151. [47] F. Bourgault, A. Makarenko, S. Williams, B. Grocholsky, and H. Durrant-Whyte, “Information based adaptive robotic exploration,” in IEEE/RSJ International Conference on Intelligent Robots and Systems , vol. 1, 2002, pp. 540–545. [48] J. A. Placed, J. Strader, H. Carrillo, N. Atanasov, V. Indelman, L. Carlone, and J. A. Castellanos, “A survey on active simultaneous localization and mapping: State of the art and new frontiers,” IEEE Transactions on Robotics , vol. 39, no. 3, 39 pp. 1686–1705, 2023. [49] D. V. Lindley, “On a measure of the information provided by an experiment,” 
+
+The Annals of Mathematical Statistics , vol. 27, no. 4, pp. 986–1005, 1956. [50] R. K¨ ummerle, G. Grisetti, and W. Burgard, “Simultaneous calibration, localiza-tion, and mapping,” in IEEE/RSJ International Conference on Intelligent Robots and Systems (IROS) , San Francisco, CA, USA, 2011, pp. 3716–3721. [51] J. Maye, P. Furgale, and R. Siegwart, “Self-supervised calibration for robotic systems,” in IEEE Intelligent Vehicles Symposium (IV) , Gold Coast, Australia, 2013, pp. 473–480. [52] R. Murai, I. Alzugaray, P. H. J. Kelly, and A. J. Davison, “Distributed simul-taneous localisation and auto-calibration using Gaussian belief propagation,” 
+
+IEEE Robotics and Automation Letters , vol. 9, no. 3, pp. 2136–2143, 2024, arXiv:2401.15036. [53] J. Laird, K. Kinkade, S. Mohan, and J. Xu, “Cognitive robotics using the Soar cognitive architecture,” in 8th International Workshop on Cognitive Robotics ,2012, pp. 46–54. [54] G. Trafton, L. Hiatt, A. Harrison, F. Tamborello, S. Khemlani, and A. Schultz, “ACT-R/E: An embodied cognitive architecture for human-robot interaction,” 
+
+Journal of Human-Robot Interaction , vol. 2, no. 1, pp. 30–55, 2013. [55] B. Hayes-Roth, “A blackboard architecture for control,” Artificial Intelligence ,vol. 26, no. 3, pp. 251–321, 1985. [56] J. K. Rosenblatt, “DAMN: A distributed architecture for mobile navigation,” 
+
+Journal of Experimental & Theoretical Artificial Intelligence , vol. 9, no. 2–3, pp. 339–360, 1997. [57] P. Maes, “The agent network architecture (ANA),” SIGART Bulletin , vol. 2, no. 4, pp. 115–120, 1991. [58] K. Rana, J. Haviland, S. Garg, J. Abou-Chakra, I. Reid, and N. S¨ underhauf, “SayPlan: Grounding large language models using 3D scene graphs for scalable robot task planning,” in Proceedings of the 7th Conference on Robot Learning (CoRL) , ser. Proceedings of Machine Learning Research, vol. 229. Atlanta, GA, USA: PMLR, 2023, pp. 23–72. [59] D. Honerkamp, M. B¨ uchner, F. Despinoy, T. Welschehold, and A. Valada, “Language-grounded dynamic scene graphs for interactive object search with mobile manipulation,” IEEE Robotics and Automation Letters , vol. 9, no. 10, pp. 8298–8305, 2024, arXiv:2403.08605. [60] L. J. Manso, P. Bachiller, P. Bustos, P. N´ u˜ nez, R. Cintas, and L. Calderita, “RoboComp: A tool-based robotics framework,” in International Conference on Simulation, Modeling and Programming for Autonomous Robots (SIMPAR) ,2010, pp. 251–262. [61] N. J. Zapata Cornejo, G. P´ erez, A. Torrej´ on, P. N´ u˜ nez, and P. Bustos, “Concept-guided exploration: Building persistent, actionable scene graphs,” 
+
+Applied Sciences , vol. 15, no. 20, p. 11084, 2025. [Online]. Available: https://www.mdpi.com/2076-3417/15/20/11084 [62] K. Friston, F. Rigoli, D. Ognibene, C. Mathys, T. FitzGerald, and G. Pezzulo, “Active inference and epistemic value,” Cognitive Neuroscience , vol. 6, no. 4, pp. 40 187–214, 2015. [63] M. Shapiro, N. Pregui¸ ca, C. Baquero, and M. Zawirski, “Conflict-free replicated data types,” in Stabilization, Safety, and Security of Distributed Systems (SSS) ,ser. LNCS, vol. 6976. Berlin, Heidelberg: Springer, 2011, pp. 386–400. [64] L. Lamport, Specifying Systems: The TLA+ Language and Tools for Hardware and Software Engineers . Boston: Addison-Wesley, 2002. [65] J. J. Gibson, The Ecological Approach to Visual Perception . Boston: Houghton Mifflin, 1979. [66] L. Jamone, E. Ugur, A. Cangelosi, L. Fadiga, A. Bernardino, J. Piater, and J. Santos-Victor, “Affordances in psychology, neuroscience, and robotics: A sur-vey,” IEEE Transactions on Cognitive and Developmental Systems , vol. 10, no. 1, pp. 4–25, 2018. [67] J. Rissanen, “Modeling by shortest data description,” Automatica , vol. 14, no. 5, pp. 465–471, 1978. [68] C. Zou, J.-W. Su, C.-H. Peng, A. Colburn, Q. Shan, P. Wonka, H.-K. Chu, and D. Hoiem, “Manhattan room layout reconstruction from a single 360 ◦
+
+image: A comparative study of state-of-the-art methods,” International Journal of Computer Vision , vol. 129, pp. 1410–1431, 2021. [69] A. Chang, A. Dai, T. Funkhouser, M. Halber, M. Nießner, M. Savva, S. Song, A. Zeng, and Y. Zhang, “Matterport3D: Learning from RGB-D data in indoor environments,” in International Conference on 3D Vision (3DV) , 2017, pp. 667– 676. [70] J. L. Williams, “Marginal multi-Bernoulli filters: RFS derivation of MHT, JIPDA, and association-based MeMBer,” IEEE Transactions on Aerospace and Electronic Systems , vol. 51, no. 3, pp. 1664–1687, 2015. [71] ´A. F. Garc´ ıa-Fern´ andez, J. L. Williams, K. Granstr¨ om, and L. Svensson, “Pois-son multi-Bernoulli mixture filter: Direct derivation and implementation,” IEEE Transactions on Aerospace and Electronic Systems , vol. 54, no. 4, pp. 1883–1901, 2018. 41

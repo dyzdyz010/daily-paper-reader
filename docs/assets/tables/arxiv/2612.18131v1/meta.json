@@ -1,0 +1,51 @@
+{
+  "version": 2,
+  "extractor": "papercropper",
+  "tables": [
+    {
+      "url": "assets/tables/arxiv/2612.18131v1/table-001.webp",
+      "caption": "",
+      "page": 0,
+      "index": 1,
+      "width": 1619,
+      "height": 351,
+      "label": "Table"
+    },
+    {
+      "url": "assets/tables/arxiv/2612.18131v1/table-002.webp",
+      "caption": "",
+      "page": 0,
+      "index": 2,
+      "width": 1625,
+      "height": 463,
+      "label": "Table"
+    },
+    {
+      "url": "assets/tables/arxiv/2612.18131v1/table-003.webp",
+      "caption": "",
+      "page": 0,
+      "index": 3,
+      "width": 1621,
+      "height": 510,
+      "label": "Table"
+    },
+    {
+      "url": "assets/tables/arxiv/2612.18131v1/table-004.webp",
+      "caption": "",
+      "page": 0,
+      "index": 4,
+      "width": 1620,
+      "height": 780,
+      "label": "Table"
+    },
+    {
+      "url": "assets/tables/arxiv/2612.18131v1/table-005.webp",
+      "caption": "",
+      "page": 0,
+      "index": 5,
+      "width": 1623,
+      "height": 784,
+      "label": "Table"
+    }
+  ]
+}

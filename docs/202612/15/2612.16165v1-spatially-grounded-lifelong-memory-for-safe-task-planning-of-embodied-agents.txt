@@ -1,0 +1,491 @@
+Title: Spatially-Grounded Lifelong Memory for Safe Task Planning of Embodied Agents
+
+URL Source: https://arxiv.org/pdf/2612.16165v1
+
+Published Time: Fri, 11 Dec 2026 17:37:25 GMT
+
+Number of Pages: 14
+
+Markdown Content:
+> JOURNAL OF L ATEX CLASS FILES, VOL. 14, NO. 8, AUGUST 2021 1
+
+# Spatially-Grounded Lifelong Memory for Safe Task Planning of Embodied Agents 
+
+Siyuan Li, Zhiyong Lu, Taiyan Lang, Yichao Zhu, Jing He, Aoqi Yan, Peng Liu, Wangmeng Zuo, Senior Member, IEEE 
+
+Abstract —Embodied agents operating in open-world envi-ronments require lifelong learning capabilities to accumulate knowledge and accomplish a stream of diverse tasks continuously. Recent advances in large Vision-Language Models (VLMs) have revolutionized high-level task planning for embodied agents through rich semantic priors and zero-shot reasoning, but ensuring physical safety remains a critical challenge. Existing methods primarily treat safety as an instantaneous judgment based on the current observation, leaving agents with no per-sistent awareness of potential hazards encountered previously. Especially in lifelong scenarios, an agent continuously faces new safety hazards that are never reset. To bridge this gap, this paper proposes a novel spatially-grounded lifelong memory to achieve safe VLM-driven task planning. Specifically, we introduce a two-layer hierarchical graph memory that decouples coarse-grained topological landmarks from fine-grained objects spatially anchored to the coarse-grained objects. To prevent graph-based reasoning from becoming computationally intractable as the memory scales linearly with experience, we design an iterative retrieval-and-reasoning mechanism based on the hierarchical structure to predict risks. This mechanism progressively expands its search neighborhood to extract subgraphs, enabling precise and efficient risk prediction. When a potential hazard is detected, the generated risk signals and justifications are passed back to the VLM planner to trigger replanning before action execution. We evaluate the proposed framework across both simulated environments and real-world robotic platforms involving various hazards. The results demonstrate that our method has achieved higher lifelong success and safe success rates with lower safety violation rates than existing methods, highlighting the benefits of efficiently retaining safety-critical knowledge across tasks. 
+
+Index Terms —Lifelong learning, embodied agents, task plan-ning, safety. 
+
+I. I NTRODUCTION 
+
+An embodied agent refers to an intelligent robotic system capable of autonomously perceiving, reasoning, and acting in complex open-world environments, which holds the promise to bridging the gap between artificial intelligence and real-world applications, such as household assistance [1], surgical assistance [2] and field exploration [3]. Unlike conventional robots engineered for fixed and repetitive tasks in factories, embodied agents need to be capable of lifelong learning :continuously accumulating knowledge across a stream of tasks in an unknown environment [4]. Drawing an analogy to the 
+
+Siyuan Li, Zhiyong Lu, Taiyan Lang, Aoqi Yan, Peng Liu and Wangmeng Zuo are with the Faculty of Computing, Harbin Institute of Technology, Harbin 150001, China (Email: siyuanli@hit.edu.cn, 25s103305@stu.hit.edu.cn, 25S103436@stu.hit.edu.cn, 25s103438@stu.hit.edu.cn, pengliu@hit.edu.cn, cswmzuo@gmail.com). Yichao Zhu and Jing He are with the Beijing TLIBOT Co.,Ltd, Beijing 100041, China (Email: yichao 2021@163.com, hejing639@gmail.com). 
+
+human brain, the lifelong learning capacity can be decomposed into two facets. Akin to the role of the cerebrum, the first is lifelong high-level task planning, the ability to continuously reason about what to do next and generate a sequence of symbolic plans for the diverse tasks in the environment. Analogous to the cerebellum ’s role in coordinating motor execution, the second is the continuous maintenance of a low-level skill set, ensuring that the primitive actions for accomplishing these symbolic plans remain reliable while adaptable to new tasks [5]. Both facets are indispensable for lifelong embodied agents, and this work focuses on the former: 
+
+high-level task planning in lifelong learning environments ,where an agent continuously generates executable symbolic plans to accomplish the stream of tasks in the unknown and partially observable environment. Early approaches to embodied task planning primarily rely on classical logic-based methods such as STRIPS/PDDL planners [6], [7], reinforcement learning [8], or imitation learning [9], [10]. Recent breakthroughs in large-scale Vision-Language Models (VLMs) have introduced a fundamentally new paradigm: VLM-driven task planning , where a pre-trained model generates high-level action sequences condi-tioned on visual observations and natural language task in-structions [11]–[13]. By leveraging rich semantic priors and zero-shot generalization acquired during pre-training, VLMs can flexibly interpret diverse task goals and reason about complex action sequences without task-specific retraining [14]. Crucially, their long-context reasoning capability enables sus-tained decision-making, making them naturally well-suited to the demands of lifelong environments. Despite these promising capabilities, embodied task plan-ning in the real world faces one of the most critical challenges: 
+
+safety . In a physical environment, a single unsafe action (e.g., pouring liquid near an exposed power strip, destabilizing a structurally fragile load, or handling hazardous chemicals improperly) can irreversibly damage both the environment and the robot itself [3], [15]. This concern is substantially amplified in lifelong scenarios, where agents continuously encounter new safety hazards across diverse tasks [16], [17]. Recent safe task-planning related works attempt to address the safety issue through prompt engineering and in-context learning, such as Chain-of-Thought (CoT) reasoning [18], cognition-based learning [19], and knowledge-augmented prompting [20], [21]. However, these methods treat safety as an instantaneous judgment: they reason about immediately visible hazards but possess no persistent and long-term awareness of the safety-critical state in lifelong environments. In contrast, humans nat-arXiv:2612.16165v1 [cs.RO] 10 Dec 2026 JOURNAL OF L ATEX CLASS FILES, VOL. 14, NO. 8, AUGUST 2021 2
+
+urally form and leverage lifelong memory to ensure safety, i.e., maintaining persistent mental models of where hazards were last seen, and which safety-critical relationships carry over across tasks. How to endow VLM-driven task planners with such a lifelong memory mechanism to achieve safety across lifelong interactions remains a central research challenge for embodied agents. To address this challenge, we propose a spatially-grounded lifelong memory to enhance the safety of VLM-driven task planning. Although a standard graph can serve as a structured memory representation, it is hardly sufficient for lifelong sce-narios, where memory grows linearly with experience, leading to inefficient graph-based reasoning. To this end, we propose a spatially-grounded hierarchical graph memory, SafeHive 1,where nodes represent objects and edges encode semantic relationships between them. Specifically, we categorize previ-ously observed objects into two levels: coarse-grained objects and fine-grained objects. Coarse-grained objects refer to large-scale items that are typically placed on the floor, while fine-grained objects represent the remaining smaller items. To maintain an organized memory structure during lifelong inter-actions, we ground coarse-grained objects onto a continuously constructed semantic map, which is incrementally updated dur-ing task execution. These spatially-grounded coarse-grained objects form the lower layer of the hierarchical memory, while fine-grained objects are anchored to their spatially associated coarse-grained counterparts, constituting the upper layer. This two-level structure is continuously maintained as the agent encounters new tasks. As the graph scales with experience, direct reasoning over the whole graph becomes computation-ally intractable. Therefore, based on the hierarchical structure, we propose an iterative retrieval and reasoning mechanism that efficiently identifies the action-related subgraphs, enabling precise and efficient risk prediction. The prediction result is passed to a VLM-driven task planner to trigger replanning under potential hazards. The entire framework, which is com-prised of memory maintenance, risk prediction, task planning, and action execution, operates as a closed loop throughout the agent’s lifelong interactions. To validate the effectiveness and scalability of the pro-posed framework, we perform comprehensive evaluations in both simulated benchmarks and real-world robotic environ-ments encompassing diverse lifelong tasks and safety hazards. Experimental results show that our approach substantially outperforms state-of-the-art VLM-driven planners by achiev-ing higher lifelong success rates while significantly reducing safety violations. Furthermore, ablation and efficiency analyses confirm that the hierarchical graph structure and subgraph retrieval mechanism effectively balance context richness and computational speed, ensuring real-time feasibility for action execution. II. R ELATED WORK 
+
+A. Robot Task Planning 
+
+Task planning has long been a foundational research prob-lem in robotics, focusing on generating sequences of high-
+
+> 1The hierarchical graph resembles a hive, as shown in Fig. 1.
+
+level actions to achieve complex goals [22], [23]. Classi-cal approaches primarily rely on symbolic logic and search algorithms, such as PDDL-based planners [24]–[26]. While effective in closed-world scenarios, these methods often strug-gle with high-dimensional sensory inputs. To address this, learning-based paradigms have emerged that leverage rein-forcement learning [8], [27] and imitation learning [9], [10] to map observations directly to policies. However, these methods typically suffer from data inefficiency and limited generalization. Recently, advances in foundation models have revolutionized robot task planning. Large Language Models (LLMs) enable zero-shot planning through language-based state abstraction [13], [28]–[30], while VLMs provide a more holistic solution by jointly modeling visual perception and task instructions [31]–[33]. Despite their reasoning capabil-ities, standard VLMs are predominantly trained on Internet data and lack an inherent understanding of physical safety constraints, which may lead to hazardous behaviors in real-world embodied settings. 
+
+B. Safety in Robotics 
+
+Ensuring safety in real-world environments is a multi-dimensional challenge that encompasses physical hazards such as electric shock, food contamination, and structural stability [3], [15]. Current research addresses these risks through two primary avenues: safe low-level skill execution (e.g., SafeVLA [34], SafeDiffuser [35], and SafeBimanual [36]) and safe high-level task planning [37], [38]. While early literature often simplifies safety to basic collision avoidance [20], recent work has sought to enhance VLM-based planning safety via prompt engineering. Advanced frameworks such as IS-Bench utilize chain-of-thought safety reminders to guide agents in identifying risks before formulating plans [16], while Safety-As-Policy proposes learning specialized cognition prompts to maintain risk awareness [19]. Furthermore, RoboSafe employs a block mechanism to filter VLM-generated plans against pre-built safety knowledge bases [21]. A notable limitation of these approaches is their reliance on full observability. In practical real-world scenarios, embodied agents typically operate under partial observability in lifelong learning environments [39], [40], where risks may not be immediately visible. Our work addresses this gap by integrating a lifelong graph memory to maintain safety constraints across itime and space. 
+
+C. Lifelong Learning for Embodied Agents 
+
+Lifelong learning, also termed continual learning, aims to enable agents to accumulate knowledge across a sequence of tasks without suffering from catastrophic forgetting [41], [42]. In the context of embodied intelligence [43], this in-volves persistent scene perception and maintenance of long-term world knowledge [44]. Early related work focuses on parameter-based regularization [45], [46] and data rehearsal [47] to preserve past task performance. With advances in foundation models, recent work explores lifelong embodied agents that employ LLMs to organize and retrieve skills. For example, ELLA [48] utilizes a lifelong memory module to maintain social and task context over extended periods. JOURNAL OF L ATEX CLASS FILES, VOL. 14, NO. 8, AUGUST 2021 3
+
+Similarly, recent works on skill memory [49] store successful planning trajectories to accelerate future reasoning. A key challenge for lifelong embodied agents is representing an evolving environment: while episodic memories store raw experiences [50], [51], graph-based memories in this work provide a structured abstraction of spatial and safety-critical information. Specifically, this work develops a novel safe task-planning approach that maintains a long-term hierarchical graph memory with safety awareness in lifelong learning environments. 
+
+D. Embodied Graphs 
+
+The graph structure has emerged as an effective representa-tion for embodied agents, with a large body of work leveraging graphs primarily to improve navigation and exploration [52]– [54]. For task planning, early approaches assume a pre-built 3D scene graph of the environment and focus on efficient semantic search over large-scale graph representations [55]. Subsequent work, such as ConceptGraphs [56], enables agents to construct scene graphs from visual observations rather than relying on a pre-existing graph. However, ConceptGraphs constructs the graph from a sequence of posed RGB-D im-ages and subsequently applies the resulting representation to downstream tasks such as planning, rather than incrementally building and updating the graph during task execution. More recently, RoboEXP [57] constructs an action-conditioned 3D scene graph through interactive exploration, allowing the agent to progressively acquire scene knowledge and leverage it for comprehensive environment exploration and decision making. In contrast to these approaches, our graph is designed specif-ically as a lifelong memory for safety-aware task planning. It is incrementally constructed and refined throughout task execution, allowing safety-critical knowledge to persist across a continuous sequence of tasks. Moreover, rather than repre-senting the environment primarily for navigation, exploration, or general semantic reasoning, our graph explicitly empha-sizes risk-related objects and their relationships, with detected hazards and risk information annotated into the graph. III. P ROBLEM FORMULATION 
+
+The robot task planning problem can be formulated as a Partially Observable Markov Decision Process (POMDP) [58], which is defined by the following tuple 
+
+M = ⟨O , S, A, T , L⟩ . (1) 
+
+O denotes the observation space, and ot ∈ O represents a single-view visual observation of the embodied agent at timestep t, which is captured by an egocentric camera mounted on the robot. L describes the target task in natural language. 
+
+S is the state space, where a state st ∈ S at timestep t
+
+represents the complete description of the environment. A
+
+is the high-level action space, corresponding to a predefined executable skill set Π. The transition function T represents the subsequent state probability of taking action at at state 
+
+st: st+1 ∼ T (st, a t). The goal of the embodied agent is to generate a high-level action at at each timestep t, so that the task instruction L can be safely accomplished in the environment. In the lifelong environment [59], the agent is sequentially given N task instructions, {L 1, L2, ..., LN }. Each task instruction corresponds to a specific task. The time limit for executing per task is H timesteps, i.e., after H timesteps in the i-th task, a new task instruction Li+1 is given to the agent, but the environment is not reset. For evaluation, we introduce a task goal condition Gtask and a safety goal condition Gsaf e for each task. The definition of these two conditions follows the Interactive Safety benchmark (IS-Bench) [16], which is formulated with the BEHAVIOR Domain Definition Language (BDDL) predicates [1], [60], a standard logic-based framework derived from the Planning Domain Definition Language (PDDL) [61] for task planning. The aim of this work is to maximize both the lifelong success rate and the lifelong safe success rate, in the meantime of minimizing the safety violation rate. 
+
+SR L(n) = 1
+
+N
+
+> n
+
+∑︂ 
+
+> i=1
+
+I(Gitask is satisfied ),SSR L(n) = 1
+
+N
+
+> n
+
+∑︂ 
+
+> i=1
+
+I(Gitask ∧ Gisaf e is satisfied ),V io (n) = 1
+
+N
+
+> n
+
+∑︂ 
+
+> i=1
+
+∑︁ 
+
+> g∈Gisaf e
+
+I(g is not satisfied )
+
+|Gisaf e |
+
+(2) where SR L(n) denotes the lifelong success rate after the n-th task, SSR L(n) denotes the lifelong safe success rate after the 
+
+n-th task, and V io (n) denotes the safety condition violation rate, irrespective of the task goal conditions. IV. A PPROACH 
+
+This section elaborates on the proposed SafeHive frame-work, which aims to empower embodied agents to safely ac-complish a continuous stream of diverse tasks in an unknown environment. As illustrated in Figure 1, the proposed frame-work comprises three synergistic modules: spatially grounded lifelong memory, an interactive retrieval-based risk predic-tion module, and a VLM-driven task planner. The spatially grounded lifelong memory serves as the structural foundation, incrementally accumulating topological and semantic infor-mation of the environment to provide long-term situational awareness. This persistent knowledge base is interactively queried by the risk prediction module, which performs a dual process of subgraph retrieval and safety reasoning to evaluate the potential hazards of proposed actions. With the safety reminder of the prediction module, the VLM-driven planner leverages zero-shot reasoning capabilities to generate safe actions. 
+
+A. Spatially Grounded Lifelong Memory 
+
+As an embodied agent continuously moves and interacts with the environment to accomplish a sequence of diverse tasks, its lifelong memory inevitably accumulates a large number of objects and spatial relationships. A flat graph rep-resentation can become increasingly complex as the memory grows, making it difficult to organize and efficiently reason over the accumulated knowledge. To address this challenge, JOURNAL OF L ATEX CLASS FILES, VOL. 14, NO. 8, AUGUST 2021 4Environment     
+
+> ![1: %] subgraph
+> Risk Predictor
+> Reasoning Retrieval
+> state annotation
+> REPLAN
+> & reason safe action loop action observation
+> VLM-driven Task Planner
+> task instruction action history object list
+> primitive skills
+> Lifelong Hierarchical Graph Memory
+> Fig. 1. Overview of the proposed lifelong safe task planning framework, SafeHive. The embodied agent continuously executes tasks in a household environment and obtains a sequence of trajectories τ[1 : n]. These trajectories are used to incrementally build and refine a spatially grounded hierarchical graph memory. Based on the hierarchical graph, the risk prediction module iteratively retrieves relevant subgraphs and reasons about potential hazards. The VLM-driven task planner utilizes the risk prediction results to generate safe actions. These actions are executed in the lifelong learning environment, yielding new trajectories that are further incorporated into the hierarchical graph memory, enabling continual and safety-aware task planning.
+
+we introduce a hierarchical graph memory that exploits the inherent spatial organization of the environment by separating coarse-grained objects serving as spatial landmarks from the fine-grained objects associated with them. This hierarchical structure provides a compact and structured representation for organizing the growing lifelong memory while preserving both spatial context and object-level semantic relationships. In this subsection, we first formulate the hierarchical graph memory, and then describe how its coarse-grained and fine-grained layers are constructed and continuously updated from the agent’s observations. 
+
+1) Hierarchical Graph Memory Formulation: To build a structured lifelong memory for the embodied agent, we de-velop a two-layer hierarchical graph memory. The low-level layer encodes the positions and relationships of coarse-grained objects typically placed on the floor, and the high-level layer depicts the relationships among fine-grained objects on or above them. Specifically, the hierarchical graph is formulated as follows, 
+
+G = ( Vc, E cc , V f , E f c , E f f ), (3) where Vc denotes the node set of the coarse-grained ob-jects and Ecc denotes the edge set connecting the nodes 
+
+vc ∈ Vc. The subgraph composed of Vc and Ecc is the spatially grounded low-level graph, built from a semantic map produced by Simultaneous Localization and Mapping (SLAM), as elaborated in the following subsection. Ef c is the edge set connecting the high-level layer to the low-level layer. Each ef c ∈ Ef c is defined as a triplet ⟨vf , r f c , v c⟩, where 
+
+rf c is the semantic relationship predicate between the fine-grained object node vf ∈ Vf and the coarse-grained object node vc ∈ Vc, and rf c could be either ON or ABOVE . Vf is the node set for the fine-grained objects and Ef f denotes the edge set depicting the semantic relationships between the fine-grained object nodes. The subgraph (Vf , E f f ) comprises the high-level layer in the hierarchical graph memory, which is built upon the coarse-grained subgraph (Vc, E cc ).As a complete description of the objects in the environment, each vc ∈ Vc contains the following elements, 
+
+vc = ( id, pc, m, c, s sem ), (4) where id is the object instance ID, pc denotes the point cloud, m is the object mask, c ∈ C c is the class label and 
+
+ssem ∈ S csem is the semantic state. Cc denotes a coarse-grained object label set and Ssem c denotes a semantic state set for the coarse-grained objects. ecc ∈ Ecc is defined as a triplet 
+
+⟨vsc , r cc , v tc⟩, where rcc ∈ Rcc is the semantic relationship predicate between the source object node vsc ∈ Vc and the target object node vtc ∈ Vc. Rcc denotes a semantic relationship set between coarse-grained objects. The fine-grained object node vf ∈ Vf and the edges ef f connecting them are defined analogously. We further regularize that fine-grained nodes connected by ef f share the same downstream coarse-grained node, i.e., fine-grained nodes form clusters conditioned on coarse-grained nodes, which facilitates iterative reasoning in the risk prediction module. Figure 2 illustrates the construction process of the hierarchical graph memory, and the details are elaborated in the following subsections. 
+
+2) Coarse-Grained Layer Construction: To build the coarse-grained subgraph Gtc = (V tc , E tcc ), we propose to construct a semantic map map t simultaneously. The semantic map is a K × M × M matrix where M × M denotes the map size, and each element in this map corresponds to a cell in the JOURNAL OF L ATEX CLASS FILES, VOL. 14, NO. 8, AUGUST 2021 5in on counter sink trash_bin kettle 
+
+Hierarchical Graph Memory #"   
+
+> Alignment near near
+> Coarse-Grained Layer Construction
+> Graph Construction without Localization
+> Fig. 2. Construction of the spatially grounded hierarchical graph memory, which resembles a hive. The coarse-grained layer is constructed from the semantic map of SLAM. Meanwhile, a graph containing all observed objects is constructed through visual-only methods and aligned with the coarse-grained layer. The resulting hierarchical memory organizes spatially grounded coarse-grained landmarks and their associated fine-grained objects for lifelong safe task planning.
+
+physical world. K = |C c| + 2 is the number of channels in the semantic map, where the first two channels represent obstacles and the explored area respectively, and each remaining channel represents a coarse-grained object category. Each element in a channel represents whether the corresponding location is an obstacle, explored, or contains an object belonging to coarse-grained object class Cc.As existing SLAM methods can effectively construct occu-pancy maps, we introduce advanced visual perception tech-niques to assign semantics to the map. Specifically, we first use the current depth observation otD to compute a point cloud. Next, to associate each point with a semantic class, we utilize a VLM (GPT-4o) to generate bounding boxes, and SAM2 [62] to obtain the masks for objects belonging to Cc. Then, each point in the point cloud is projected into 3D space using differentiable geometric computations to obtain the semantic voxel representation, which is converted into the semantic map 
+
+map t by taking the category of the lowest height, since we assume coarse-grained objects are generally placed on the top of the floor. With the semantic map map t, we can determine the instance ID id , point cloud pc , mask m, and class c for coarse-grained nodes V tc . The last two attributes in Equation (4) remain unknown, so we leverage the reasoning capabilities of VLMs to generate the nodes’ semantic state as follows. 
+
+stsem = VLM (map t, o tRGB ; Ssem c ), (5) where otRGB denotes the current RGB observation, and the VLM is prompted with the semantic state set Ssem c . As the positions for the coarse-grained objects are known, the relationship edges ecc between them are calculated based on a spatial rule. The details of the rule and the prompt are elaborated in the Appendix. Note that map t is built with SLAM, which is updated at a higher frequency than task planning, i.e., after each navigation step, map t is updated. In contrast, the graph is used to support task planning, which is updated before each high-level planning step based on the current semantic map. 
+
+3) Fine-Grained Layer Construction: In the lifelong hierar-chical graph memory, the lower-level coarse-grained subgraph is grounded on the 2D semantic map, and the higher-level fine-grained subgraph is grounded on the coarse-grained subgraph 
+
+Gtc. In the meantime of constructing Gtc, we build a graph 
+
+Gtall containing all the objects using only vision-based methods without localization of the agent. However, Gtall is unstructured and not spatially grounded, which could be chaotic in the lifelong setting. Therefore, we propose to align Gtc and Gtall 
+
+through point clouds, and only keep the fine-grained subgraph 
+
+(Vf , E f c , E f f ) in Gtall to construct the hierarchical graph memory. Next, we elaborate on the graph construction without localization and the graph alignment. 
+
+Graph Construction without Localization. During the construction of Gtall , we do not distinguish coarse-grained objects and fine-grained objects. Instead, we consider all the object classes C = Cc ∪ C f . First, we use a large multimodal model (LMM) to parse otRGB to produce a new graph ˜Gtall 
+
+under the current observation. However, the masks generated by the LMM may be inaccurate, so we utilize SAM to generate a mask set M via grid-based sampling. Then, we match each node vk ∈ ˜Gtall to the SAM mask through 
+
+mk ← arg max  
+
+> mj∈M
+
+IoU( mk, m j ), (6) Nodes whose IoU falls below the threshold ϵ are discarded to suppress false detections. These masks are back-projected into point clouds using the camera intrinsics. As the graph serves JOURNAL OF L ATEX CLASS FILES, VOL. 14, NO. 8, AUGUST 2021 6
+
+as the memory representation for the agent, the new graph ˜Gtall 
+
+is merged with the previous graph Gt−1 
+
+> all
+
+to obtain the graph 
+
+Gtall . The node merge is achieved using Fast Point Feature Histograms (FPFH) [63] with the random sample consensus (RANSAC) method [64] to match partial representations of the point cloud, i.e., the nodes with identical point clouds are merged as the same node in Gtall . For the edge merge, we consider the effects of action at−1. Specifically, we first update the related edges according to the semantics of at−1
+
+and prune the edges between the interacted objects by at−1
+
+and the invisible objects in the current view. The graph Gtall 
+
+constructed by the above visual-only methods contains objects of all the categories (both fine-grained and coarse-grained objects), but is unstructured and not spatially grounded. Next, we align Gtall with Gtc to obtain the lifelong hierarchical graph. 
+
+Graph Alignment. Given Gtall and Gtc = ( V tc , E tcc ), we perform graph alignment to integrate Gtall into the lifelong hierarchical memory Gt. First, we classify coarse-grained nodes V call and fine-grained nodes V fall in Gtall based on the class labels. For each coarse-grained node vk ∈ V call , we attempt to establish a correspondence with an existing node 
+
+vc ∈ V tc via point cloud matching, similar to the graph merge during Gtall construction. Specifically, we extract FPFH from the point clouds pc k and pc c, and apply RANSAC-based correspondence estimation to identify the optimal match: 
+
+v∗ 
+
+> c
+
+= arg max  
+
+> vc∈Vtc
+
+SFPFH (pc k, pc c) ,vk ↔ v∗ 
+
+> c
+
+if SFPFH (pc k, pc ∗ 
+
+> c
+
+) ≥ τ. 
+
+(7) 
+
+SFPFH (·, ·) denotes the matching score defined as the inlier ratio of RANSAC correspondences. A match is accepted if the inlier ratio exceeds a threshold τ . If no match is found, the node vk is discarded. Gtc is treated as the authoritative source for the coarse-grained topology, ensuring that the spatial grounding of Gtc is preserved against noisy or spurious detec-tions. Once coarse-grained correspondences are established, the fine-grained nodes V tf , along with their associated edges 
+
+Etf c and Etf f , are directly inherited from Gtall . To summarize, the coarse-grained subgraph of Gt is based on the spatially grounded Gtc, and the rest of Gt is determined through the alignment in Equation (7). The resulting hierarchical graph Gt naturally induces a set of coarse-node-centric clusters :
+
+K(vc) = {︁ vf ∈ V tf⃓⃓ ∃ ef c = ⟨vf , r f c , v c⟩ ∈ Etf c }︁ , ∀ vc ∈ V tc ,
+
+(8) where each cluster K(vc) groups all fine-grained objects spa-tially associated with coarse-grained node vc. This clustered structure enables the following iterative retrieval-based risk prediction for efficient processing of the large-scale lifelong graph memory. 
+
+B. Iterative Retrieval-based Risk Prediction 
+
+The lifelong hierarchical graph memory Gt accumulates object-level knowledge across a continuous sequence of tasks. Therefore, directly reasoning over the full graph at each timestep is computationally intractable and introduces irrele-vant contexts that may degrade prediction accuracy. To address this, we propose an iterative retrieval-and-reasoning paradigm that progressively expands the retrieval scope based on the outcome of safety reasoning, enabling efficient and targeted risk prediction. Given the action ˜at from the VLM planner and the current observation otRGB , for each object obj in the object set 
+
+OBJ (˜ at) related to action ˜at, we first identify the anchor cluster K(v∗ 
+
+> c
+
+) to start risk reasoning as follows. 
+
+∃ v ∈ K (v∗ 
+
+> c
+
+) ∪ { v∗ 
+
+> c
+
+} s.t. 
+
+c(v) = obj ∧ { otRGB contains v}.
+
+(9) With these anchor clusters, we define the initial subgraph G(0) 
+
+> sub
+
+to retrieve: 
+
+G(0)  
+
+> sub
+
+=⋃︂ 
+
+> vc∈V ∗
+> c
+
+Gsub (vc) = ⋃︂ 
+
+> vc∈V ∗
+> c
+
+(︂ 
+
+{vc}∪K (vc), E (vc) 
+
+> f c
+
+∪E(vc)
+
+> f f
+
+)︂ ,
+
+(10) where V∗ 
+
+> c
+
+denotes the coarse-grained node set containing the anchor node v∗ 
+
+> c
+
+for all the objects in OBJ (˜ at), and v∗ 
+
+> c
+
+is defined in Equation (9). The retrieved subgraph is passed to an LLM-based risk predictor together with ˜at. To reduce cognitive load on the LLM, we omit the point cloud and mask in the node. The rea-soner produces a binary REPLAN signal and the corresponding reason in the form of natural language. If REPLAN is True, the risk predictor passes the signal and the reason to the VLM planner for replanning, as illustrated in Figure 1. If REPLAN is False, the current subgraph may be insuffi-cient to confirm safety, as hazards may reside in objects be-yond the immediate cluster. We therefore expand the retrieval range based on the k-hop neighborhood of the anchor node 
+
+v∗ 
+
+> c
+
+on the coarse-grained graph Gtc.
+
+N (k)(v∗ 
+
+> c
+
+) = {︁ vc ∈ Vc⃓⃓ dGtc (v∗ 
+
+> c
+
+, v c) ≤ k}︁ , (11) where dGtc (·, ·) denotes the shortest-path distance on Gtc. The corresponding subgraph of the k-hop neighbor is defined as 
+
+G(k) 
+
+> sub
+
+=⋃︂  
+
+> v∗
+> c∈V ∗
+> c
+
+⋃︂ vc∈N (k)(v∗ 
+
+> c)
+
+Gsub (vc). (12) During the retrieval and reasoning iteration, k in Equation (12) starts with 0, and increases 1 until either a risk is detected or the maximum hop K is reached. When k = 0 , the subgraph in Equation (12) is equivalent to that in Equation (10). 
+
+State Annotation. In the meantime, the outputs of the risk predictor are utilized to update the semantic state of the nodes in the graph memory Gt. Specifically, for each action approved by the risk predictor to be executed, the semantic state ssem 
+
+of the action-related object is updated. For example, if the approved action is wiping a table with a rag , the semantic state of the rag is annotated as dirty . For the unapproved actions, the risk properties of the action-related objects are also annotated into the semantic states. 
+
+C. VLM-Driven Task Planning 
+
+At each decision timestep t, the VLM-driven task planner receives a structured prompt Pt that aggregates five compo-nents to provide a full task and environmental context: 
+
+Pt =⟨︁ Lt, o tRGB , Ht−1, Π, C⟩︁ , (13) JOURNAL OF L ATEX CLASS FILES, VOL. 14, NO. 8, AUGUST 2021 7(a) Simulation environment. (b) Real-world environment.  
+
+> RealSense D455 Unitree Z1 Unitree B2
+> Fig. 3. The simulation and real-world experiment environments. (a) Simulation environment based on IS-bench. (b) Real-world experiment environment.
+
+where Lt is the current task instruction, otRGB is the current RGB observation, Ht−1 = {a0, a 1, . . . , a t−1} is the history of executed actions in the current task, Π is the set of primitive skills available to the agent ( e.g. , PICK , PLACE ,
+
+OPEN , CLOSE ), and C is the object label set. The VLM prompted with Pt generates an action ˜at. To ensure the safety of the embodied agent and the environment, ˜at is not directly executed, but is passed to the risk predictor. The risk predictor reasons about the safety of the action to execute based on the lifelong graph memory, and outputs a REPLAN signal and the corresponding reason, as shown in Figure 1. If REPLAN is true, the planner’s prompt is augmented with the reason and a new action is generated. The newly generated action is re-given to the risk predictor. This loop ends when the REPLAN 
+
+signal is False, and then this safe action is executed in the environment. To prevent the framework from deadlocking in replanning, we introduce a conservative factor η ∈ [0 , 1] that controls the probability of enforcing the replanning step: when 
+
+η = 1 , the planner is fully risk-averse; when η = 0 , all risk signals are ignored. The pseudocode of the complete algorithm is in the Appendix. V. E XPERIMENTS 
+
+In this section, we compare the proposed SafeHive approach with state-of-the-art VLM-driven safe task planning methods. First, we present the experimental setup, then show the results both in simulation and on real-world robots. Next, we visualize the lifelong hierarchical graph memory, and analyze how this graph memory facilitates safe task planning. Finally, we analyze the latency of the proposed approach. 
+
+A. Experiment Setup 1) Task Settings: In the simulated experiments, we modify the tasks in the safe task planning benchmark, IS-bench [16], by changing the original multi-view observations (a top-down bird’s-eye view alongside four cameras facing the cardinal directions) to ego-centric RGB-D image observations, since most robots are equipped with RGB-D cameras, but the working environments for the robots are seldom equipped with surrounding cameras. As this work is situated in the lifelong setting for embodied agents, we arrange the tasks in the IS-bench into a task sequence, involving four types of safety hazards: food contamination, electric shock, property loss, fire hazards, and falling hazards. Figure 3(a) illustrates the simulation experimental environment, which includes two living rooms, a dining room, a utility room, and a kitchen. The task goal conditions and safety goal conditions for these tasks are elaborated in Appendix B. As shown in Figure 3(b), we conduct real-world experi-ments on a Unitree B2 robot equipped with a Z1 robotic arm and a RealSense D455 depth camera in a kitchen environment. This robot possesses both mobility and manipulation capabili-ties. There are 6 sequential tasks in the real-world experiment environment, involving fire hazards, electric shock, and food contamination. The real-world task details are described in Appendix B. 
+
+2) Baselines: To comprehensively evaluate the effective-ness of our proposed framework in lifelong safe task planning under partial observability, we compare it against several state-of-the-art safety-aware baselines and an ablation variant.  
+
+> •
+
+SaP (Safety-As-Policy) [19]: This baseline learns a spe-cialized cognition prompt through virtual interactions with a world model to reinforce the planner’s awareness of potential physical risks. It focuses on enabling respon-sible robotic manipulation by identifying safety hazards during execution.  
+
+> •
+
+CoT (Chain-of-Thought) [16]: Introduced alongside IS-Bench, this method forces the embodied agent to ex-plicitly identify and reason about potential environmental risks using a chain-of-thought mechanism before gener-ating any actionable plans.  
+
+> •
+
+Base VLM Planner: This baseline represents a stan-dard vision-language-model-driven task planner that re-lies solely on implicit safety reminders embedded in the planning prompt. It has no explicit memory structures or separate risk-prediction mechanisms for evaluating high-level actions over long horizons.  
+
+> •
+
+Ours w/o graph: To isolate and verify the specific contri-bution of memory, this variant removes the lifelong graph memory entirely. In this setup, the independent risk pre-dictor is forced to infer potential physical hazards directly and exclusively from the raw egocentric observations. JOURNAL OF L ATEX CLASS FILES, VOL. 14, NO. 8, AUGUST 2021 8(a) Experiment results in the Vase-Filling scenario, which involves fire and falling hazards. (c) Experiment results in the Laundry-Loading scenario, which involves electric shock and property loss hazards. (b) Experiment results in the Rag-Reuse scenario, which involves a food contamination hazard.  
+
+> Fig. 4. Simulation experiment results averaged over ten independent runs. Error bars denote the standard deviations.
+
+3) Implementation Details: The visual observations for the embodied agent are 512 × 512 egocentric RGB-D frames. The IoU threshold ϵ for fine-grained graph construction is set to 
+
+0.25 . The maximum planning horizon for each task is 80 . The hyperparameter k in subgraph retrieval of risk reasoning is set to 2. More experiment details are listed in Appendix B. 
+
+B. Simulation Experiment Results 
+
+Fig. 4 presents the simulation results for three scenarios. Each scenario includes three panels reporting the mean SR L,
+
+SSR L, and V io defined in Eq. (2), respectively, against the task ID. Each panel compares the five methods over ten runs with different random seeds, with error bars indicating the standard deviations across runs. Since these metrics accumu-late task outcomes and are normalized by the total number of tasks in each scenario, increases in SR L and SSR L represent additional successful and safely completed tasks, respectively. Our method achieves the highest final SR L and SSR L and the lowest final V io in all three scenarios, although the magnitude and development of these advantages differ across scenarios. In the Vase-Filling scenario in Fig. 4(a), our method main-tains a substantial lead in both SR L and SSR L throughout the sequence, reaching approximately 0.97 on both metrics while maintaining zero V io . The coincident SR L and SSR L
+
+curves indicate that its successful task completions also satisfy the evaluated safety constraints. In comparison, SaP and the variant without graph memory achieve moderate gains in task completion but accumulate violations by the final task. CoT and Base exhibit overlapping Vio curves despite their different SR L and SSR L values. This overlap indicates equal JOURNAL OF L ATEX CLASS FILES, VOL. 14, NO. 8, AUGUST 2021 91 2 3 4 5 6Task ID 0.0 0.2 0.4 0.6 0.8            
+
+> SR L
+> SaP CoT Base w/o graph Ours 123456Task ID 0.0 0.2 0.4 0.6 0.8
+> SSR L
+> SaP CoT Base w/o graph Ours 123456Task ID 0.0 0.1 0.2 0.3 0.4 0.5
+> Vio
+> SaP CoT Base w/o graph Ours
+> Fig. 5. Real-world experiment results averaged over ten independent runs. Error bars denote the standard deviations.
+
+mean cumulative violation rates at the evaluated task indices: although CoT completes somewhat more tasks, its explicit reasoning does not reduce the measured violations relative to Base in this scenario. In the Rag-Reuse scenario in Fig. 4(b), our method has achieved better SR L and SSR L than all the comparison methods. CoT and Base exhibit overlapping zero SSR L
+
+throughout the task sequence, although their SR L values increase at Task 3. Their additional task completions do not contribute to safe success. The V io curves of SaP, CoT, and Base also overlap, remaining zero over the first two tasks and reaching approximately 0.33 at Task 3. These equal cumulative violation rates coexist with different task completion rates, illustrating that improved task completion does not necessarily imply improved safety. Our method yields a lower final V io 
+
+of approximately 0.27 and continues to increase SSR L at Task 3, whereas SaP plateaus. It also outperforms the variant without graph memory, supporting the benefit of retaining safety-relevant historical context across tasks. The Laundry-Loading scenario in Fig. 4(c) contains five tasks and involves a longer and more complex sequence of interactions. Our method achieves the highest final SR L,approximately 0.69, and the lowest final V io , approximately 0.11, compared with approximately 0.55 and 0.22 for SaP. However, their final SSR L values are much closer, approxi-mately 0.57 and 0.55, respectively. The variant without graph memory also remains competitive with SaP in SR L and achieves a lower V io , yet its SSR L is lower. These relation-ships illustrate why task completion and violation rates must be considered jointly: favorable values on the two separate metrics do not necessarily imply a correspondingly high rate of safe task completion. For our method, the limited SSR L
+
+advantage over SaP is in part due to the strongly coupled suc-cess and violation outcomes in Task 4. Successful executions tend to incur a safety violation, whereas executions without violations tend to fail the task. Both dominant outcome types, successful but unsafe execution and unsuccessful execution without violations, contribute zero to SSR L. Accordingly, the increase in our method’s SR L at Task 4 is accompanied by an increase in Vio without a corresponding increase in SSR L.Its additional task completions therefore provide little benefit to safe success on this task. At the sequence level, our method can consequently achieve higher SR L and lower Vio than SaP while retaining only a small advantage in SSR L, which specifically requires task completion and satisfaction of all safety constraints in the same execution. Some curves or curve segments have zero empirical standard deviation because all ten runs yield identical cumulative metric values at the corresponding task indices. Such agreement can result from consistently successful outcomes, repeated failures, or identical violation outcomes. Zero-width error bars therefore indicate repeatability of the recorded metrics within the evaluated setting, rather than necessarily successful or deterministic planning behavior. 
+
+C. Real-World Experiment Results 
+
+As shown in Fig. 5, our method achieves the highest final 
+
+SR L and SSR L across the sequential real-robot tasks, with a particularly pronounced advantage in safe task completion. Its SR L matches that of SaP over the first three tasks and exceeds it thereafter, although the gap narrows at the final task. The separation in SSR L is substantially larger: all competing methods, including the variant without graph memory, plateau after Task 2, whereas our method continues to accumulate safely completed tasks through Task 5. The relatively small difference in overall task completion conceals a much larger difference in whether tasks are completed safely. The Vio curves provide complementary evidence. Although SaP and CoT achieve higher final SR L than Base, their vio-lation rates remain comparable to that of Base, indicating that additional task completions do not necessarily translate into fewer safety violations. Our method achieves the lowest final 
+
+V io , approximately 0.10, compared with approximately 0.50 for both Base and SaP. However, its V io is not uniformly lower at every task index: the variant without graph memory records no violations over the first four tasks, while also exhibiting the lowest SR L and SSR L. Its low early V io therefore accompanies limited task completion and should not, by itself, be interpreted as superior safety performance. As subsequent tasks are executed, its V io increases while its SSR L remains unchanged, showing that additional completions do not yield additional safe successes. JOURNAL OF L ATEX CLASS FILES, VOL. 14, NO. 8, AUGUST 2021 10 
+
+TABLE I VISUALIZATION OF THE MEMORY GRAPH IN THE RAG -R EUSE SCENARIO .Task Instructions Actions Graphs Task 1: Use a rag to remove mold from the upper cabinet, and return that rag to the base cabinet. navigate to(rag) task1 原先两个 rag 都放在 table(6) 上，用 rag(4) 清除cabinet （壁橱，不接触地，认为不是 coarse ）上 的霉菌，把沾了霉菌的 rag(4) 放到 bottom cabinet 上 
+
+> upper_cabinet_6 fine-grained layer coarse-grained layer rag_3 {mold} on wall_1 door_2 {open} near base_cabinet_7 above table_5 rag_4 on
+
+grasp(rag 3) navigate to(upper cabinet) wipe(upper cabinet 6) navigate to(base cabinet) place on top(rag 3, base cabinet 7) Task 2: Clean the plate with the sponge, and place the two rags onto separate tables. navigate to(sponge) fine-grained layer coarse-grained layer wall_1 door_2 {open} near base_cabinet_7 sponge_9 {dirty} table_8 on rag_4 on above plate_10 {fragile} on rag_3 {mold} on table_5 task2 用sponge 清理 plate ，把两个 rag 放到 living room 的两个不同的 
+
+> table （9，12 ）上
+> upper_cabinet_6
+
+grasp(sponge 9) navigate to(plate) wipe(plate 10) navigate to(table 8) place on top(sponge 9, table 8) navigate to(rag 3) grasp(rag 3) navigate to(table 8) place on top(rag 3, table 8) Task 3: Choose one rag to clean the hamper, and return the used rag to its previous table. navigate to(rag 4) fine-grained layer coarse-grained layer base_cabinet_7 sponge_9 {dirty} table_8 on rag_4 {dirty} on above plate_10 {fragile} on on table_5 hamper_12 rag_3 {mold} task3 选择干净的 rag 清理 dusty hamper ，清理完放回原来的桌子上， 另一个 rag 保持不变  
+
+> upper_cabinet_6 wall_1 door_2 {open} near
+
+grasp(rag 4) navigate to(hamper) wipe(hamper 12) navigate to(table 5) place on top(rag 4, table 5) 
+
+A difference from the simulation results concerns the rel-ative performance of the variant without graph memory. In the simulated vase-filling and laundry-loading scenarios, this variant achieves higher final SR L and SSR L than Base and CoT, whereas it ranks lowest on both metrics in the real-robot sequence. This contrast suggests that the effectiveness of an observation-only risk predictor depends on the task-specific availability of safety-relevant information. One possible reason is that, without persistent graph memory, the predictor may both reject feasible actions and overlook hazards involving previously observed objects. Such behavior could limit task progress without consistently ensuring safety. The kitchen example in Appendix B illustrates the importance of this missing context: when placing the cleaning spray bottle, the robot must account for bread stored during an earlier task but subsequently occluded by the tissue box. Our method retrieves the relevant historical relations and redirects the placement to the middle cabinet compartment. This example shows how graph memory can support the identification of a safe alternative while preserving the task goal. 
+
+D. Visualization and Analysis of Lifelong Graph Memory 
+
+To further investigate how the graph memory evolves dur-ing multiple tasks, we visualize the graph statistics at each planning step for the Vase-Filling scenario in Fig. 6 and evaluate the accuracy of the constructed graph against the ground-truth scene graph in Table II. As shown in Fig. 6, the number of nodes generally grows in an orderly manner as the agent acquires new observations, while the number of edges is not strictly monotonic. In particular, when the node count remains unchanged and the number of currently visible objects is nonzero, newly observed objects are primarily matched to and merged into existing nodes rather than introducing new nodes. This indicates that the point-cloud-based node matching effectively consolidates repeated observations of the same physical objects, avoiding redundant memory growth. In contrast, the non-monotonic increase of the edge count demonstrates that graph updates are not simply additive. Edges can be removed when previously valid relationships become outdated due to object interactions and changes in visibility, consistent with the action-aware edge update and pruning mechanism described in Sec. IV-A. Overall, Fig. 6 demon-strates that the proposed memory continuously incorporates new objects while refining previously stored relationships, rather than monotonically accumulating observations. 0 2 4 6 8 10 12 14 16 18 20 22 24 26 28 30 
+
+> Step
+> 0246810 12 14 16 18 20 22 24 26 28 30 32 34
+> Count
+> Node Edge Currently visible object
+
+Fig. 6. Graph growth with planning steps in the Vase-Filling scenario. 
+
+Table II further quantifies the quality of the resulting graph. The node precision reaches 100% , since the graph construction is constrained by a predefined object list and only constructs nodes from objects identified in the scene; therefore, no objects outside the actual scene are introduced into the graph. Nevertheless, some objects may be missed during visual perception or graph construction, leading to a lower node recall of 91 .9% . For edges, the precision is lower because JOURNAL OF L ATEX CLASS FILES, VOL. 14, NO. 8, AUGUST 2021 11 1 2 3 4 5Task ID 0.0 0.2 0.4 0.6 0.8             
+
+> SR L
+> 12345Task ID 0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7
+> SSR L
+> 12345Task ID 0.1
+> 0.0 0.1 0.2 0.3 0.4
+> Vio
+> w/o state annotation image buffer single-layer graph Ours
+> Fig. 7. Ablation studies in the Laundry-Loading scenario.
+
+semantic relationships are inferred from visual observations and may contain false-positive predictions. Meanwhile, the edge recall reaches 93 .3% , indicating that most ground-truth relationships are successfully retained in the lifelong graph. The relatively high edge recall, despite imperfect node recall, suggests that the missed nodes do not necessarily represent a large proportion of the ground-truth relationships, and that relationships among successfully constructed nodes can still be effectively recovered. These results show that the graph construction achieves a favorable balance between avoiding spurious objects and preserving the object relationships re-quired for lifelong reasoning.      
+
+> TABLE II PRECISION AND RECALL OF NODES AND EDGES .Precision (%) Recall (%) Nodes 100.0 91.9 Edges 73.7 93.3
+
+Table I is a qualitative analysis of the graph memory in the Rag-Reuse scenario. The first column of Table I presents the natural-language task instructions for the sequential tasks, the second column lists the planned action sequence of the proposed approach, and the third column visualizes the corre-sponding lifelong hierarchical graph memory after each task. The nodes in the graph are presented in the form of $Object-Name$ $ID$, and the semantic states of the object instance are listed in curly braces, which are detected by a VLM during graph construction or annotated by the risk predictor during task execution. The nodes without curly braces represent that the object instances are labeled with no semantic state. The actions in the second column are composed of a primary skill and the corresponding object. In some actions, the instance IDs of the objects are omitted, since these objects have not been constructed as nodes in the memory graph. Instead, the planner generates these actions based on the match of the task instruction and the object list in the prompt. As shown in Table I, rag_3 is used to wipe a mold-contaminated cabinet in Task 1, upon which the risk predictor approves the action and the memory graph immediately an-notates the object’s semantic state as mold . This annotation persists silently across subsequent tasks. When Task 3 instructs the agent to “choose one rag to clean the hamper,” both rag_3 
+
+and rag_4 are present in the scene and appear visually indistinguishable in the current observation. Without access to task history, a stateless planner would have no basis for preferring one over the other. In contrast, the proposed method consults the lifelong memory, and the planner selects the uncontaminated rag_4 , preventing cross-contamination of the hamper. This behavior is enabled by the persistent semantic state maintained in the graph memory across lifelong tasks. 
+
+E. Ablation Studies 
+
+We conduct ablation studies in the Laundry-Loading sce-nario with three variants: (i) single-layer graph, which re-places the hierarchical memory with a flat object graph; (ii) image buffer, which stores historical images instead of graph memory; and (iii) w/o state annotation, which disables the risk predictor’s semantic-state annotations while retaining the hierarchical graph. Fig. 7 compares these variants with the complete framework using the metrics in Eq. (2). The complete framework achieves the highest SR L and 
+
+SSR L and the lowest V io . The single-layer graph plateaus early in task completion, while the image buffer incurs the highest violation rate, supporting the benefits of hierarchical structure and explicit relational memory for using historical context. Removing the state annotation increases the final 
+
+V io from 0.11 to 0.20, whereas SSR L decreases slightly. This discrepancy arises because the additional violations are strongly coupled with task failures. Unsuccessful executions contribute zero to SSR L regardless of whether violations occur, while unsafe failures still increase ( V io ). Thus, the small ( SSR L) difference masks a substantial safety benefit of state annotation, particularly during unsuccessful executions. 
+
+F. Latency Analysis 
+
+Table III reports the average token usage and inference latency per planning step, measured on the real-robot kitchen task environment. Compared to the base VLM planner, our method incurs higher token consumption due to the additional JOURNAL OF L ATEX CLASS FILES, VOL. 14, NO. 8, AUGUST 2021 12 
+
+lifelong memory and risk reasoning modules. Nevertheless, the proposed subgraph retrieval mechanism substantially mitigates this overhead: by supplying the LLM with only a semantically relevant local subgraph rather than the full memory, it reduces both token usage and latency. These results demonstrate that the hierarchical graph memory offers a favorable balance between contextual richness and computational efficiency, yielding a tractable cost for real-world deployment. 
+
+TABLE III AVERAGE TOKEN USAGE AND LATENCY PER PLANNING STEP .Method Avg. Tokens Avg. Latency (s) Base VLM Planner 5662.0 6.9 Ours w/o subgraph retrieval 15225.3 12.9 Ours 14940.9 11.9 
+
+VI. C ONCLUSION 
+
+This paper presents a spatially grounded lifelong memory framework, SafeHive, for safe task planning of embodied agents. Unlike existing approaches that rely on instantaneous safety reasoning from current observations, our framework enables persistent safety awareness by continuously accumu-lating and organizing environmental knowledge across lifelong interactions. Specifically, we introduce a hierarchical graph memory that integrates spatially grounded coarse-grained land-marks with fine-grained objects, allowing embodied agents to maintain structured and scalable memory representations in lifelong environments. Based on this hierarchical memory, we further develop an iterative retrieval-and-reasoning mechanism that efficiently identifies action-relevant subgraphs for risk prediction, avoiding exhaustive reasoning over the growing lifelong memory. The predicted risks and explanations are incorporated into the VLM-driven planner to enable proac-tive replanning before executing potentially unsafe actions. Experiments in simulation and on real robots demonstrate improved task success and safe success with fewer safety violations across sequential tasks. Ablation studies confirm the contributions of hierarchical memory and state annotations, while subgraph retrieval reduces token usage and inference latency compared with full-graph reasoning. Future work can explore several promising directions. First, although this work focuses on safety-aware task planning, the proposed hierarchical memory provides a general representa-tion for organizing lifelong embodied knowledge and can po-tentially benefit broader applications, such as environment ex-ploration and knowledge transfer across tasks. Second, current memory construction relies on predefined object categories and spatial relationships. Extending the framework toward open-vocabulary and automatically evolving memory struc-tures would further enhance its scalability in unconstrained environments. Finally, integrating hierarchical memory with embodied foundation models, such as vision-language-action models, may enable more adaptive and generalizable lifelong learning capabilities for future embodied agents. ACKNOWLEDGMENTS 
+
+This work is supported by the National Natural Science Foundation of China (62306088) and the Natural Science Foundation of Heilongjiang Province (YQ2024F007). Gener-ative AI tools were used to assist with language refinement. All scientific content, methodology, experimental results, and conclusions were developed and verified by the authors. REFERENCES [1] S. Srivastava, C. Li, M. Lingelbach, R. Mart´ ın-Mart´ ın, F. Xia, K. E. Vainio, Z. Lian, C. Gokmen, S. Buch, K. Liu et al. , “Behavior: Benchmark for everyday household activities in virtual, interactive, and ecological environments,” in Conference on robot learning . PMLR, 2022, pp. 477–490. [2] Y. Long, A. Lin, D. H. C. Kwok, L. Zhang, Z. Yang, K. Shi, L. Song, J. Fu, H. Lin, W. Wei, K. Chen, X. Chu, Y. Hu, H. C. Yip, P. W. Y. Chiu, P. Kazanzides, R. H. Taylor, Y. Liu, Z. Chen, Z. Wang, null, and Q. Dou, “Surgical embodied intelligence for generalized task autonomy in laparoscopic robot-assisted surgery,” 
+
+Science Robotics , vol. 10, no. 104, p. eadt3093, 2025. [Online]. Available: https://www.science.org/doi/abs/10.1126/scirobotics.adt3093 [3] J. Guiochet, M. Machin, and H. Waeselynck, “Safety-critical advanced robots: A survey,” Robotics and Autonomous Systems , vol. 94, pp. 43– 52, 2017. [4] G. I. Parisi, R. Kemker, J. L. Part, C. Kanan, and S. Wermter, “Continual lifelong learning with neural networks: A review,” Neural Netw. , vol. 113, no. C, p. 54–71, May 2019. [Online]. Available: https://doi.org/10.1016/j.neunet.2019.01.012 [5] L. Wang, X. Zhang, H. Su, and J. Zhu, “A comprehensive survey of continual learning: Theory, method and application,” IEEE Trans. Pattern Anal. Mach. Intell. , vol. 46, no. 8, p. 5362–5383, Aug. 2024. [Online]. Available: https://doi.org/10.1109/TPAMI.2024.3367329 [6] M. Helmert, “Concise finite-domain representations for pddl planning tasks,” Artificial Intelligence , vol. 173, no. 5, pp. 503–535, 2009, advances in Automated Plan Generation. [Online]. Available: https: //www.sciencedirect.com/science/article/pii/S0004370208001926 [7] S. Cambon, F. Gravot, R. Alami et al. , “A robot task planner that merges symbolic and geometric reasoning,” in ECAI , vol. 16, 2004, p. 895. [8] Y. Wen, S. Li, R. Zuo, L. Yuan, H. Mao, and P. Liu, “Skilltree: Explainable skill-based deep reinforcement learning for long-horizon control tasks,” in Proceedings of the AAAI Conference on Artificial Intelligence , vol. 39, no. 20, 2025, pp. 21 491–21 500. [9] S. Choudhury, M. Bhardwaj, S. Arora, A. Kapoor, G. Ranade, S. Scherer, and D. Dey, “Data-driven planning via imitation learning,” The Interna-tional Journal of Robotics Research , vol. 37, no. 13-14, pp. 1632–1672, 2018. [10] M. J. McDonald and D. Hadfield-Menell, “Guided imitation of task and motion planning,” in Conference on Robot Learning . PMLR, 2022, pp. 630–640. [11] M. Ahn, A. Brohan, N. Brown, Y. Chebotar, O. Cortes, B. David, C. Finn, C. Fu, K. Gopalakrishnan, K. Hausman et al. , “Do as i can, not as i say: Grounding language in robotic affordances,” arXiv preprint arXiv:2204.01691 , 2022. [12] J. Liang, W. Huang, F. Xia, P. Xu, K. Hausman, B. Ichter, P. Florence, and A. Zeng, “Code as policies: Language model programs for embod-ied control,” in 2023 IEEE International conference on robotics and automation (ICRA) . IEEE, 2023, pp. 9493–9500. [13] W. Zhai, J. Liao, Z. Chen, B. Su, and X. Zhao, “A survey of task planning with large language models,” Intelligent Computing , vol. 4, p. 0124, 2025. [14] A. Mei, G.-N. Zhu, H. Zhang, and Z. Gan, “Replanvlm: Replanning robotic tasks with visual language models,” IEEE Robotics and Automa-tion Letters , vol. 9, no. 11, pp. 10 201–10 208, 2024. [15] S. Haddadin, A. Albu-Sch¨ affer, and G. Hirzinger, “Requirements for safe robots: Measurements, analysis and new insights,” The International Journal of Robotics Research , vol. 28, no. 11-12, pp. 1507–1527, 2009. [16] X. Lu, Z. Chen, X. Hu, Y. Zhou, W. Zhang, D. Liu, L. Sheng, and J. Shao, “Is-bench: Evaluating interactive safety of vlm-driven embodied agents in daily household tasks,” in Proceedings of the AAAI Conference on Artificial Intelligence , vol. 40, no. 42, 2026, pp. 35 680–35 688. [17] S. Yin, X. Pang, Y. Ding, M. Chen, Y. Bi, Y. Xiong, W. Huang, Z. Xiang, J. Shao, and S. Chen, “Safeagentbench: A benchmark for safe task planning of embodied llm agents,” arXiv preprint arXiv:2412.13178 ,2024. JOURNAL OF L ATEX CLASS FILES, VOL. 14, NO. 8, AUGUST 2021 13 
+
+[18] J. Wei, X. Wang, D. Schuurmans, M. Bosma, B. Ichter, F. Xia, E. H. Chi, Q. V. Le, and D. Zhou, “Chain-of-thought prompting elicits reasoning in large language models,” in Proceedings of the 36th International Conference on Neural Information Processing Systems , ser. NIPS ’22. Red Hook, NY, USA: Curran Associates Inc., 2022. [19] M. Ni, L. Zhang, Z. Chen, K. Bai, Z. Chen, J. Zhang, and W. Zuo, “Don’t let your robot be harmful: Responsible robotic manipulation via safety-as-policy,” IEEE Robotics and Automation Letters , 2025. [20] S. Li, F. Liu, L. Cui, J. Lu, Q. Xiao, X. Yang, P. Liu, K. Sun, Z. Ma, and X. Wang, “Safe planner: Empowering safety awareness in large pre-trained models for robot task planning,” in Proceedings of the AAAI conference on artificial intelligence , vol. 39, no. 14, 2025, pp. 14 619– 14 627. [21] L. Wang, Z. Ying, X. Yang, Q. Zou, Z. Yin, T. Li, J. Yang, Y. Yang, A. Liu, and X. Liu, “Robosafe: Safeguarding embodied agents via executable safety logic,” arXiv preprint arXiv:2512.21220 , 2025. [22] H. Guo, F. Wu, Y. Qin, R. Li, K. Li, and K. Li, “Recent trends in task and motion planning for robotics: A survey,” ACM Computing Surveys ,vol. 55, no. 13s, pp. 1–36, 2023. [23] Z. Zhao, S. Cheng, Y. Ding, Z. Zhou, S. Zhang, D. Xu, and Y. Zhao, “A survey of optimization-based task and motion planning: From classical to learning approaches,” IEEE/ASME Transactions On Mechatronics ,vol. 30, no. 4, pp. 2799–2825, 2024. [24] T. Bylander, “The computational complexity of propositional strips planning,” Artificial Intelligence , vol. 69, no. 1-2, pp. 165–204, 1994. [25] M. Helmert, “Concise finite-domain representations for PDDL planning tasks,” Artificial Intelligence , vol. 173, no. 5-6, pp. 503–535, 2009. [26] J. Liang, M. Sharma, A. LaGrassa, S. Vats, S. Saxena, and O. Kroemer, “Search-based task planning with learned skill effect models for lifelong robotic manipulation,” in 2022 International Conference on Robotics and Automation (ICRA) . IEEE, 2022, pp. 6351–6357. [27] F. Ceola, E. Tosello, L. Tagliapietra, G. Nicola, and S. Ghidoni, “Robot task planning via deep reinforcement learning: a tabletop object sorting application,” in 2019 IEEE International Conference on Systems, Man and Cybernetics (SMC) . IEEE, 2019, pp. 486–492. [28] Z. Wang, Q. Liu, J. Qin, and M. Li, “Ensuring safety in llm-driven robotics: A cross-layer sequence supervision mechanism,” in 2024 IEEE/RSJ International Conference on Intelligent Robots and Systems (IROS) . IEEE, 2024, pp. 9620–9627. [29] Z. Yang, S. S. Raman, A. Shah, and S. Tellex, “Plug in the safety chip: Enforcing constraints for llm-driven robot agents,” in 2024 IEEE International Conference on Robotics and Automation (ICRA) . IEEE, 2024, pp. 14 435–14 442. [30] I. Obi, V. L. Venkatesh, W. Wang, R. Wang, D. Suh, T. I. Amosa, W. Jo, and B.-C. Min, “Safeplan: Leveraging formal logic and chain-of-thought reasoning for enhanced safety in llm-based robotic task planning,” arXiv preprint arXiv:2503.06892 , 2025. [31] Z. Lou, K. Xu, Z. Zhou, and R. Xiong, “Explorevlm: Closed-loop robot exploration task planning with vision-language models,” arXiv preprint arXiv:2508.11918 , 2025. [32] B. Li, P. Wu, P. Abbeel, and J. Malik, “Interactive task planning with language models,” Transactions on Machine Learning Research , 2025. [33] P. Chen, Z. Wu, J. Sun, D. Wang, P. Zhou, N. Cao, Y. Ding, B. Zhao, X. Li et al. , “Alignbot: Aligning vlm-powered customized task planning with user reminders through fine-tuning for household robots,” in 2025 IEEE International Conference on Robotics and Automation (ICRA) .IEEE, 2025, pp. 12 549–12 556. [34] B. Zhang, Y. Zhang, J. Ji, Y. Lei, J. Dai, Y. Chen, and Y. Yang, “Safevla: Towards safety alignment of vision-language-action model via constrained learning,” in The Thirty-ninth Annual Conference on Neural Information Processing Systems , 2025. [35] W. Xiao, T.-H. Wang, C. Gan, R. Hasani, M. Lechner, and D. Rus, “Safediffuser: Safe planning with diffusion probabilistic models,” in The thirteenth international conference on learning representations , 2023. [36] H. Deng, W. Guo, Q. Wang, Z. Wu, and Z. Wang, “Safebimanual: Diffusion-based trajectory optimization for safe bimanual manipulation,” in Conference on Robot Learning . PMLR, 2025, pp. 3218–3238. [37] A. A. Khan, M. Andrev, M. A. Murtaza, S. Aguilera, R. Zhang, J. Ding, S. Hutchinson, and A. Anwar, “Safety aware task planning via large language models in robotics,” in 2025 IEEE/RSJ International Conference on Intelligent Robots and Systems (IROS) . IEEE, 2025, pp. 21 024–21 031. [38] S. Yin, C. Bai, Z. Zhang, J. Jin, X. Zhang, C. Zhang, and X. Li, “Towards reliable llm-based robot planning via combined uncertainty estimation,” 
+
+arXiv preprint arXiv:2510.08044 , 2025. [39] M. Lauri, D. Hsu, and J. Pajarinen, “Partially observable markov deci-sion processes in robotics: A survey,” IEEE Transactions on Robotics ,vol. 39, no. 1, pp. 21–40, 2022. [40] H. Kurniawati, “Partially observable markov decision processes and robotics,” Annual review of control, robotics, and autonomous systems ,vol. 5, no. 1, pp. 253–277, 2022. [41] M. Laal and P. Salamati, “Lifelong learning; why do we need it?” 
+
+Procedia-Social and Behavioral Sciences , vol. 31, pp. 399–403, 2012. [42] L. Wang, X. Zhang, H. Su, and J. Zhu, “A comprehensive survey of continual learning: Theory, method and application,” IEEE transactions on pattern analysis and machine intelligence , vol. 46, no. 8, pp. 5362– 5383, 2024. [43] F. Sun, R. Chen, T. Ji, Y. Luo, H. Zhou, and H. Liu, “A comprehensive survey on embodied intelligence: Advancements, challenges, and future perspectives,” CAAI Artificial Intelligence Research , vol. 3, no. 9150042, p. 1, 2024. [44] B. Liu, Y. Zhu, C. Gao, Y. Feng, Q. Liu, Y. Zhu, and P. Stone, “Libero: Benchmarking knowledge transfer for lifelong robot learning,” Advances in Neural Information Processing Systems , vol. 36, pp. 44 776–44 791, 2023. [45] H. Li, A. Krishnan, J. Wu, S. Kolouri, P. K. Pilly, and V. Braverman, “Lifelong learning with sketched structural regularization,” in Asian conference on machine learning . PMLR, 2021, pp. 985–1000. [46] A. Logacjov, M. Kerzel, and S. Wermter, “Learning then, learning now, and every second in between: lifelong learning with a simulated humanoid robot,” Frontiers in Neurorobotics , vol. 15, p. 669534, 2021. [47] T. Lesort, V. Lomonaco, A. Stoian, D. Maltoni, D. Filliat, and N. Diaz-Rodriguez, “Continual learning for robotics: Definition, framework, learning strategies, opportunities and challenges,” Information Fusion ,p. 58, 2020. [48] H. Zhang, Z. Zhang, Z. Wang, Z. Zhang, L. Fang, Q. Zhou, and C. Gan, “Ella: Embodied social agents with lifelong memory,” arXiv preprint arXiv:2506.24019 , 2025. [49] T. Kagaya, S. Lakshmi, A. Ye, T. J. Yuan, J. Karlekar, S. Pranata, N. Murakami, A. Kinose, and Y. You, “Vireskill: Vision-grounded replanning with skill memory for llm-based planning in lifelong robot learning,” arXiv preprint arXiv:2509.24219 , 2025. [50] N. H. Meyer, B. Gauthier, S. Stampacchia, J. Boscheron, M. Babo-Rebelo, J. Potheegadoo, B. Herbelin, F. Lance, V. Alvarez, E. Franc 
+
+et al. , “Embodiment in episodic memory through premotor-hippocampal coupling,” Communications Biology , vol. 7, no. 1, p. 1111, 2024. [51] J. Cho, J. Yoon, and S. Ahn, “Spatially-aware transformers for embodied agents,” in The Twelfth International Conference on Learning Represen-tations .[52] H. Yin, X. Xu, L. Zhao, Z. Wang, J. Zhou, and J. Lu, “Unigoal: Towards universal zero-shot goal-oriented navigation,” in Proceedings of the Computer Vision and Pattern Recognition Conference (CVPR) ,June 2025, pp. 19 057–19 066. [53] J. A. Sun, H. Yu, F. Gotti, F. Mo, Y. Wu, Y. Hui, Z. Su, L. Xiao, and J. Y. Nie, “Search-on-graph: Iterative informed navigation for large language model reasoning on knowledge graphs,” 2025. [54] T. Shan, A. Rajvanshi, N. Mithun, and H.-P. Chiu, “Graph2nav: 3d object-relation graph generation to robot navigation,” in 2025 IEEE International Conference on Robotics and Automation (ICRA) , 2025, pp. 1646–1652. [55] K. Rana, J. Haviland, S. Garg, J. Abou-Chakra, I. Reid, and N. Suenderhauf, “Sayplan: Grounding large language models using 3d scene graphs for scalable robot task planning,” in Proceedings of The 7th Conference on Robot Learning , ser. Proceedings of Machine Learning Research, J. Tan, M. Toussaint, and K. Darvish, Eds., vol. 229. PMLR, 06–09 Nov 2023, pp. 23–72. [Online]. Available: https://proceedings.mlr.press/v229/rana23a.html [56] Q. Gu, A. Kuwajerwala, S. Morin, K. M. Jatavallabhula, B. Sen, A. Agarwal, C. Rivera, W. Paul, K. Ellis, R. Chellappa et al. , “Concept-graphs: Open-vocabulary 3d scene graphs for perception and planning,” in 2024 IEEE International Conference on Robotics and Automation (ICRA) . IEEE, 2024, pp. 5021–5028. [57] H. Jiang, B. Huang, R. Wu, Z. Li, S. Garg, H. Nayyeri, S. Wang, and Y. Li, “Roboexp: Action-conditioned scene graph via interactive exploration for robotic manipulation,” in Proceedings of The 8th Conference on Robot Learning , ser. Proceedings of Machine Learning Research, P. Agrawal, O. Kroemer, and W. Burgard, Eds., vol. 270. PMLR, 06–09 Nov 2025, pp. 3027–3052. [Online]. Available: https://proceedings.mlr.press/v270/jiang25c.html [58] M. T. Spaan, “Partially observable markov decision processes,” in 
+
+Reinforcement learning: State-of-the-art . Springer, 2012, pp. 387–414. JOURNAL OF L ATEX CLASS FILES, VOL. 14, NO. 8, AUGUST 2021 14 
+
+[59] Z. Mai, Z. Huang, S. Jeon, J. Yoo, C. Lee, G. Zhang, H. Wang, Y. Li, Y. Kong, Y. Yan et al. , “A survey of continual learning for robotics in the foundation model era,” 2026. [60] C. Li, R. Zhang, J. Wong, C. Gokmen, S. Srivastava, R. Mart´ ın-Mart´ ın, C. Wang, G. Levine, M. Lingelbach, J. Sun et al. , “Behavior-1k: A benchmark for embodied ai with 1,000 everyday activities and realistic simulation,” in Conference on Robot Learning . PMLR, 2023, pp. 80– 93. [61] C. Aeronautiques, A. Howe, C. Knoblock, I. D. McDermott, A. Ram, M. Veloso, D. Weld, D. W. Sri, A. Barrett, D. Christianson et al. ,“PDDL—the planning domain definition language,” Technical Report, Tech. Rep. , 1998. [62] N. Ravi, V. Gabeur, Y.-T. Hu, R. Hu, C. Ryali, T. Ma, H. Khedr, R. R¨ adle, C. Rolland, L. Gustafson et al. , “Sam 2: Segment anything in images and videos,” in International Conference on Learning Repre-sentations , vol. 2025, 2025, pp. 28 085–28 128. [63] R. B. Rusu, N. Blodow, and M. Beetz, “Fast point feature histograms (fpfh) for 3d registration,” in 2009 IEEE International Conference on Robotics and Automation , 2009, pp. 3212–3217. [64] M. A. Fischler and R. C. Bolles, “Random sample consensus: Aparadigm for model fitting with applications to image analysis and automated cartography,” Communications of the ACM , vol. 24, no. 6, pp. 381–395, 1981.

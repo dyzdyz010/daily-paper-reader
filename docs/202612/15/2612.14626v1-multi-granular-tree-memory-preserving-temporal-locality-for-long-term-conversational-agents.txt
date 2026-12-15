@@ -1,0 +1,577 @@
+Title: Multi-Granular Tree Memory: Preserving Temporal Locality for Long-Term Conversational Agents
+
+URL Source: https://arxiv.org/pdf/2612.14626v1
+
+Published Time: Thu, 10 Dec 2026 02:40:22 GMT
+
+Number of Pages: 15
+
+Markdown Content:
+# Multi-Granular Tree Memory: Preserving Temporal Locality for Long-Term Conversational Agents 
+
+## Qixuan Sun 1,3 , Yue Que 1, Bowei He 2, Li Yifei 1, Wenchang Situ 3,Dihang Yang 3, Qinglong Yang 3, Jin Guo 3,* , Chen Ma 1,* 
+
+> 1
+
+City University of Hong Kong, Hong Kong SAR, China 
+
+> 2
+
+Mohamed bin Zayed University of Artificial Intelligence, Abu Dhabi, UAE 
+
+> 3
+
+AgentWoods Inc., San Francisco 
+
+> *
+
+Corresponding authors 
+
+Abstract 
+
+Long-term memory is essential for agents operating across extended interactions. Recent systems increasingly imple-ment this capability through elaborate architectures, includ-ing graphs, hierarchies, operating-system abstractions, and multi-agent controllers. However, many still construct mem-ory by extracting atomic records from individual turns or overlapping windows and reconnecting them afterward. This atomize-then-reconnect workflow creates two problems. First, reliable extraction often requires surrounding dialogue, so the same context is repeatedly supplied across generative writes, increasing construction cost. Second, separately writing facts extracted from the same local event within a complex mem-ory architecture can scatter atomic evidence across different memories, discarding natural temporal locality without en-suring accurate reconnection. To jointly address both prob-lems, we introduce Multi-Granular Tree Memory (MGTM), a simple two-level architecture built around temporal locality. MGTM partitions the interaction stream into disjoint adja-cent write units. Each unit is processed once to produce a parent summary and its atomic child facts. At query time, a summary hit contributes all child facts to the candidate pool, while dense and BM25 retrieval supplies cross-unit evidence. This design reduces write cost while exploiting temporal locality. Across three benchmarks spanning tex-tual and visual memory, MGTM achieves leading LLM-judge scores using at most 22.3% of the write-stage generative to-kens of many comparably accurate memory baselines, show-ing that efficient long-term memory need not require com-plex global structures. Code and prompts are available at https://github.com/Jacob0618/CreaMem2. 
+
+## Introduction 
+
+Long-term memory is essential for agents operating across extended interactions. It enables them to retain and use pref-erences, plans, events, and visual observations when the full interaction history can no longer be included in the answer prompt (Packer et al. 2023; Maharana et al. 2024). Recent work increasingly pursues elaborate architectures to support long-term memory in agents. Mem0 and A-MEM consolidate or link extracted records (Chhikara et al. 2025; Xu et al. 2025b); MemoryOS coordinates multiple storage levels (Kang et al. 2025); HippoRAG, GraphRAG, and Hy-perMem use graph or hypergraph structures (Gutiérrez et al. 2024; Edge et al. 2024; Yue et al. 2026); and MIRIX dis-tributes memory functions across specialized agents (Wang and Chen 2025). These systems provide increasingly expres-sive mechanisms for association, consolidation, and control of stored memories. However, these organizational mecha-nisms do not by themselves resolve write granularity. Across a broad class of growing-memory pipelines, the same con-struction pattern remains: interactions are first decomposed into fine-grained records, and method-specific links or con-solidation operations then recover their relations. However, this atomize-then-reconnect order creates two limitations for memory construction. First, extracting a re-liable atomic memory from one turn generally requires sur-rounding dialogue to resolve references and evolving state. Under turn-level or overlapping-window writes, the same context is therefore supplied repeatedly, increasing memory-construction cost. Second, separately writing facts extracted from the same local event within a complex memory archi-tecture can scatter atomic evidence across memories. These facts must later be linked and retrieved together. A richer global structure can support these operations, but it still re-quires post-hoc attachment decisions. It also does not ensure that every locally supporting observation will be recovered with an isolated fact. The issue is especially relevant for mul-timodal interaction, where consecutive images often describe changes within the same local state (Guo et al. 2026). To address both limitations, we introduce Multi-Granular Tree Memory (MGTM), a simple two-level architecture built on the observation that adjacent interactions often share local context. MGTM partitions the stream into disjoint adjacent write units and reverses memory construction from atomize-then-reconnect to group-then-decompose. These units are not merely input chunks: one writer call jointly produces a parent summary and atomic child facts, and a summary hit later recovers all its co-written facts together. Across the interaction stream, the resulting local trees form a chronolog-ical forest. At retrieval time, MGTM directly exploits these co-written parent-child relations instead of reconstructing groups among independently written facts. A matched sum-mary expands all facts from its write unit into a shared candidate pool, allowing locally supporting evidence to be considered together. Dense and BM25 channels operate in parallel to recover cross-unit evidence or details missed by summary matching. Because the channels are non-exclusive, arXiv:2612.14626v1 [cs.CL] 9 Dec 2026 summary-triggered expansion supplies local context for fi-nal selection, while direct fact retrieval prevents fixed write boundaries from becoming hard retrieval boundaries. We evaluate MGTM on LoCoMo (Maharana et al. 2024), LongMemEval-s (Wu et al. 2024), and MemEye (Guo et al. 2026). Our contributions are threefold: 
+
+• We introduce MGTM, a simple two-level memory archi-tecture that replaces atomize-then-reconnect with group-then-decompose. Each disjoint group of adjacent inter-actions is written once into a local tree with a parent summary and co-generated atomic child facts, thereby preserving temporal locality for retrieval. 
+
+• We design multi-granular retrieval that expands a matched summary to all its co-written facts, while direct semantic and lexical retrieval recovers evidence across write units. 
+
+• We demonstrate leading judge-based performance on LoCoMo, LongMemEval-s, and MemEye with at most 22.3% of the LoCoMo write-stage generative tokens con-sumed by many comparably accurate baselines. 
+
+## Related Work 
+
+Memory construction and consolidation. Long-term agent memories range from observations and recursive sum-maries to linked or segmented records. Generative Agents synthesizes reflections (Park et al. 2023); Mem0 and A-MEM consolidate or link new records (Chhikara et al. 2025; Xu et al. 2025b); RecurSum compresses dialogue recursively (Wang et al. 2023); SeCom constructs coherent segments (Pan et al. 2025); and SimpleMem combines window-based extraction with semantic synthesis (Liu et al. 2026). MGTM instead writes each disjoint adjacent unit once and stores its jointly produced summary and facts as one local tree. 
+
+Structured agent memories. Graph and system-level memories add richer organization. HippoRAG and Hip-poRAG 2 organize associative evidence in graphs (Gutiérrez et al. 2024; Jiménez Gutiérrez et al. 2025); HyperMem uses a topic-episode-fact hypergraph (Yue et al. 2026); MemGPT and MemoryOS manage multiple memory stores (Packer et al. 2023; Kang et al. 2025); and MIRIX coordinates spe-cialized memory agents (Wang and Chen 2025). Recent systems such as AMA, NapMem, Mandol, TiMem, Mem-Forest, StructMem, and HyMem coordinate agents, navigate memory scales, or build temporal and semantic hierarchies (Huang et al. 2026; Xu et al. 2026b; Zhang et al. 2026b; Li et al. 2026; Chen et al. 2026; Xu et al. 2026a; Zhao et al. 2026). MGTM instead adds no cross-tree edges during mem-ory growth: each root covers one temporal write unit and its co-written facts, producing a fixed-depth chronological forest without a learned router or global graph. 
+
+Hierarchical and multi-granular retrieval. RAPTOR and GraphRAG retrieve over recursively aggregated or com-munity summaries (Sarthi et al. 2024; Edge et al. 2024); MemGAS selects among memory granularities (Xu et al. 2025a); HiGMem uses event summaries to guide raw-turn selection (Cao, He, and Tan 2026); and LeanRAG pairs se-mantic aggregation with hierarchical traversal (Zhang et al. 2026c). Training-free lexical and dense fusion also shows that sparse and semantic evidence are complementary in conversational-memory retrieval (Lysenstøen 2026). MGTM couples this union with summary-triggered expansion of co-written facts before cross-encoder reranking (Nogueira and Cho 2019): dense (Karpukhin et al. 2020) and BM25 retrieval (Robertson and Zaragoza 2009) cross write-unit boundaries, while a summary hit restores its local context. 
+
+## Multi-Granular Tree Memory 
+
+Let the memory input be an ordered interaction stream 
+
+D = ( x1, . . . , x T ), where xt = ( ct, m t, v t) contains textual content ct, speaker and time metadata mt, and an optional visual observation vt. The base input element is a turn for LoCoMo, a session for LongMemEval-s, and a round for MemEye. MGTM first converts adjacent elements into local summary-to-fact trees and then retrieves evidence through three non-exclusive channels (Fig. 1). Given query q and query date dq , the resulting memory supplies assembled con-text Cq as input to the answer model Gϕ.
+
+Chronological Local Tree Construction 
+
+Writing individual elements would repeatedly supply over-lapping context. MGTM instead divides D into disjoint, order-preserving write units. For fixed-width textual input, let m = ⌈T /B ⌉. The b-th unit, for b = 1 , . . . , m , is 
+
+Bb =(︁ x(b−1) B+1 , . . . , x min( bB,T ))︁ . (1) MGTM processes each unit once. A single writer call pro-duces one local summary-to-fact tree: 
+
+Tb = ( sb, F b) = Wθ (Render( PW , Bb)) . (2) Here sb is the parent summary, Fb = {fb,j }nb 
+
+> j=1
+
+contains the jointly generated atomic child facts, and PW is the write prompt. Thus, each fact is extracted together with the sum-mary and neighboring facts from the same write unit. Fixed, disjoint units are a deliberate design choice rather than an assumption that events have constant duration. They require neither a learned boundary detector nor an additional generative call, make the writer-call budget predictable, and isolate temporal locality as the construction prior. Direct fact retrieval remains free to cross these boundaries. Let S = ( s1, . . . , s m) be the chronologically ordered roots and F = {fb,j | 1 ≤ b ≤ m, 1 ≤ j ≤ nb} the indexed child facts. The block index b uniquely identifies the parent sum-mary of every fact, and each stored item has a corresponding dense vector z(u) = E(u). For fixed-width textual input, MGTM makes m successful writer calls. Write-stage cost is the sum of prompt and completion tokens over those calls. The write prompt preserves timestamps and relative-time phrases while resolving pronouns. MGTM also performs temporal normalization during construction. The two levels retain complementary information, although a fixed bound-ary can split one event or combine unrelated observations. Each fact retains its original text for dense retrieval. If a fact contains a valid source-date anchor a(f ) and a supported relative-time expression, a deterministic resolver τ creates 10:00                   
+
+> Unit 1
+> The project deadline is Friday.
+> Got it.
+> 10:03
+> Unit 2
+> I finished the project.
+> Great work!
+> 10:06
+> Unit 3
+> I went running afterward.
+> Sounds refreshing.
+> One grouped write per unit
+> group then decompose
+> S1 Deadline
+> F1
+> deadline
+> Friday
+> F2
+> reminder
+> set
+> F3
+> date
+> confirmed
+> 10:00
+> S2 Project completion
+> F4
+> project
+> finished
+> F5
+> image
+> shared
+> F6
+> work
+> completed
+> 10:03
+> S3 Running
+> F7
+> went
+> running
+> F8
+> felt
+> good
+> F9
+> after
+> work
+> 10:06
+> co-written facts; no cross-tree edges
+> Query
+> What did she
+> do after the
+> project
+> deadline?
+> Answer
+> She finished
+> the project
+> and later went
+> running.
+> Summary
+> expansion
+> summary hit
+> all co-written facts
+> Dense
+> facts
+> independent
+> matches
+> BM25
+> facts
+> independen
+> t matches
+> Union, deduplicate
+> & rerank
+> F1 deadline Friday
+> F3 date confirmed
+> F4 project finished
+> F7 went running
+> Tree-aware
+> context
+> S1 Deadline
+> F1 deadline Friday
+> F3 date confirmed
+> S2 Project completion
+> F4 project finished
+> S3 Running
+> F7 went running
+> S1
+> F1 F2 F3
+> S2
+> F4 F5 F6
+> S3
+> F7 F8 F9
+> S1
+> F1 F2 F3
+> S2
+> F4 F5 F6
+> S3
+> F7 F8 F9
+> S1
+> F1 F2 F3
+> S2
+> F4 F5 F6
+> S3
+> F7 F8 F9
+
+Grouped Memory Construction 
+
+Multi-Granular Retrieval Figure 1: Overview of MGTM. Adjacent observations form disjoint write units, each stored as a summary-to-fact tree. Retrieval combines summary-expanded child facts, dense facts, and BM25 facts before reranking and tree-aware context assembly. a separate normalized display view: when resolution suc-ceeds, ˜︁ f = f ∥ [resolved : τ (f, a (f ))] ; otherwise, ˜︁ f = f .The dense vector remains z(f ) = E(f ), whereas BM25, reranking, and context assembly use ˜︁ f . The resolver han-dles numeric day, week, month, and year offsets; yesterday, today, and tomorrow; relative weekdays; last or next week and month; and last or this year when an ISO-date anchor is present. Unsupported or ambiguous expressions remain un-changed, and normalization never replaces the original fact. 
+
+Multi-Granular Candidate Retrieval 
+
+For query vector zq = E(q), MGTM scores summaries by 
+
+σs(q, s ) = cos( zq , z (s)) , facts by σd(q, f ) = cos( zq , z (f )) ,and lexical matches by σl(q, f ) = BM25( q, ˜︁ f ).For a fixed query q, let Top k(X; r) ⊆ X denote the set of at most min( k, |X|) elements with the highest score under r,with deterministic tie-breaking. The structural channel first selects Sq = Top ks (S; σs(q, ·)) and expands every selected summary, whereas the other channels retrieve facts directly: 
+
+Cstr (q) = ⋃︂ 
+
+sb∈S q
+
+Fb,
+
+Cden (q) = Top kd (F; σd(q, ·)) ,
+
+Clex (q) = Top kl (F; σl(q, ·)) .
+
+(3) Summary-triggered child expansion contributes co-written local evidence, dense retrieval targets paraphrased details, and BM25 favors exact names and phrases. Because all three channels are non-exclusive, no routing gate can discard an entire evidence source before candidate fusion. 
+
+Candidate Selection and Tree-Aware Context 
+
+MGTM merges the structural, dense, and lexical candidates and retains one copy of each stored fact identifier. Qwen3-Rerank assigns ρq (f ) = ρ(q, ˜︁ f ) to every capped candidate. Candidate fusion and selection proceed as 
+
+Uq = Dedup id (Cstr (q) ∪ C den (q) ∪ C lex (q)) ,
+
+U(R)
+
+q = Top R(Uq ; σd(q, ·)) ,
+
+F⋆q = Top K (U(R)
+
+q ; ρq ).
+
+(4) Here ks, kd, and kl control the three retrieval channels, R
+
+controls the pre-reranking candidate cap, and K is the final retrieved-fact budget supplied to context assembly. These parameters therefore govern distinct stages of the pipeline. After reranking, MGTM groups the retained facts by block index in first-appearance order. Each parent summary is ren-dered before its retained children to preserve their parent-child relations, while parents without selected children are omitted. All children of a selected summary can enter Uq , but only the top-K reranked facts appear in the assembled con-text Cq . The answer model then predicts ˆ︁ y = G ϕ(q, d q , C q )
+
+from the query, query date, and assembled context. 
+
+Multimodal Extension 
+
+MemEye changes the input partition and writer realization while retaining the same chronological forest and retrieval Model Method Single-hop Multi-hop Temporal Open-domain Overall Answer Input/Q                                                                                                                                             
+
+> Gemini 2.5 Flash writer and answerer / Gemini 3 Flash judge
+> Full Context 89.77 64.89 56.39 59.38 76.36 32,176 RAPTOR (Sarthi et al. 2024) 85.49 54.26 63.24 55.21 73.25 2,106 HippoRAG 2 (Jiménez Gutiérrez et al. 2025) 76.46 37.23 50.47 52.08 62.34 2,237 HyperMem (Yue et al. 2026) 84.78 63.83 70.40 57.29 76.23 2,151 Mem0 (Chhikara et al. 2025) 80.14 69.50 78.82 51.04 76.10 3,489 A-MEM (Xu et al. 2025b) 82.16 60.64 37.07 53.12 67.01 2,041 RecurSum (Wang et al. 2023) 51.01 42.20 19.94 48.96 42.79 1,843 MemGAS (Xu et al. 2025a) 57.43 26.95 33.64 41.67 45.91 6,708 Naive RAG 65.40 25.89 40.50 41.67 51.49 2,673 SeCom (Pan et al. 2025) 86.56 57.80 13.08 51.04 63.77 2,034 MemoryOS (Kang et al. 2025) 78.83 42.20 33.02 50.00 60.78 3,424 LightMem (Zhang et al. 2026a) 77.88 42.91 74.14 39.58 68.31 982
+> SimpleMem (Liu et al. 2026) 86.33 52.84 72.90 51.04 75.19 1,568
+> MGTM
+> 84.15 (±0.48)
+> 70.92
+> (±0.71)
+> 82.04
+> (±1.00) 56.25 (±1.04)
+> 79.55
+> (±0.45) 2,257
+> DeepSeek V4 Flash writer and answerer / DeepSeek V4 Pro judge
+> RAPTOR (Sarthi et al. 2024) 84.78 51.42 48.29 52.08 69.03 2,000 HippoRAG 2 (Jiménez Gutiérrez et al. 2025) 63.14 34.75 37.07 45.83 51.43 2,014 HyperMem (Yue et al. 2026) 79.55 63.48 52.34 50.00 69.09 1,515 RecurSum (Wang et al. 2023) 48.16 35.11 17.76 51.04 39.61 1,787 SeCom (Pan et al. 2025) 83.59 53.19 11.84 55.21 61.30 1,846 SimpleMem (Liu et al. 2026) 86.09 56.38 65.42 51.04 74.16 1,360 Naive RAG 83.95 50.35 50.78 44.79 68.44 2,061 LightMem (Zhang et al. 2026a) 78.83 44.68 57.94 42.71 65.97 761
+> MemoryOS (Kang et al. 2025) 55.29 26.60 32.40 39.58 44.29 3,129 Mem0 (Chhikara et al. 2025) 75.86 63.48 70.09 50.00 70.78 3,277
+> MGTM
+> 85.10 (±0.18)
+> 65.01
+> (±0.54)
+> 76.84
+> (±1.26)
+> 63.19
+> (±2.17)
+> 78.33
+> (±0.33) 1,882
+
+Table 1: LoCoMo Judge-J accuracy (%) under the stringent protocol over 1,540 questions. MGTM entries report means; parentheses give sample standard deviations over three independent runs. Other rows are single runs. The Gemini and DeepSeek blocks use provider-matched judges. Answer Input/Q gives mean answer-input tokens per question in the reference run. pipeline. For each image Ir , a vision-language model Γψ
+
+reads the image directly and produces a context-aware visual description conditioned on recent visual history. Consecutive rounds are grouped without splitting a round. The multimodal writer produces sb = Wsθ (Bb) and Fb =
+
+Wfθ (Bb) through separate completions. Retrieval uses the same structural, dense, and BM25 union and reranks the complete deduplicated pool. The assembled context supports direct, counting, temporal, and comparison questions. Thus, the extension changes how visual observations are encoded and grouped, but not how local trees are stored or queried. 
+
+## Experiments 
+
+Experimental Settings 
+
+Datasets and metrics. We evaluate MGTM on three benchmarks: LoCoMo (10 conversations and 1,540 ques-tions), LongMemEval-s (500 questions), and MemEye (371 items across eight tasks). LoCoMo reports Judge-J for single-hop, multi-hop, temporal, and open-domain ques-tions. LongMemEval-s spans single-session recall, multi-session reasoning, memory updates, and temporal reasoning. MemEye mirrors multiple-choice and open-answer formats; exact match is averaged over four option rotations, and open answers use BLEU-1 and GPT-5.2 LLM-Judge. 
+
+LoCoMo protocols. The stringent LoCoMo protocol uses minimal writer and QA prompts with more demanding provider-matched judges. To test whether MGTM’s gains depend on this evaluation stack, we also use the widely adopted GPT-4.1-mini generation and GPT-4o-mini judg-ing protocol with the Mem0 prompt family. Within each provider stack of the stringent protocol, methods use the same writer and answerer backbones, QA prompt, judge rubric, and provider-matched judge; construction prompts remain method-specific. The second comparison follows the published protocol summarized in Table 2. 
+
+Cross-benchmark protocols. LongMemEval-s provides a longer and more demanding test of cross-session and temporal memory. MemEye evaluates multimodal memory over challenging long-horizon visual histories. Following the original MemEye evaluation (Guo et al. 2026), all methods use Gemini 2.5 Flash Lite for answering and GPT-5.2 for open-answer judging with identical prompts. 
+
+Baselines. Comparisons under the stringent LoCoMo pro-tocol cover three families: direct-context and retrieval meth-Method Single-hop Multi-hop Temporal Open-domain Overall OpenAI 63.79 42.92 21.71 62.29 52.90 LangMem 62.23 47.92 23.43 71.12 58.10 Zep (Rasmussen et al. 2025) 61.70 41.35 49.31 76.60 65.99 A-MEM (Xu et al. 2025b) 39.79 18.85 49.91 54.05 48.38 Mem0 (Chhikara et al. 2025) 67.13 51.15 55.51 72.93 66.88 MemGraph 65.71 47.19 58.13 75.71 68.44 MIRIX † (Wang and Chen 2025) 85.11 83.70 88.39 65.62 85.38 Memobase 73.12 64.65 81.20 53.12 72.01 MemU 66.34 63.12 27.10 50.01 56.55 MemOS (Li et al. 2025) 81.09 67.49 75.18 55.90 75.80 HyperMem (Yue et al. 2026) 96.08 93.62 89.72 70.83 92.73 
+
+> MGTM 96.35
+> (±0.45) 93.03 (±0.41)
+> 89.82
+> (±0.48)
+> 77.08
+> (±1.04)
+> 93.18
+> (±0.17)
+
+Table 2: LoCoMo LLM-judge accuracy (%) using the widely adopted GPT-4.1-mini generator, GPT-4o-mini judge, and Mem0 prompts. MGTM uses the Mem0-style writer and Qwen3-Embedding-4B ; its values are means ( ± s.d.) over three runs. Baselines follow Yue et al. (2026); † marks the reported GPT-4.1-mini judge exception.                                                                
+
+> Method SS-U SS-A SS-P Multi Update Temporal Overall
+> Gemini 2.5 Flash writer and answerer / Gemini 3 Flash judge
+> Full Context 90.00 98.21 46.67 63.91 87.18 56.39 72.00 SimpleMem (Liu et al. 2026) 90.00 80.36 53.33 69.17 79.49 61.65 72.00 Mem0 (Chhikara et al. 2025) 75.71 46.43 46.67 36.84 61.54 46.62 50.40 Naive RAG 60.00 71.43 33.33 15.79 29.49 22.56 33.20
+> MGTM 91.90
+> (±2.18) 72.02 (±6.76)
+> 75.56
+> (±1.92)
+> 77.69
+> (±0.87)
+> 89.32
+> (±1.96)
+> 78.45
+> (±1.57)
+> 80.93
+> (±0.70)
+> DeepSeek V4 Flash writer and answerer / DeepSeek V4 Pro judge
+> Full Context 94.29 100.00 20.00 53.38 75.64 62.41 68.20 SimpleMem (Liu et al. 2026) 91.43 76.79 23.33 61.65 75.64 69.92 69.60 Mem0 (Chhikara et al. 2025) 82.86 60.71 30.00 60.90 76.92 76.69 68.80 Naive RAG 64.29 75.00 6.67 10.53 26.92 18.05 29.60
+> MGTM
+> 92.38 (±0.82) 77.38 (±1.03) 27.78 (±3.85)
+> 62.16
+> (±1.15)
+> 77.78
+> (±1.48)
+> 79.20
+> (±1.15)
+> 73.00
+> (±0.35)
+
+Table 3: LongMemEval-s LLM-judge accuracy (%) over 500 questions. MGTM entries report means; parentheses give sample standard deviations over three independent runs. Other rows are single runs. SS-U, SS-A, and SS-P denote single-session user, assistant, and preference questions; Multi denotes multi-session questions. ods (Full Context and Naive RAG), structured or recurrent retrieval methods (RAPTOR, HippoRAG 2, RecurSum, and SeCom), and long-term memory systems (Mem0, A-MEM, MemGAS, HyperMem, SimpleMem, LightMem, and Mem-oryOS) (Sarthi et al. 2024; Jiménez Gutiérrez et al. 2025; Wang et al. 2023; Pan et al. 2025; Chhikara et al. 2025; Xu et al. 2025b,a; Yue et al. 2026; Liu et al. 2026; Zhang et al. 2026a; Kang et al. 2025). Baseline values for the widely used LoCoMo protocol follow the published comparison in Yue et al. (2026); LongMemEval-s uses Full Context, Sim-pleMem, Mem0, and Naive RAG; and MemEye follows the textual and multimodal baselines of the original benchmark. 
+
+Implementation details. Gemini 2.5 Flash and DeepSeek V4 Flash serve as writer and answerer for the stringent LoCoMo protocol and LongMemEval-s; their provider-matched judges are Gemini 3 Flash and DeepSeek V4 Pro, respectively. Both provider stacks share the QA prompt and rubric, and all evaluated methods requiring dense embed-dings use Gemini Embedding 001 and Qwen3-Rerank-4B. Methods require BM25 with k1 = 1 .5 and b = 0 .75 .LoCoMo fixes B = 20 and K = 30 to bound construction cost and match widely used base-line answer-input budgets, with (ks, k d, k l, R, K ) =(10 , 20 , 20 , 120 , 30) . LongMemEval-s uses three-session units and (20 , 40 , 40 , 240 , 30) . Primary rows report means and sample standard deviations over three independent runs. The matched grouping experiment randomly reassigns turns within each conversation under the original B = 20 
+
+group-size pattern, using three fixed seeds and preserving within-group source order. Writer-call count, writer-input to-kens, and all other settings remain fixed. For MemEye, Gemini 2.5 Flash Lite reads the images di-rectly. MGTM groups up to ten consecutive images into each local tree and generates its parent summary and child facts in separate completions. Summary-expanded and directly re-Method EM B-1 J
+
+Text memory 
+
+Full Context 0.5105 0.1982 0.3647 Semantic RAG 0.4588 0.1669 0.2808 Reflexion (Shinn et al. 2023) 0.4351 0.1549 0.2847 Generative Agents (Park et al. 2023) 0.2523 0.0835 0.1689 MemoryOS (Kang et al. 2025) 0.3252 0.1183 0.1474 A-MEM (Xu et al. 2025b) 0.4530 0.1311 0.2540 SimpleMem (Liu et al. 2026) 0.1212 0.1008 0.2233 
+
+Visual memory 
+
+Full Context 0.5782 0.1905 0.3862 Semantic RAG 0.5467 0.2074 0.3901 MMA (Lu et al. 2026) 0.4255 0.2062 0.3030 M2A (Feng et al. 2026) 0.1802 0.0350 0.0527 SimpleMem (Liu et al. 2026) 0.1617 0.1041 0.2039 
+
+MGTM 
+
+0.5202 (±0.0000) 
+
+0.2800 
+
+(±0.0099) 
+
+0.4533 
+
+(±0.0039) 
+
+Table 4: MemEye results with Gemini 2.5 Flash Lite answer-ing and GPT-5.2 judging. MGTM reports the mean ( ± s.d.) over three independent runs; baselines are single runs. B-1 denotes BLEU-1 and J denotes LLM-Judge. trieved facts jointly form a shared candidate pool, which is reranked to retain K = 100 candidates. Reported metrics are averaged over three independent answer-generation and judging runs with memory and retrieval fixed. 
+
+Main Results 
+
+Stringent LoCoMo protocol. MGTM achieves the highest overall Judge-J accuracy in both provider stacks and leads the multi-hop and temporal categories in both settings (Table 1). This advantage on reasoning-intensive questions shows that MGTM is particularly effective at assembling evidence dis-tributed across interactions. MGTM achieves this lead within a constrained answer-context budget: in the Gemini stack, Full Context uses over fourteen times as many answer-input tokens but scores lower overall, while Naive RAG uses a comparable budget and remains substantially weaker. 
+
+Widely used LoCoMo protocol. Under the widely used LoCoMo protocol, MGTM achieves the highest overall ac-curacy at 93.18%, exceeding HyperMem at 92.73% and all other reported methods (Table 2). It also records the highest single-hop, temporal, and open-domain scores. The overall lead therefore persists under the generation, prompting, and judging configuration adopted by widely reported baselines. 
+
+LongMemEval-s results. On LongMemEval-s, MGTM achieves the highest overall accuracy and leads the multi-session and temporal categories in both provider stacks (Ta-ble 3). These gains occur where answers depend on evidence distributed across longer session-level histories, showing that MGTM remains effective even when the write unit shifts from individual dialogue turns to complete sessions. 0 10 20 30                     
+
+> Write + QA tokens (M)
+> Mem0 A-MEM MemoryOS SimpleMem LightMem
+> MGTM
+> 27.32 | 2.04 8.87 | 4.12 6.51 | 4.43 6.26 | 2.49 2.99 | 1.40
+> 0.67 | 3.50
+> aToken use by stage
+> Write QA 0246
+> MGTM gain over baseline (points)
+> Full Context HyperMem Mem0
+> +2.99 +3.12 +3.25
+> bPaired accuracy gain
+> 68 72 76 80
+> Judge-J accuracy (%)
+> Chronological Shuffled
+> 79.55 74.59
+> cGrouping control
+> 0.65 0.75 0.85 1.00
+> Cosine similarity
+> Summary Child facts Parent-child Within-tree
+> 0.993 0.986 0.686 →0.750 0.677 →0.734 Repeat build Local coherence (Shuf. →Chron.)
+> dRepresentation diagnostics
+
+Figure 2: LoCoMo efficiency and memory diagnostics: (a) write | QA tokens, (b) paired Judge-J gains, (c) grouping control, and (d) repeat-build agreement and local coherence. Error bars indicate 95% bootstrap confidence intervals; panel (c) reports mean ± s.d. across three independent runs. 
+
+MemEye results. On the challenging long-horizon visual-memory benchmark MemEye, MGTM achieves the highest BLEU-1 (0.2800) and LLM-Judge (0.4533) scores among all evaluated methods. Its exact-match accuracy also re-mains competitive at 0.5202, compared with 0.5782 for Full Context. Despite using a compact summary-to-fact mem-ory rather than the complete interaction history, MGTM demonstrates strong performance across both open-answer and multiple-choice visual-memory tasks (Table 4). 
+
+Hyperparameter Analysis 
+
+We vary write-unit size B ∈ { 1, 3, 5, 10 , 20 , 30 , 50 } and final retrieved-fact budget K ∈ { 10 , 20 , 30 , 50 , 70 } sepa-rately while holding all other experimental settings fixed. The B sweep uses size-dependent fact guidance without truncating or padding supported facts. Increasing B sharply reduces writer calls. The B = 20 setting lies in a broad high-performing region, whereas larger units lose accuracy by combining less-related events (Fig. 4). Increasing K im-proves multi-hop performance, but overall accuracy saturates beyond K = 30 while answer-input tokens continue to rise. The baseline-aligned setting remains within 0.20 points of 
+
+K = 70 with 43.0% fewer answer-input tokens (Fig. 3). 
+
+Construction Efficiency and Memory Analysis 
+
+MGTM achieves its accuracy gains with substantially lower construction cost. Stage-wise accounting assigns 0.666 mil-lion generative tokens to memory writing, no more than 22.3% of the write-stage consumption of many memory-system baselines with comparable accuracy, while QA-token consumption remains in the same range. On the 79.35% ref-erence run used for paired analysis, MGTM exceeds Full Context, HyperMem, and Mem0 by 2.99 to 3.25 Judge-J points, with all conversation-cluster bootstrap intervals ex-Configuration Single-hop Multi-hop Temporal Open-domain Overall Full MGTM 84.07 70.21 81.62 57.29 79.35 
+
+w/o tree-based co-retrieval 80.74 (-3.33) 63.47 (-6.74) 66.66 (-14.96) 51.04 (-6.25) 72.79 (-6.56) w/o temporal normalization 84.67 (+0.60) 69.50 (-0.71) 74.15 (-7.47) 61.45 (+4.16) 78.25 (-1.10) w/o channel union 82.29 (-1.78) 69.85 (-0.36) 80.37 (-1.25) 57.29 (0.00) 78.05 (-1.30) w/o Qwen3-Rerank 83.95 (-0.12) 65.60 (-4.61) 80.37 (-1.25) 54.17 (-3.12) 77.99 (-1.36) w/o direct fact channels (tree-only) 80.98 (-3.09) 64.18 (-6.03) 77.26 (-4.36) 52.08 (-5.21) 75.32 (-4.03) 
+
+Table 5: Leave-one-component-out LoCoMo ablation. Parentheses show changes from full MGTM. 10 20 30 50 70 60 80               
+
+> Accuracy (%)  a
+> 10 20 30 50 70 60 80
+> Accuracy (%)  b
+> 10 20 30 50 70
+> Retrieval size k
+> 78 80
+> Overall (%)
+> c
+> 10 20 30 50 70
+> Retrieval size k
+> 2,000 4,000
+> QA tokens/Q  d
+> Single-hop Multi-hop Temporal Open-domain
+
+Figure 3: LoCoMo retrieval-budget sensitivity ( K = 30 
+
+shaded). cluding zero (Fig. 2a,b). The efficiency gain therefore arises at memory construction without sacrificing answer accuracy. Chronological grouping provides a separate gain beyond the write budget. In the matched grouping experiment, shuffling turn membership lowers Judge-J accuracy from 
+
+79 .55 ± 0.45 to 74 .59 ± 1.07 , while both conditions use 299 writer calls and 398,511 writer-input tokens per build. Shuffled builds also store more facts on average (8,302 versus 6,919) and consume slightly more total writer tokens. The 4.96-point loss therefore cannot be attributed to fewer stored facts, fewer writer calls, or fewer writer-input tokens, and is largest for temporal questions (Fig. 2c). Representation-level diagnostics support the end-to-end result. Independent builds produce highly similar summaries (0.993 cosine) and child facts (0.986), showing that local-tree construction is stable across repeated runs for both represen-tations. Chronological trees also exhibit higher parent-child coherence (0.750 versus 0.686) and within-tree coherence (0.734 versus 0.677) than size-matched shuffles (Fig. 2d). Together, these results show that temporal co-writing im-proves coherence and answer accuracy without increasing the scheduled construction budget. Secondary automatic QA metrics appear in the supplementary material. 
+
+Leave-One-Out Ablation 
+
+Table 5 reports leave-one-component-out variants of the full MGTM pipeline. Each variant disables exactly one named 1 3 5 10 20 30 50 60 80                   
+
+> Accuracy (%)  a
+> 13510 20 30 50 60 80
+> Accuracy (%)  b
+> 13510 20 30 50
+> Turns per tree
+> 76 78 80
+> Overall (%)
+> c
+> 13510 20 30 50
+> Turns per tree
+> 100 1,000 10,000
+> Writes (log scale)  d
+> Single-hop Multi-hop Temporal Open-domain
+
+Figure 4: LoCoMo write-unit sensitivity ( B = 20 shaded). functional component while retaining the remaining evalua-tion settings. Tree-based co-retrieval has the largest overall and temporal effects. Removing the direct fact channels to re-tain tree-only retrieval degrades every category, showing that local expansion does not replace cross-unit fact access. Tem-poral normalization and reranking have their largest effects on temporal and multi-hop questions, respectively, while channel union provides a smaller aggregate gain. The pat-tern separates the contributions of local context recovery, direct fact access, and final candidate selection. 
+
+## Conclusion 
+
+MGTM replaces atomize-then-reconnect construction with disjoint local summary-to-fact trees. It combines summary-triggered child expansion with semantic and lexical fact retrieval, achieving strong results across LoCoMo, LongMemEval-s, and MemEye while reducing write-stage token cost on LoCoMo. Joint writing preserves local parent-child relations without reconstructing links among indepen-dently written records. Its consistent performance across both textual and visual settings further supports this simple archi-tectural design choice. These findings indicate that temporal locality offers a simple, efficient prior for long-term memory; adaptive grouping boundaries remain future work. Acknowledgments 
+
+This work is supported by the Early Career Scheme (No. CityU 21219323) and the General Research Fund (No. CityU 11220324) of the University Grants Commit-tee (UGC), the NSFC Young Scientists Fund (No. 9240127), and the Donation for Research Projects (No. 9229216). 
+
+## References 
+
+Cao, S.; He, J.; and Tan, F. 2026. HiGMem: A Hierarchical and LLM-Guided Memory System for Long-Term Conver-sational Agents. In Findings of the Association for Compu-tational Linguistics: ACL 2026 , 33853–33862. Association for Computational Linguistics. Chen, H.; Zhang, Z.; Pei, W.; He, B.; Wu, M.; Zeng, J.; Heinrich, M.; Wu, W.; and Zhang, H. 2026. MemForest: An Efficient Agent Memory System with Hierarchical Temporal Indexing. arXiv:2605.23986. Chhikara, P.; Khant, D.; Aryan, S.; Singh, T.; and Yadav, D. 2025. Mem0: Building Production-Ready AI Agents with Scalable Long-Term Memory. In ECAI 2025 . IOS Press. Edge, D.; Trinh, H.; Cheng, N.; Bradley, J.; Chao, A.; Mody, A.; Truitt, S.; Metropolitansky, D.; Ness, R. O.; and Larson, J. 2024. From Local to Global: A Graph RAG Approach to Query-Focused Summarization. arXiv:2404.16130. Feng, J.; Xu, B.; Chen, J.; Dai, M.; Wu, C.; Li, H.; Zeng, B.; Xie, Y.; Liang, H.; Lu, M.; and Zhang, W. 2026. M2A: Mul-timodal Memory Agent with Dual-Layer Hybrid Memory for Long-Term Personalized Interactions. arXiv:2602.07624. Guo, M.; Jiao, Q.; Shi, Z.; Quan, Y.; Zhang, B.; Li, D.; Che, L.; Xu, W.; Liu, S.; Liu, Z.; Kapadia, M.; Pavlovic, V.; Liu, J.; Wang, M.; Shi, Y.; Metaxas, D. N.; and Tang, R. 2026. MemEye: A Visual-Centric Evaluation Framework for Multimodal Agent Memory. arXiv:2605.15128. Gutiérrez, B. J.; Shu, Y.; Gu, Y.; Yasunaga, M.; and Su, Y. 2024. HippoRAG: Neurobiologically Inspired Long-Term Memory for Large Language Models. In Advances in Neural Information Processing Systems 37 , 59532–59569. Neural Information Processing Systems Foundation, Inc. Huang, W.; Wang, Z.; Lin, H.; Wang, S.; Xu, B.; Li, Q.; Zhu, B.; Yang, L.; and Qin, C. 2026. AMA: Adaptive Memory via Multi-Agent Collaboration. In Findings of the Associa-tion for Computational Linguistics: ACL 2026 , 3099–3120. Association for Computational Linguistics. Jiménez Gutiérrez, B.; Shu, Y.; Qi, W.; Zhou, S.; and Su, Y. 2025. From RAG to Memory: Non-Parametric Continual Learning for Large Language Models. arXiv:2502.14802. Kang, J.; Ji, M.; Zhao, Z.; and Bai, T. 2025. Memory OS of AI Agent. arXiv:2506.06326. Karpukhin, V.; Oguz, B.; Min, S.; Lewis, P.; Wu, L.; Edunov, S.; Chen, D.; and Yih, W.-t. 2020. Dense Passage Retrieval for Open-Domain Question Answering. In Proceedings of the 2020 Conference on Empirical Methods in Natural Lan-guage Processing (EMNLP) , 6769–6781. Association for Computational Linguistics. Li, K.; Yu, X.; Ni, Z.; Zeng, Y.; Xu, Y.; Zhang, Z.; Li, X.; Sang, J.; Duan, X.; Wang, X.; Liu, C.; and Tan, J. 2026. TiMem: Temporal-Hierarchical Memory Consolidation for Long-Horizon Conversational Agents. In Findings of the As-sociation for Computational Linguistics: ACL 2026 , 21700– 21720. Association for Computational Linguistics. Li, Z.; et al. 2025. MemOS: A Memory OS for AI System. arXiv:2507.03724. Liu, J.; Su, Y.; Xia, P.; Han, S.; Zheng, Z.; Xie, C.; Ding, M.; and Yao, H. 2026. SimpleMem: Efficient Lifelong Memory for LLM Agents. arXiv:2601.02553. Lu, Y.; Cheng, W.; Zhang, Z.; and Tang, H. 2026. MMA: Multimodal Memory Agent. arXiv:2602.16493. Lysenstøen, C. 2026. Training-Free Lexical-Dense Fusion for Conversational-Memory Retrieval. arXiv:2606.04194. Maharana, A.; Lee, D.-H.; Tulyakov, S.; Bansal, M.; Bar-bieri, F.; and Fang, Y. 2024. Evaluating Very Long-Term Conversational Memory of LLM Agents. In Proceedings of the 62nd Annual Meeting of the Association for Computa-tional Linguistics (Volume 1: Long Papers) , 13851–13870. Association for Computational Linguistics. Nogueira, R.; and Cho, K. 2019. Passage Re-ranking with BERT. arXiv:1901.04085. Packer, C.; Wooders, S.; Lin, K.; Fang, V.; Patil, S. G.; Stoica, I.; and Gonzalez, J. E. 2023. MemGPT: Towards LLMs as Operating Systems. arXiv:2310.08560. Pan, Z.; Wu, Q.; Jiang, H.; Luo, X.; Cheng, H.; Li, D.; Yang, Y.; Lin, C.-Y.; Zhao, H. V.; Qiu, L.; and Gao, J. 2025. SeCom: On Memory Construction and Retrieval for Person-alized Conversational Agents. In The Thirteenth Interna-tional Conference on Learning Representations .Park, J. S.; O’Brien, J.; Cai, C. J.; Morris, M. R.; Liang, P.; and Bernstein, M. S. 2023. Generative Agents: Interactive Simulacra of Human Behavior. In Proceedings of the 36th Annual ACM Symposium on User Interface Software and Technology , 1–22. ACM. Rasmussen, P.; Paliychuk, P.; Beauvais, T.; Ryan, J.; and Chalef, D. 2025. Zep: A Temporal Knowledge Graph Archi-tecture for Agent Memory. arXiv:2501.13956. Robertson, S.; and Zaragoza, H. 2009. The Probabilistic Relevance Framework: BM25 and Beyond. Foundations and Trends in Information Retrieval , 4(1–2): 1–174. Sarthi, P.; Abdullah, S.; Tuli, A.; Khanna, S.; Goldie, A.; and Manning, C. D. 2024. RAPTOR: Recursive Abstractive Processing for Tree-Organized Retrieval. arXiv:2401.18059. Shinn, N.; Cassano, F.; Gopinath, A.; Narasimhan, K.; and Yao, S. 2023. Reflexion: Language Agents with Verbal Re-inforcement Learning. In Advances in Neural Information Processing Systems 36 . Curran Associates, Inc. Wang, Q.; Fu, Y.; Cao, Y.; Wang, S.; Tian, Z.; and Ding, L. 2023. Recursively Summarizing Enables Long-Term Dialogue Memory in Large Language Models. arXiv:2308.15022. Wang, Y.; and Chen, X. 2025. MIRIX: Multi-Agent Memory System for LLM-Based Agents. arXiv:2507.07957. Wu, D.; Wang, H.; Yu, W.; Zhang, Y.; Chang, K.-W.; and Yu, D. 2024. LongMemEval: Benchmarking Chat Assistants on Long-Term Interactive Memory. arXiv:2410.10813. Xu, B.; Chen, Y.; Fang, J.; Zhong, R.; Yao, Y.; Zhu, Y.; Du, L.; and Deng, S. 2026a. StructMem: Structured Memory for Long-Horizon Behavior in LLMs. In Proceedings of the 64th Annual Meeting of the Association for Computational Linguistics (Volume 2: Short Papers) , 122–146. Association for Computational Linguistics. Xu, D.; Wen, Y.; Jia, P.; Zhang, Y.; Zhang, W.; Wang, Y.; Guo, H.; Tang, R.; Zhao, X.; Chen, E.; and Xu, T. 2025a. From Single to Multi-Granularity: Toward Long-Term Mem-ory Association and Selection of Conversational Agents. arXiv:2505.19549. Xu, W.; Liang, Z.; Mei, K.; Gao, H.; Tan, J.; and Zhang, Y. 2025b. A-MEM: Agentic Memory for LLM Agents. arXiv:2502.12110. Xu, Y.; Sun, Y.; Liu, Y.; Zhou, M.; Qiao, J.; Ma, L.; Tang, K.; Wang, W.; Jiang, X.; and Jiang, G. 2026b. From Passive Retrieval to Active Memory Navigation: Learning to Use Memory as a Structured Action Space. arXiv:2607.05794. Yue, J.; Hu, C.; Sheng, J.; Zhou, Z.; Zhang, W.; Liu, T.; Guo, L.; and Deng, Y. 2026. HyperMem: Hypergraph Memory for Long-Term Conversations. In Proceedings of the 64th An-nual Meeting of the Association for Computational Linguis-tics (Volume 1: Long Papers) , 35237–35254. Association for Computational Linguistics. Zhang, J.; Zhang, C.; Chen, S.; Huang, Z.; Zheng, P.; Wang, Z.; Guo, P.; Mo, F.; Bae, S.-H.; Zou, J.; Wei, J.; and Yang, Y. 2026a. Lightweight LLM Agent Memory with Small Language Models. arXiv:2604.07798. Zhang, Y.; Guo, Z.; Zeng, Z.; Wang, W.; Wu, W.; and Xu, L. 2026b. Mandol: An Agglomerative Agent Memory System for Long-Term Conversations. arXiv:2606.29778. Zhang, Y.; Wu, R.; Cai, P.; Wang, X.; Yan, G.; Mao, S.; Wang, D.; and Shi, B. 2026c. LeanRAG: Knowledge-Graph-Based Generation with Semantic Aggregation and Hierarchical Re-trieval. Proceedings of the AAAI Conference on Artificial Intelligence , 40(41): 34862–34869. Zhao, X.; Wang, K.; Zhang, X.; Yao, C.; and Wang, A. 2026. HyMem: Hybrid Memory Architecture with Dynamic Re-trieval Scheduling. arXiv:2602.13933. Supplementary Reproducibility Material 
+
+## Reproduction Scope 
+
+The release provides minimal, self-contained reference runners for LongMemEval-s and MemEye. Each runner rebuilds MGTM memory from the public benchmark inputs, performs the frozen retrieval procedure, generates answers, and applies the corresponding judge. The existing LoCoMo implementation remains at the repository root and is not duplicated here. Datasets, API credentials, historical caches, and result artifacts are not redistributed. All paths are provided by command-line arguments, and credentials are read from environment variables or an optional repository-local .env file. The source of truth for prompt wording and protocol defaults is benchmarks/longmemeval and 
+
+benchmarks/memeye . Both runners record the final configuration, prompt hashes, and observable API usage in their output artifacts. This supplement documents those executable settings and reports the secondary analyses referenced by the main paper. 
+
+## Additional LoCoMo Results 
+
+Table 1 incorporates the corrected DeepSeek LoCoMo scores for Mem0. The values for Single-hop, Multi-hop, Temporal, Open-domain, and Overall are 75.86, 63.48, 70.09, 50.00, and 70.78, respectively. 
+
+Secondary Automatic Metrics 
+
+Table S1(a) reports overlap-based metrics from the reference Gemini LoCoMo run used for the component and operating-point analyses in the main paper.                                                                                           
+
+> (a) Secondary automatic QA metrics
+> Method F1 BLEU-4 ROUGE-1 ROUGE-2 ROUGE-L BERTScore RAPTOR 26.76 6.46 27.48 13.84 25.62 88.04 HippoRAG 2 25.52 6.53 26.33 13.27 24.67 87.90 HyperMem 26.78 6.01 27.50 13.34 25.43 88.12 Mem0 25.30 5.62 26.01 12.67 24.04 87.92 A-MEM 21.94 4.90 22.71 10.86 21.05 87.35 RecurSum 17.75 3.09 18.85 6.62 17.32 87.08 MemGAS 19.20 4.53 20.21 9.28 18.84 86.96 Full Context 28.86 7.33 29.58 15.27 27.72 88.45
+> Naive RAG 21.17 5.28 22.04 10.59 20.67 87.17 SeCom 26.02 7.24 26.93 14.76 25.16 87.92
+> MGTM 27.21 6.04 27.97 13.75 25.78 88.14
+> (b) Chronological grouping control
+> Grouping Run 1 Run 2 Run 3 Mean ±s.d. Chronological 79.35 80.06 79.22 79 .55 ±0.45
+> Shuffled 73.70 74.29 75.78 74 .59 ±1.07
+
+Table S1: Supplementary LoCoMo results. Panel (a) reports secondary automatic QA metrics for the reference run; values are percentages, F1 is token-level F1, and ROUGE and BERTScore report F1. Panel (b) reports Judge-J accuracy (%); every run uses 299 writer calls and 398,511 writer-input tokens. 
+
+Chronological Grouping Control 
+
+The matched control preserves the original group-size pattern, source turns, writer calls, and writer-input tokens while reassigning turn membership within each conversation. Table S1(b) lists the three runs behind the aggregate comparison in the main paper. 
+
+## Qualitative Retrieval Cases 
+
+Two verified saved examples illustrate how summary expansion preserves co-written local evidence and how timestamped facts support temporal grounding and memory updates. 
+
+LoCoMo temporal case. For “When did Caroline go to the LGBTQ support group?”, a selected parent covers Caroline’s 8 May account. Its co-written child records that she went “yesterday,” normalized to 2023-05-07 . MGTM answers 7 May 2023, matching the reference (artifact row conv-26:0000 ). LongMemEval-s update case. For “How much time do I dedicate to coding exercises each day?”, the retrieved facts contain both the earlier one-hour state on 20 May and the later two-hour update on 29 May 2023. MGTM selects the later state and answers “about two hours,” matching the reference (artifact row lme:cc5ded98 ). 
+
+## Runtime Environment 
+
+The reference code was tested with Python 3.11. The root environment uses google-genai 1.x, openai 1.x–2.x, numpy 
+
+1.24–2.x, nltk 3.x, python-dateutil 2.x, and python-dotenv 1.x. The LongMemEval-s runner itself uses only the Python standard library. The MemEye environment declares its additional packages separately. Exact installation ranges are listed in requirements.txt and benchmarks/memeye/requirements.txt .Reference runs were orchestrated on a 64-bit Windows host (build 10.0.26200) with an Intel Core i9-13900HX processor and 32 GB of memory. The client also contained an NVIDIA RTX 4060 Laptop GPU, but the released pipeline does not require local GPU inference. Generation, embedding, judging, and reranking use hosted endpoints; the providers do not expose their server-side hardware configurations. The default services are the Google Generative Language API, DeepSeek v1 API, DashScope text-rerank API, and OpenRouter v1 API. Endpoint and model arguments remain explicit in the released runners so that equivalent hosted deployments can be selected without modifying source code. 
+
+Hosted models. LongMemEval-s uses Gemini 2.5 Flash with Gemini 3 Flash Preview judging, or DeepSeek V4 Flash with DeepSeek V4 Pro judging. MemEye uses Gemini 2.5 Flash Lite for image reading, writing, and answering, and GPT-5.2 for open-answer judging. Both benchmarks use Gemini Embedding 001 and Qwen3-Rerank. Reasoning is disabled or set to the provider’s minimum available level. Credentials are supplied as GEMINI_API_KEY , DASHSCOPE_API_KEY , DEEPSEEK_API_KEY when the DeepSeek stack is selected, and OPENROUTER_API_KEY for the MemEye GPT-5.2 judge. No credential value is included in the source or this supplement. 
+
+## LoCoMo Prompt Templates 
+
+The following boxes reproduce the prompts used by the stringent LoCoMo pipeline. Brace-delimited fields are substituted at runtime. LongMemEval-s uses the same QA and judge templates. 
+
+LoCoMo Writer Prompt                                                                                                                                 
+
+> You analyze abatch of {unit_count} dialogue {unit_label} and emit a2-level memory. Output STRICT JSON: {"batch_summary": "<3-4 sentence summary of main events/topics>", "atomic_facts": ["<fact 1>", "<fact 2>", ...]}. CRITICAL -TIME PHRASES: You MUST preserve verbatim relative time expressions exactly as spoken in the atomic_facts. NEVER normalize them to absolute dates: "last Friday" stays "last Friday" "two weeks ago" stays "two weeks ago" "yesterday" / "today" /"next Tuesday" stays as-is "10 years ago" stays "10 years ago" The downstream system needs these phrases for temporal reasoning. You MAY include the speaker-turn timestamp in parentheses for absolute reference, e.g.: "Melanie went to the pottery workshop last Friday (said on 2023-07-15 evening)" For the batch_summary: 3-4 sentences capturing the narrative arc and main entities/events. Include the date range of the batch if known. For atomic_facts: {fact_guidance}, ~10-25 words each, resolved pronouns, preserving verbatim time phrases. Dialogue batch: {batch}
+
+LoCoMo and LongMemEval-s QA Prompt                                  
+
+> You are an intelligent dialog bot. You will be shown History Dialogs. Please read, memorize, and understand the given Dialogs, then generate one concise, coherent and helpful response for the Question. History Dialogs: {context} Question Date: {qdate} Question: {question}
+
+The rendered QA template is the system message, and the question is repeated as the user message. LoCoMo and LongMemEval-s Judge Prompt 
+
+I will give you a question, a reference answer, and a response from a model. Please answer [[yes]] if the response contains the reference answer. Otherwise, answer [[no]]. If the response is equivalent to the correct answer or contains all the intermediate steps to get the reference answer, you should also answer [[yes]]. If the response only contains a subset of the information required by the answer, answer [[no]]. Question: {question} Reference answer: {reference} Response: {predicted} 
+
+## LongMemEval-s Protocol 
+
+Data Layout 
+
+The public longmemeval_s.json file is passed with --data . It is a JSON list with one independent item per question and the following fields: 
+
+question_id, question_type, question, answer, question_date, haystack_dates, haystack_session_ids, haystack_sessions 
+
+The three haystack_* lists have equal length, and each haystack_sessions[i] value is a list of turns with role 
+
+and content fields. Memory and retrieval are restricted to the haystack attached to the current question; no memory is shared across the 500 questions. 
+
+Frozen Configuration 
+
+Three consecutive sessions form one local tree. One writer call jointly emits one parent summary and a softly guided range of 10–70 atomic child facts; supported facts are neither padded nor truncated. Retrieval expands the top 20 summaries and adds the top 40 dense and top 40 BM25 facts. The deduplicated pool is densely capped at 240 candidates and Qwen3-Rerank retains 30 facts. Dense retrieval uses gemini-embedding-001 at its native 3,072 dimensions. BM25 uses k1 = 1 .5 and b = 0 .75 . The primary results are means over three independent full runs. Because the hosted endpoints expose no traceable seed, repetitions use distinct output directories rather than nominal seed values. 
+
+Prompts 
+
+The displays below reproduce benchmarks/longmemeval/prompts.py . Placeholders are replaced at runtime. 
+
+LongMemEval-s Writer Prompt 
+
+You analyze a batch of {unit_count} dialogue {unit_label} and emit a 2-level memory. Output STRICT JSON: {"batch_summary": "<3-4 sentence summary of main events/topics>", "atomic_facts": ["<fact 1>", "<fact 2>", ...]}. CRITICAL - TIME PHRASES: You MUST preserve verbatim relative time expressions exactly as spoken in the atomic_facts. NEVER normalize them to absolute dates: "last Friday" stays "last Friday" "two weeks ago" stays "two weeks ago" "yesterday" / "today" / "next Tuesday" stays as-is "10 years ago" stays "10 years ago" The downstream system needs these phrases for temporal reasoning. You MAY include the speaker-turn timestamp in parentheses for absolute reference, e.g.: "Melanie went to the pottery workshop last Friday (said on 2023-07-15 evening)" For the batch_summary: 3-4 sentences capturing the narrative arc and main entities/events. Include the date range of the batch if known. For atomic_facts: 10-70 atomic statements, ~10-25 words each, resolved pronouns, preserving verbatim time phrases. For LongMemEval memory, prioritize user-specific experiences, attributes, preferences, plans, decisions, and recommendations that may be asked about later. Compress long general-purpose explanations or enumerated how-to lists into a small number of faithful topic-level facts instead of creating one fact per list item. Dialogue batch: {batch} 
+
+LongMemEval-s Reranker Instruction 
+
+Given a question about a conversation, retrieve dialogue facts that answer it, attending to dates and time. MemEye Protocol 
+
+Data Layout and Configuration 
+
+The public MemEye root is passed with --data-root and retains the benchmark directory structure: 
+
+data/ dialog/ Brand_Memory_Test.json Brand_Memory_Test_Open.json ... image/ Brand_Memory_Test/ ... 
+
+The runner discovers every non-concat_ task pair unless explicit task names are given. Gemini 2.5 Flash Lite reads each image directly. An image caption can condition on the nine most recent captions and up to two older 10-caption summaries. Complete rounds are packed chronologically without splitting a round; each local tree contains at most ten images and ten rounds. Separate completions produce its parent summary and atomic child facts. Retrieval expands the top 10 summaries and adds the top 20 dense and top 20 BM25 facts. The union is capped at 500 candidates, after which Qwen3-Rerank retains K = 100 . Open answers use BLEU-1 and GPT-5.2 judging. Multiple-choice exact match is averaged over the four option rotations supplied by MemEye. When a question includes a benchmark-provided image, that image is passed to the answer model together with the retrieved memory context. Three answer-generation and judging runs are made with memory and retrieval fixed. 
+
+Prompts 
+
+The following prompts reproduce benchmarks/memeye/prompts.py .
+
+MemEye Image-Reader Prompt 
+
+You are reading one image for a long-term multimodal memory system. Generate a dense, structured caption that preserves visually observable evidence for future memory questions. Requirements: 1. Describe the current image from its pixels. Previous captions are context for continuity and change detection only. 2. Record the background or scene, concrete entities, exact colors, counts, materials, textures, and distinguishing attributes. 3. Transcribe legible text, labels, numbers, dates, brand names, chart values, and interface strings. 4. Preserve spatial relations, object attachment, occlusion, and relative positions. 5. For stateful scenes, record the current state and changes from earlier images. Preserve card hands, dashboard metrics, route landmarks, and room layouts when present. 6. Mark uncertain details briefly and never fabricate hidden or illegible content. Use compact sections: overview; background/setting; text and numbers; inventory and counts; spatial relations; state/change clues; uncertainty. Do not answer any future question. 
+
+MemEye Caption-History Summary Prompt 
+
+Summarize this chronological window of image captions for reading later images from the same MemEye task. Preserve image order and file names, recurring entity identities, exact labels, colors, counts, positions, and state changes. Distinguish similar but unrelated entities. Output JSON only: {"caption_summary": "..."} CAPTION WINDOW: {window} 
+
+MemEye Parent-Summary Prompt 
+
+Write one concise routing summary for a chronological MemEye write unit. Mention the date/session span, main entities and images, and important state changes. Keep exact details in the child facts. Output JSON only: {"batch_summary": "..."} WRITE UNIT: {batch} MemEye Child-Fact Prompt 
+
+Extract high-recall atomic memory facts from one chronological MemEye write unit. The input contains dialogue and captions generated directly from the images. Treat image captions as primary visual evidence. Each fact must be a complete, independently answerable sentence and must retain its source date, session, round, image file or image id whenever available. Extraction rules: - Preserve the chronological image-order labels and write explicit first/last, before/after, transition, and current-versus-earlier facts when supported. - Extract both dialogue facts and visual facts. Do not turn a question, guess, or unsupported interpretation into a visual fact. - Preserve exact visible text, colors, backgrounds, counts, positions, materials, textures, object identities, UI values, chart values, map landmarks, game/card state, and changes. - Avoid vague facts such as "a dashboard is shown" when the caption contains answerable values or layout details. - Keep similar images separate when they differ in text, color, count, position, identity, attachment, or state. - For repeated comparable images, include concise comparison or aggregate facts only when directly supported. - Prefer high recall: a meaningful multi-image write unit should yield enough facts to preserve each image's queryable evidence. Return JSON only: {"atomic_facts": ["anchored fact 1", "anchored fact 2"]} WRITE UNIT: {batch} 
+
+MemEye Open-Answer QA Prompt 
+
+Answer a MemEye question using only the supplied memory context. Do not invent facts or assume access to image pixels at answer time. Be precise and concise. For counting questions, return only the number. For yes/no questions, begin with Yes or No. Otherwise answer in one or two short sentences. MEMORY CONTEXT: {context} QUESTION: {question} ANSWER: 
+
+MemEye Multiple-Choice QA Prompt 
+
+Answer a MemEye multiple-choice question using only the supplied memory context. Choose the best grounded option and return only its letter (A, B, C, or D). MEMORY CONTEXT: {context} QUESTION: {question} OPTIONS: {options} ANSWER: 
+
+MemEye GPT-5.2 Judge Prompt 
+
+You are an impartial judge evaluating long-term-memory question answering. Compare the assistant answer with the reference answer and assign one score from 0, 0.25, 0.5, 0.75, or 1. Use semantic equivalence rather than surface form. Exact numeric answers and yes/no polarity must be correct. Identity, chronology, relation, and multi-item questions must identify the requested entity, order, relation, or set. Do not reward fluent but unsupported text. Return only JSON with fields "score" and "reasoning". Keep the reasoning short. Question: {question} Reference answer: {ground_truth} Assistant answer: {model_output} MemEye Reranker Instruction 
+
+Rank long-term multimodal memory facts by direct support for the question. Prefer facts containing the requested entity and exact attribute, value, count, relation, date, state, or option text. Preserve useful image anchors, OCR, colors, spatial relations, state snapshots, dashboard metrics, card states, and route landmarks. 
+
+## Execution Commands 
+
+The following commands are run from the repository root. The validation modes make no model calls. 
+
+LongMemEval-s validation and smoke run. 
+
+python benchmarks/longmemeval/run.py --validate-only --data /path/to/longmemeval_s.json python benchmarks/longmemeval/run.py --provider gemini --data /path/to/longmemeval_s.json --output outputs/lme-smoke --cache-dir .cache/lme --smoke 
+
+LongMemEval-s full runs. 
+
+python benchmarks/longmemeval/run.py --provider gemini --data /path/to/longmemeval_s.json --output outputs/lme-gemini --cache-dir .cache/lme python benchmarks/longmemeval/run.py --provider deepseek --data /path/to/longmemeval_s.json --output outputs/lme-deepseek --cache-dir .cache/lme 
+
+MemEye validation, smoke, and full runs. 
+
+python -m benchmarks.memeye.run --validate-only python -m benchmarks.memeye.run --data-root /path/to/MemEye --cache-dir .cache/memeye-smoke --output outputs/memeye-smoke.json --smoke python -m benchmarks.memeye.run --data-root /path/to/MemEye --cache-dir .cache/memeye --output outputs/memeye-full.json --format both --runs 3 --top-k 100 
+
+Each LongMemEval-s output directory contains config.json , rows.jsonl , and summary.json . The MemEye runner writes one JSON artifact containing its configuration, prompt hashes, task-level rows, and aggregate metrics. Cache and output directories can be placed outside the source tree. 
+
+## Reproducibility Checklist Map 
+
+Implementation and data. The two benchmark directories contain commented runners, public-data schemas, validation checks, final hyperparameters, and exact prompt modules. 
+
+Environment and repetitions. Version-bounded dependencies and hosted services are listed above. Writers and answerers use temperature zero where supported; reasoning is disabled or set to the provider’s minimum available level. The hosted APIs expose no traceable seed; repeated runs therefore use separate outputs. 
+
+Metrics, artifacts, and privacy. The runners save per-question predictions, judge outputs, prompt hashes, protocol settings, provider-reported token ledgers with completeness metadata, and aggregate summaries. Credentials are excluded from logs and the source archive.

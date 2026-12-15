@@ -1,0 +1,624 @@
+Title: WorldRehearsal: A Training-Free Agent System for Control and Memory in Video World Models
+
+URL Source: https://arxiv.org/pdf/2612.13168v1
+
+Published Time: Fri, 11 Dec 2026 17:31:08 GMT
+
+Number of Pages: 23
+
+Markdown Content:
+# WorldRehearsal : A Training-Free Agent System for Control and Memory in Video World Models 
+
+Yangbo Bian 1 Donghai Hong 1 Jiayi Zhou 1 Yaodong Yang 1 Juntao Dai 1,2 Jiaming Ji 1,2 Boyuan Chen 1,2, † 
+
+> 1
+
+Peking University 2 Physis AI 
+
+Project Website: https://worldrehearsal.github.io/ † Corresponding author 
+
+## Abstract 
+
+World models aim to simulate environments that respond to actions and remain coherent over time. Yet pretrained video models face a trade-off between visual fidelity and their ability to follow instructions reliably and preserve scene consistency over long interactions. We introduce WorldRehearsal, a training-free agent system that separates world reasoning and memory from visual generation. The system harness interprets instructions, plans motion, and maintains a persistent world state, while a frozen video model synthesizes visual observations. Visual references and prompts convey the agent’s plans and memory to the generator, whose outputs inform subsequent interactions. Across five backbones, WorldRehearsal achieves average improvements of 31.84 pts in navigation and 36.92 pts in scene revisits, while largely preserving average image qual-ity. These results demonstrate its ability to enhance control and memory across diverse pretrained world models with-out additional training. 
+
+## 1. Introduction 
+
+Video world models have emerged as foundation models for a range of applications, from rendering the consequences of open-ended exploration in interactive game worlds [1, 32] to serving as backbones for world-action models that con-trol physical robots [12, 30, 48]. Despite the strong pri-ors learned during video pretraining, those diffusion-based models still struggle to generate high-fidelity video while maintaining the reliable action-conditioned dynamics and long-term memory needed for long-horizon closed-loop decision-making, in which each decision depends on the world state shaped by prior actions [6, 25, 28, 46, 49, 53]. Recent work has introduced explicit mechanisms to im-prove control reliability and preserve long-term memory. One line of research focuses on control through methods such as CameraCtrl [16] and MotionCtrl [43], which train dedicated modules to condition generation on camera poses or motion trajectories. Meanwhile, memory-oriented meth-ods ( e.g. , WorldMem [45] and MemCam [13]) retrieve past Image Task          
+
+> Turn right, then return.
+> WorldRehearsal
+> Video generation world model Failure mode 1
+> Memory inconsistency
+> Failure mode 2 Ours
+> Memory & Control
+> Turn right Turn right Turn right Turn further Turn further Turn further Return Return Return
+> Camera rotation Input
+> Start Turn right Turn further
+> Return Color + shape changed Returned off-target Same object, same view
+> Yaw error
+> Motion drift
+
+Figure 1. Performance of WorldRehearsal across video genera-tion backbones. WorldRehearsal integrates an external agent har-ness with compatible pretrained video generators, translating task instructions and persistent scene memory into rendered motion plans and generation prompts without updating model weights. This interface improves instruction-following control and mem-ory, enabling more reliable motion execution and consistent scene preservation during revisits. 
+
+observations from memory banks and attend to generation process, extending the model’s effective temporal context. Although these approaches have improved controllabil-ity and long-term consistency, three limitations remain. (1) 
+
+Costly backbone adaptation. These methods typically re-quire additional training and backbone-specific integration, which are computationally costly and may need to be re-peated for each new generator [13, 16, 43, 45]. (2) Unre-liable action execution. Models may only partially exe-cute commands for large camera rotations [16]. (3) Fragile memory retrieval. Occlusion can hinder retrieval of past observations needed to maintain scene consistency [45]. 
+
+How can we improve the control and memory of world 
+
+1arXiv:2612.13168v1 [cs.CV] 8 Dec 2026 models without additional model training? 
+
+Our reflections highlight several key issues in the relia-bility of world models: • Adapt across generators without retraining. Collect-ing new data and retraining for each failure mode would incur recurring costs, motivating methods that improve world models at inference time. The system should guide generation through inputs that pretrained models already support, so it can be applied across compatible backbones without updating their parameters. • Jointly support control and long-term memory. Each generation step should follow the current instruction while accounting for the evolving world state and relevant past observations. For example, when a user requests a return to a previously visited location, the system should execute the requested movement and render the location consistently with prior observations. In response, we introduce WorldRehearsal , an agent sys-tem that steers a pretrained video world model through its reference-to-video interface. The agent maintains a struc-tured world state and persistent memory, while the world model generates visual observations. Through their ongo-ing interaction, the agent guides generation and incorpo-rates new observations to update its world state and mem-ory. Unlike approaches that train specialized control or memory modules, WorldRehearsal operates entirely at in-ference time without updating model parameters. The sys-tem can be adapted to different world models that support reference-to-video generation, improving control and long-term memory while retaining their pretrained generative ca-pabilities. In summary, WorldRehearsal presents two key advan-tages: • A training-free agent system for closed-loop world generation. We introduce WorldRehearsal , which adds closed-loop control and persistent memory to pretrained reference-to-video generators. By establishing a du-plex interaction between an agent and a pretrained world model, WorldRehearsal enables adaptation without addi-tional model training. Evaluation across five reference-to-video backbones demonstrates the applicability of our harness to different generators. • Joint gains in navigation control and long-term memory. WorldRehearsal improves both instruction-following control and scene consistency during revisits while largely preserving the aesthetic quality of the gen-erated videos. Averaged equally across the five back-bones, WorldRehearsal improves navigation by 15.89 pts 
+
+on WBench [49] and 47.78 pts on the four-family naviga-tion mean of WorldMark [46]. It also improves scene con-sistency during revisits, with gains of 8.33 pts on WBench Gated Spatial and 65.51 pts on our motion-gated World-Mark Revisit-Z score. 
+
+## 2. Related Work 
+
+2.1. Interactive world models 
+
+Interactive world models generate future observations con-ditioned on latent actions, user inputs, or language in-structions [4, 7, 17, 39, 44]. CameraCtrl and MotionC-trl learn dedicated motion conditioning [16, 43], while CamTrol explores training-free camera control [19]. Long-term consistency is addressed through historical-frame re-trieval [13, 45, 52], spatially indexed view memory [23], and compressed or reconstructed context for streaming gen-eration [18, 37]. These directions strengthen action follow-ing and scene persistence during visual rollouts. 
+
+2.2. Generative 3D worlds 
+
+Generative scene methods construct explicit environments that support exploration and novel-view rendering [9, 10]. WonderJourney [50] and WonderWorld [51] expand con-nected scenes through language planning or interactive cre-ation. Other approaches combine multi-view or video gen-eration with reconstruction to obtain navigable representa-tions [11, 20, 36]. Our spatial representation serves as guid-ance for a video generator rather than the final rendered world. 
+
+2.3. Agents and world models 
+
+Language agents connect reasoning and actions with per-sistent experience or reusable skills [31, 40, 47]. World-Coder constructs an executable environment model from in-teraction [38]. In visual world generation, LingBot-World 2.0 introduces pilot and director agents [14], while World-Director coordinates object and camera trajectories with learned visual conditioning [41]. We study a training-free agent–world model duplex that maintains structured state and memory across pretrained generators. 
+
+## 3. A stateful agent harness 
+
+3.1. Formulation and division of labor 
+
+Given an initial image I1 and a sequence of instructions 
+
+{un}, our goal is to generate consecutive video segments that execute the requested changes while preserving rele-vant scene content. A pretrained video model supplies a visual generation prior, but its current image alone need not reveal an object encountered earlier or the spatial extent of a requested movement. We introduce an external agent har-ness that maintains this information and translates it into conditions the generator can consume. At segment n, the harness reads 
+
+xn = ( In, u n, W n, M n), (1) where In is the actual opening image, Wn a persistent ren-derable world, and Mn a record of earlier visual observa-tions and assessments. The world provides spatial structure; 2Inference WorldRehearsal: Agent-maintained world state 
+
+Input Task: turn right, then return 
+
+> Camera & character & scene interaction
+
+ACVM  
+
+> Input image Prompt
+> Look right… Keep the…
+> Reference video
+> Image Encoder
+> Image tokens
+> Text Encoder
+> Text tokens
+> VAE Encoder
+> Ref. latents
+> Gaussian Noise
+> Noisy latents
+
+Frozen video DiT 
+
+> Clean latents
+
+Generated video 
+
+> accepted
+
+Output 
+
+> Review
+> Training-free
+
+Agent: maintain the world        
+
+> VGGT SAM 3 + VLM
+> Geometry mask Semantic mask
+> Geometry & Semantic pairs
+> Geometry Semantic 01 Chair
+> 02 Vase
+> 〈,〉〈,〉
+
+Memory    
+
+> World State Visual memory Semantic memory
+> Wₙ₋₁
+> 01 ID 01: chair……
+> Camera turned. No change seen.
+
+Prediction   
+
+> Camera motion Character motion Interaction
+
+World State   
+
+> 1234
+> Current view
+> Observed path Planned trajectory
+> 01 Chair 02 Vase New observation
+
+Causality 
+
+> Associate IDs, resolve visibility, and recover appearance
+
+Dynamics  
+
+> Planned camera poses, task-conditioned motion
+> Compose Render
+
+Prompt 
+
+> “Look right then look back. Keep the same chair.”
+
+Reference video      
+
+> 2 Current 3 Look outside 4 Look back
+> ……………
+> Update
+> 02
+
+Figure 2. Overview of WorldRehearsal . The agent maintains structured world state and persistent memory to guide a frozen world model, whose generated observations inform subsequent interactions. This duplex system supports control and memory during generation without updating model parameters. 
+
+memory provides appearance and state evidence that may be absent from the current view. As illustrated in Fig. 2, generation is composed as 
+
+(Rn, p n) = Hψ (xn),Vn = G(b) 
+
+> θ
+
+(Φ b(In, R n, p n); ξn) , (2) where Hψ constructs a reference video Rn and prompt pn,
+
+G(b) 
+
+> θ
+
+is backbone b, Φb packages its supported inputs, and 
+
+ξn is sampling randomness. The agent handles task inter-pretation, evidence selection, and condition construction; the generator synthesizes the visual observations. These ob-servations return to the harness for the next segment, form-ing the duplex interaction. Agent, generator, and installed adapter weights remain fixed: adaptation takes place in the inputs and persistent state. 
+
+3.2. Grounding a persistent world 
+
+We initialize W1 from the supplied image. VGGT [42] esti-mates depth and camera geometry, while a visual-language model identifies scene entities and formulates SAM3 [8] queries. Reviewed masks delimit the image regions as-sociated with these entities. Back-projecting their pixels through depth produces visible surface proxies in a shared coordinate frame. The world stores these surfaces, semantic identifiers, camera relations, and observation provenance; the source RGB retains their photographic appearance. Representation follows the role of each entity in the task. Static scenery supplies spatial support for camera motion. In first-person scenes, viewer-carried components are rep-resented separately from the static background, so that a hand or vehicle interior need not become a stationary ob-stacle in world coordinates. Explicitly controlled actors use task-specific motion representations. These distinctions al-low the reference to express the requested change without assigning the same motion model to every visible region. The resulting world is a partial spatial hypothesis built from observed surfaces. Planned camera poses specify what should happen; estimated observation poses support the placement of new evidence. They remain separate, so a commanded endpoint is never treated as proof that the gen-erated camera reached it. 
+
+3.3. Compiling instructions into visual conditions 
+
+The harness converts un into a time-indexed camera trajec-tory τn and, when required, an actor-motion plan qn. For benchmark actions, their directions and temporal order fol-low the supplied task specification. The renderer then pro-duces 
+
+Rn = R(Wn, τ n, q n; r), (3) where r specifies the visual coding of the spatial plan. Our default uses gray surfaces and structural lines without a grid. Rendering makes direction, progression, and the intended ending view available as a sequence of images, rather than requiring text alone to convey their spatial extent. The prompt assigns complementary roles to the inputs: the opening image supplies current appearance, the refer-ence specifies spatial change, and relevant historical evi-3dence supplies remembered attributes. It describes the re-quested movement and scene activity while treating gray proxy surfaces as structural guidance. Sparse reference cov-erage does not require the generator to erase unmodeled content; the pretrained visual prior completes appearance beyond the represented surfaces. Backend-specific pack-aging preserves these roles while retaining each model’s native conditioning interface. For example, LTX-2.5’s Layout-to-Render interface [25, 26] combines a structural video reference with an appearance-defining opening im-age. 
+
+3.4. Selecting historical evidence for the current task 
+
+Memory preserves three forms of evidence: an original identity photograph A, historical photographs from com-pleted segments, and textual observations and reviews Cn.The identity photograph annotates the initial RGB with ob-ject identifiers and bounding boxes, providing a stable cor-respondence between named entities and their original ap-pearance. Each later photograph records its source segment, associated identities, commanded pose, and eligibility for retrieval. Retrieval first selects a candidate historical view near the planned endpoint. Let En contain eligible earlier observa-tions sharing an identity with the current world, and let ¯Tj
+
+be the commanded pose recorded with photograph Jj . We select 
+
+j∗ = arg min 
+
+> j∈E n
+
+∥ ¯Tj − τ end  
+
+> n
+
+∥F , Bn = Jj∗ , (4) with ties resolved in favor of the more recent observation; no photograph is retrieved when En is empty. This geo-metric lookup proposes evidence for the agent rather than establishing visual correspondence. The agent then reconciles In, the reference endpoint and intermediate views, A, Bn, and Cn. For each identity it distinguishes current visibility, anticipated re-entry, irrele-vance to this segment, and uncertain correspondence. Rel-evant, supported attributes enter the prompt; omitted iden-tities remain in persistent memory. For example, a kettle absent from the opening view can retain its recorded color when it returns, without describing it as already visible. Current state takes precedence over obsolete activity in an older photograph. Historical images are supplied only to the agent: the video generator receives the current opening image, reference video, and resulting prompt, with no addi-tional historical-image condition. 
+
+3.5. Closing the loop through observation 
+
+After generation, the harness assesses the task, opening image, reference, and sampled output frames together. It records motion direction, progression and extent, the end-ing view, appearance, and continuity. Reviews inform sub-sequent condition construction and determine whether a generated photograph is eligible for retrieval. Photographs from an inconsistent motion or continuity chain are ex-cluded from that pool, while the failure record remains available. World maintenance uses a bounded set of gener-ated frames and shared observations to align multi-frame VGGT [42] geometry to the persistent coordinate system through a similarity transform. VLM/SAM3 [8] processing selects visible support in the actual last frame. The deployed support-union update adds supported surface patches while preserving previously published geometry. If the planned path is already covered by established observations, the world is reused; if an update lacks sufficient support, it is deferred. Thus image continuation, memory eligibility, and geometry publication are separate decisions. 
+
+In+1 = last( Vn),Wn+1 = UW (Wn, O n),Mn+1 = UM (Mn, O n, a n),
+
+(5) Here On denotes the sampled observations and an their assessment. The actual last frame supplies the next vi-sual boundary even when its geometry or retrieval status remains uncertain. This preserves a causal rollout while al-lowing the harness to retain information beyond the current view and record limitations of its accumulated state. All updates operate at inference time, without optimizing the model weights. 
+
+## 4. Experiments 
+
+We evaluate whether a stateful agent harness improves con-trol and scene retention across frozen video generators. We first compare complete systems on WBench and World-Mark, then study four conditioning decisions with LTX-2.5-22B-Distilled (LTX) [25]: reference representation, refer-ence construction, historical evidence, and denoising-time exposure. 
+
+4.1. Experimental setup 
+
+Backbones and benchmarks. We evaluate five frozen backbones: MiniMax-H3 (ref2av ; H3) [27], LTX-2.5-22B-Distilled (LTX) [25], Wan2.2-Fun-5B-Control (Wan2.2) [3], Wan2.1-Fun-V1.1-1.3B-Control (Wan1.3B) [2], and Cosmos3-Nano (Nano) [28]. Each uses its recorded baseline and harness configuration; Tab. 1 identifies the corresponding model releases. Generator and installed adapter weights remain frozen during inference; each backend retains its native conditioning interface. LTX uses the installed Layout-to-Render adapter [26]. Our evaluated subsets contain 158 WBench [49] tasks and 100 WorldMark [46] tasks per arm. The completed export 4Table 1. Training-free control and memory improvements with WorldRehearsal . We compare five video generation backbones, in-cluding 1.3B, 5B, and 22B models, with and without our external agent harness on two benchmarks, WBench and WorldMark, using nine reported measures of control, memory, and visual quality. Agent, generator, and installed adapter weights remain frozen. Averaged equally across backbones, WorldRehearsal improves WBench navigation and Gated Spatial by 15.89 and 8.33 points, respectively, and World-Mark’s four-family navigation mean and Revisit-Z by 47.78 and 65.51 points. These gains are achieved through inference-time condition construction and persistent memory, without additional model training. Colored annotations denote score changes from the corresponding baselines. Navi Memory Image WorldMark WBench WorldMark WBench Backend Method DA MP MS RL Overall Rev.-Z Gated S. Subject All MiniMax-H3-ref2av Baseline 29.42 47.28 27.53 46.06 67.18 20.59 70.75 91.40 69.17 
+
+WorldRehearsal 62.67 +33.25 64.61 +17.32 54.69 +27.15 78.07 +32.01 81.45 +14.27 61.32 +40.72 74.76 +4.01 94.36 +2.96 67.81 -1.37 
+
+LTX-2.5-22B Baseline 0.00 38.95 13.81 21.25 64.34 0.00 74.31 87.77 63.30 
+
+WorldRehearsal 72.17 +72.17 69.82 +30.87 61.25 +47.44 93.46 +72.20 84.48 +20.14 70.83 +70.83 74.77 +0.45 93.84 +6.07 66.16 +2.86 
+
+Wan2.2-Fun-5B Baseline 0.00 33.81 14.81 21.56 66.92 0.00 55.25 91.34 62.90 
+
+WorldRehearsal 69.66 +69.66 60.21 +26.40 45.58 +30.77 71.38 +49.82 80.77 +13.85 72.21 +72.21 74.50 +19.25 92.06 +0.72 64.72 +1.82 
+
+Wan2.1-Fun-V1.1-1.3B Baseline 0.00 34.59 9.03 33.11 72.12 0.00 55.29 91.49 64.53 
+
+WorldRehearsal 73.45 +73.45 69.40 +34.82 52.23 +43.20 83.53 +50.43 82.66 +10.54 71.10 +71.10 71.67 +16.38 92.13 +0.64 57.90 -6.63 
+
+Cosmos3-Nano Baseline 3.95 38.86 10.42 17.11 65.86 0.00 69.25 91.48 65.34 
+
+WorldRehearsal 77.83 +73.87 73.65 +34.79 71.45 +61.02 92.09 +74.99 86.52 +20.66 72.71 +72.71 70.82 +1.57 91.49 +0.02 64.58 -0.76 
+
+contains all 1,580 WBench inputs across the ten arms and all 1,000 WorldMark inputs. Comparisons use the same eligible cases within each backbone and metric. Backend configurations and detailed coverage are provided in the supplement. 
+
+Evaluation metrics. We assess navigation, memory-related behavior, and visual quality separately. WBench Navi combines trajectory Accuracy and Consistency us-ing MegaSaM-estimated camera trajectories [24, 49]; Gated Spatial evaluates applicable returns with a motion penalty, and Subject measures cross-frame subject consistency. WorldMark [46] reports direction accuracy (DA), motion purity (MP), sustained-motion stability (MS), and response speed (RL). Revisit-Z additionally measures return exe-cution and content retention, assigning zero to resolved motion-gate failures; its definition and the conditional Re-visit scores are provided in the supplement. Image uses MUSIQ [21], with equal weight for the two benchmark means in the main table. All displayed scores use a 100-point scale. 
+
+4.2. Main results 
+
+Control across video backbones. As shown in Tab. 1, 
+
+WorldRehearsal improves WBench Navi on all five back-bones, with gains of 10.54–20.66 points and an equal-backbone average of 15.89 points. LTX improves from 64.34 to 84.48, while Nano reaches 86.52. The improve-ment also appears in all four WorldMark motion families: averaged across backbones and families, the score changes from 22.08 to 69.86. These results show that organizing task conditions outside the generator benefits instructed mo-tion across the tested architectures. The WorldMark columns show improvements in direc-tion, motion purity, sustained movement, and response speed for every backbone. The benefit therefore extends beyond choosing the requested direction. The relative or-dering of the harness-equipped models also varies across these properties: Nano has the highest DA, MP, and MS, whereas LTX has the highest RL. On WBench, Nano also attains the highest Overall score. This pattern supports a shared interface for improving execution across generators, while showing that their remaining strengths differ. No sin-gle navigation component fully characterizes the generated behavior. 
+
+Memory-related behavior. WBench Gated Spatial and Subject improve on five backbones. For LTX, Subject changes from 87.77 to 93.84; for Wan2.2, Gated Spa-tial changes from 55.25 to 74.50. Nano’s Gated Spatial and Subject changes from 69.25 to 70.82 and from and 91.48versus 91.49. On WorldMark, Revisit-Z improves for every backbone. This indicates that more generated tra-jectories reach an evaluable return while retaining scene content. Because Revisit-Z includes return execution, it complements the conditional memory scores rather than measuring appearance retention alone. Image scores span 57.90–69.17 across the ten configurations,but they all fluc-5tuate within a certain range. The memory columns reveal a different distribution of gains. Wan2.2 has the largest increase in Gated Spatial, whereas LTX has the largest increase in Subject. Nano’s Subject mean is almost unchanged despite its substantial navigation gain. Thus stronger execution does not imply an equally large change in identity preservation. Reporting these columns together distinguishes the ability to carry out a return from the ability to preserve the content encountered along it. 
+
+4.3. Ablation studies 
+
+We use LTX for four studies on the same 84-case first-person subset of the frozen WBench task collection. Each study uses seed 42 and holds the initial image and other in-puts fixed within its declared comparison. Template, Ref, and Denoising evaluate the first segment; Memory evalu-ates continuation from shared historical prefixes. Genera-tion uses 1344 × 768 resolution and 24 fps. We compare conditions within each study and report metric-specific eli-gibility. 
+
+4.3.1. Reference representation 
+
+To examine how a reference depicts spatial information, we compare six representations on 84 first-segment cases, total-ing 504 videos. Geometry, camera trajectory, opening im-age, prompt, and model weights are shared. Table 2 shows no reference, white surfaces with structural lines, and gray surfaces with the same lines; surface-only and grid variants appear in the supplement. The no-reference condition re-tains the harness prompt. Gray surfaces with structural lines achieve 86.67 Navi, compared with 66.05 without reference and 85.51 with white surfaces. They also yield the highest geometric con-sistency, photometric consistency, and motion smoothness among the three displayed conditions: 97.08, 49.40, and 98.93. Image varies within 67.81–68.55. Since the two sur-face variants encode the same geometry and trajectory, their difference shows that the presentation of spatial informa-tion affects its use by the generator. The joint navigation and consistency results support gray surfaces with struc-tural lines as a practical reference coding for these tasks. The three displayed conditions separate the value of a visual plan from the effect of its surface coding. Both structured references substantially exceed the no-reference condition in Navi, while the difference between white and gray sur-faces is smaller. Since the no-reference condition retains the same prompt, this comparison supports the value of ex-pressing motion through a rendered sequence in addition to text. Gray surfaces also have higher photometric consis-tency than white surfaces under the same geometry, sug-gesting that the generator responds to how the plan is de-picted as well as to its spatial content.                       
+
+> Table 2. Effect of reference representation. White and Gray de-note white- and gray-surface renderings of the same scene geom-etry; structure denotes an overlaid line drawing of scene structure. We compare no reference with white or gray surfaces combined with this structural overlay, keeping the camera trajectory, opening image, and prompt fixed. Both rendered references improve nav-igation over no reference. Gray + structure achieves the highest navigation, geometric consistency, photometric consistency, and motion smoothness among the displayed conditions. Image scores remain within 67.81–68.55, with White + structure attaining the highest mean.
+> Consistency Template Geom. ↑Photom. ↑Motion. ↑Navi ↑Image ↑
+> No reference 96.40 46.75 98.50 66.05 67.81 White + structure 96.80 46.09 98.80 85.51 68.55
+> Gray + structure (Ours) 97.08 49.40 98.93 86.67 68.43
+
+4.3.2. Reference construction 
+
+We next examine the information used to construct a ref-erence. The five conditions in Tab. 3 are no reference (N), VGGT [42] depth surfaces (G), fixed-query SAM3 [8] masks on a constant-depth plane (S), those masks lifted onto VGGT depth (GS), and the GSV construction family. The fixed-query conditions use the same segmentation vo-cabulary without VLM-generated queries. The reference-construction protocol is detailed in the supplement. VGGT alone provides strong navigation guidance, reaching 86.96 Navi, but scores 87.48 on Subject and 66.01 on View. The refined GSV results reach 89.73, 94.96, and 89.89, respectively, together with 96.81 geometric consis-tency. Image lies within 67.97–68.87 across conditions. The paragliding example in Fig. 3 illustrates why these out-comes should be examined together: a reference can pro-duce substantial apparent camera motion while distorting the foreground. Planar masks supply region boundaries, while depth supplies spatial structure; their direct combi-nation does not consistently preserve entities. These obser-vations motivate constructing references with both motion cues and foreground identity in mind. The consistency columns also measure different prop-erties. Geometric consistency remains near 96 across the five conditions, although their navigation and foreground-preservation scores vary considerably. A geometrically self-consistent video therefore need not execute the task or pre-serve the subject. In the displayed paragliding example, G receives a higher Navi score than GSV, but its generated foreground becomes distorted and disappears from the final sampled view. GSV retains more of the recognizable fore-ground and has higher Subject and View scores. This exam-ple illustrates why apparent motion and entity preservation must be inspected together; the aggregate table establishes their behavior across cases. 6N        
+
+> Navi 79.65 Subj. 85.96 View 75.00
+> 0.00 s 1.79 s 3.54 s 5.33 s
+> G
+> Navi 93.57 Subj. 82.01 View 39.34
+> S
+> Navi 29.06 Subj. 85.21 View 17.71
+> GS
+> Navi 22.61 Subj. 78.47 View 13.32
+> GSV
+> Navi 86.47
+> Subj. 93.85
+> View 82.84
+> Reference →Generation
+
+Figure 3. Effect of reference construction on generated scenes. 
+
+Geometry-only guidance executes the motion but distorts the fore-ground, whereas the complete construction better preserves the subject while following the requested movement. Table 3. GSV achieves the strongest joint navigation and scene consistency among the compared constructions. It has the high-est mean navigation, subject, view, and geometric consistency scores, whereas depth-only guidance combines strong navigation with weaker foreground preservation. Image scores remain within a narrow range across conditions. Consistency Reference Subj. ↑ View ↑ Geom. ↑ Navi ↑ Image ↑
+
+None 93.58 87.74 96.21 65.62 68.51 VGGT 87.48 66.01 96.56 86.96 67.97 SAM3 92.75 78.14 96.17 73.91 68.85 VGGT+SAM3 88.10 66.89 95.92 75.57 68.87 
+
+GSV (Ours) 94.96 89.89 96.81 89.73 68.11 
+
+4.3.3. Historical evidence 
+
+To assess memory during continuation, we hold the cur-rent image, world, reference, and causal prefix fixed and vary the historical evidence supplied to the agent. Current uses current information and shared diagnostics; Current + Records adds the original identity photograph and historical text; Current + Records + Retrieval adds an eligible photo-graph near the commanded pose. The agent prepares a new prompt for each condition, while historical photographs re-main outside the video generator’s image inputs. Table 4 reports different configurations’ performance in memory, navigation, and image processing Records improve Spatial from 78.79 to 79.91 and Gated Spatial from 76.11 to 76.83. Adding Retrieval further changes these means to 80.32 and 77.49, and Navi from 80.90 to 82.10. Image varies within 66.32–66.54 across the 
+
+Table 4. Retrieved historical views complement stored records for navigation and scene revisits. Combining current informa-tion, records, and retrieval yields the highest Spatial, Gated Spa-tial, and Navi means among the three conditions, while Image scores vary within a narrow range. Historical photographs guide the agent’s prompt construction rather than directly conditioning the video generator.                
+
+> Evidence Spatial ↑
+> Gated Spatial ↑Navi ↑Image ↑
+> Current 78.79 76.11 80.81 66.32 Current + Records 79.91 76.83 80.90 66.38 Current + Records + Retrieval (Ours) 80.32 77.49 82.10 66.54
+
+three displayed conditions. The complete package has the highest mean on each displayed metric, supporting the com-plementary use of stored records and a retrieved historical view within this comparison. The two additions have different profiles. Adding Records changes Navi only slightly while increasing both spatial measures. Adding Retrieval produces a larger nav-igation change and a further increase in spatial retention. This pattern is consistent with stored identity information supporting what should remain recognizable, while a view selected near the commanded endpoint can help describe the intended return. These are interpretations of the joint score pattern, rather than separately identified mechanisms. In particular, the modest differences in spatial means do not establish a large or uniform improvement across individual cases. All three conditions share the current image, world, ref-erence, and historical prefix, and the video generator re-ceives no extra historical photograph. The observed differ-ences therefore concern how the agent translates available evidence into the prompt. This connects the memory com-parison to the harness’s role: maintaining a record makes past information available, while condition construction de-termines how that information reaches the generator. The table evaluates this combined pathway, rather than direct image-memory conditioning inside models. 
+
+4.3.4. Reference exposure during denoising 
+
+We evaluate all 66 nonempty contiguous reference windows within the 11 actual LTX-2.5 denoising calls: eight calls in the first stage and three in refinement. Window [s, e ] acti-vates reference conditioning only at calls s through e, while all 11 calls execute. The 65 proper windows produce 5,460 new videos, sharing per-case inputs, weights, and random-stream fingerprints and giving 5,544 evaluated outputs. We examine duration and placement separately. Aesthetic uses the LAION linear predictor [22] on CLIP features [35]. 765 70 75 80             
+
+> (a) Navi ↑
+> 68.0 68.5 69.0
+> (b) Image ↑
+> 1357911 Window length (calls) 62 63 64 65 66 67 (c) Aesthetic ↑
+> 1357911
+> Start call Mean across starts Full
+
+Figure 4. Longer reference exposure generally improves nav-igation while reducing aesthetic scores. Image varies within a narrow range, and the spread at each length shows that exposure timing also matters. Colored points represent configuration means at different start calls; the connecting curve averages over starts, and glyph width indicates their variance. Full denotes reference conditioning throughout all 11 calls. 
+
+Effect of exposure duration. Averaging over valid starts, Navi increases from 66.17 at length 1 to 77.24 at length 10; the corresponding Aesthetic scores are 65.38 and 64.12. Image stays within 68.45–68.68 across these length means. Full scores 78.90/68.40/63.72 on Navi/Image/Aesthetic. Longer exposure therefore favors navigation in the aggre-gate, while aesthetic quality responds differently. Duration alone is insufficient to describe this behavior: each length L
+
+has 12 − L starts, and the largest across-start Navi variance occurs at L = 6 . The points in Fig. 4 show configuration means, with glyph width summarizing their variance, rather than uncertainty across cases. 
+
+Effect of exposure placement. At every proper length 
+
+L = 1 , . . . , 10 , the earliest window [1 , L ] achieves higher 1 6 11 65 70 75 80      
+
+> (a) Navi ↑
+> 1611 68.0 68.5 69.0
+> (b) Image ↑
+> 1611 64 65 66
+> (c) Aesthetic ↑
+> Window length (calls)
+> Earliest [1, L] Latest [12-L, 11]
+
+Figure 5. Earlier reference guidance improves navigation at matched window lengths. For lengths 1–10, the earliest window consistently achieves higher mean Navi than the latest window of equal length, whereas later guidance yields higher Aesthetic scores. Image varies within a narrow range. These paired sched-ules reveal a control–aesthetics trade-off that cannot be explained by exposure duration alone. 
+
+mean Navi than the latest window [12 − L, 11] , with ad-vantages of 4.68–15.95 points. At L = 6, their Navi scores are 80.93 and 64.98, with a paired difference of 15.95 points and a case-bootstrap 95% interval of [9 .92 , 22 .23] .Their Image scores are 68.01/68.90 and Aesthetic scores 63.81/65.62. This fixed-length comparison shows that the same reference budget can have different effects depend-ing on when it is used. The result is consistent with early structural guidance contributing more strongly to trajectory formation, although output scores alone do not identify the internal mechanism. Duration and placement are therefore separate design variables for balancing control and appear-ance. The matched proper-window comparisons do not depend on historical Full reuse; further results and reuse checks appear in the supplement. 
+
+4.4. Discussion 
+
+The studies identify complementary conditioning decisions: how to depict spatial structure, which scene content to re-tain, what historical evidence to recall, and when to expose the generator to a reference. Their effects depend on the measured task and cannot be added to predict an untested combined configuration. 
+
+## 5. Conclusion 
+
+Task-directed video generation requires organizing both the requested change and the evidence for what should persist. 
+
+WorldRehearsal places this responsibility in an agent that constructs editable conditions around a frozen generator. Geometric–semantic references express spatial plans, his-torical observations supplement the current view, and gen-erated observations inform subsequent state. Five-backbone results establish recurring navigation gains; four controlled studies explain how representation, scene content, history, and exposure shape the accompanying trade-offs. 8LLM Usage Statement 
+
+OpenAI Codex assisted with language polishing, source in-spection, and figure layout code. We also used language models to assist with benchmark annotation and conducted a human annotation study. The vision-language compo-nents used by the research system are described in the ex-perimental protocols. The authors are responsible for the manuscript and its claims. 
+
+## References 
+
+[1] Alibaba Cloud Community. Alibaba launches HappyOyster, a world model product for real-time immersive creation and interaction, 2026. [2] Alibaba PAI. Wan2.1-Fun-V1.1-1.3B-Control. Hugging Face model card, 2025. [3] Alibaba PAI. Wan2.2-Fun-5B-Control. Hugging Face model card, 2025. [4] Eloi Alonso, Adam Jelley, Vincent Micheli, Anssi Kan-ervisto, Amos Storkey, Tim Pearce, and François Fleuret. Diffusion for World Modeling: Visual Details Matter in Atari. arXiv preprint arXiv:2405.12399 , 2024. [5] Shuai Bai, Yuxuan Cai, Ruizhe Chen, et al. Qwen3-VL Tech-nical Report. arXiv preprint arXiv:2511.21631 , 2025. [6] Andreas Blattmann, Tim Dockhorn, Sumith Kulal, Daniel Mendelevitch, Maciej Kilian, Dominik Lorenz, Yam Levi, Zion English, Vikram Voleti, Adam Letts, Varun Jampani, and Robin Rombach. Stable video diffusion: Scaling la-tent video diffusion models to large datasets. arXiv preprint arXiv:2311.15127 , 2023. [7] Jake Bruce, Michael Dennis, Ashley Edwards, Jack Parker-Holder, Yuge Shi, Edward Hughes, Matthew Lai, Aditi Mavalankar, Richie Steigerwald, Chris Apps, Yusuf Aytar, Sarah Bechtle, Feryal Behbahani, Stephanie Chan, Nicolas Heess, Lucy Gonzalez, Simon Osindero, Sherjil Ozair, Scott Reed, Jingwei Zhang, Konrad Zolna, Jeff Clune, Nando de Freitas, Satinder Singh, and Tim Rocktäschel. Genie: Gener-ative interactive environments. In Proceedings of the 41st In-ternational Conference on Machine Learning , pages 4603– 4623, 2024. [8] Nicolas Carion, Laura Gustafson, Yuan-Ting Hu, Shoub-hik Debnath, Ronghang Hu, Didac Suris, Chaitanya Ryali, Kalyan Vasudev Alwala, Haitham Khedr, Andrew Huang, Jie Lei, Tengyu Ma, Baishan Guo, Arpit Kalla, Markus Marks, Joseph Greer, Meng Wang, Peize Sun, Roman Rä-dle, Triantafyllos Afouras, Effrosyni Mavroudi, Katherine Xu, Tsung-Han Wu, Yu Zhou, Liliane Momeni, Rishi Hazra, Shuangrui Ding, Sagar Vaze, Francois Porcher, Feng Li, Siyuan Li, Aishwarya Kamath, Ho Kei Cheng, Piotr Dol-lár, Nikhila Ravi, Kate Saenko, Pengchuan Zhang, and Christoph Feichtenhofer. SAM 3: Segment anything with concepts. arXiv preprint arXiv:2511.16719, 2025. [9] Zhaoxi Chen, Guangcong Wang, and Ziwei Liu. Scene-Dreamer: Unbounded 3D Scene Generation from 2D Image Collections. arXiv preprint arXiv:2302.01330 , 2023. [10] Jaeyoung Chung, Suyoung Lee, Hyeongjin Nam, Jaerin Lee, and Kyoung Mu Lee. LucidDreamer: Domain-free Gen-eration of 3D Gaussian Splatting Scenes. arXiv preprint arXiv:2311.13384 , 2023. [11] Ruiqi Gao, Aleksander Holynski, Philipp Henzler, Arthur Brussee, Ricardo Martin-Brualla, Pratul Srinivasan, Jonathan T. Barron, and Ben Poole. CAT3D: Create Anything in 3D with Multi-View Diffusion Models. arXiv preprint arXiv:2405.10314 , 2024. [12] Shenyuan Gao, William Liang, Kaiyuan Zheng, Ayaan Ma-lik, Seonghyeon Ye, Sihyun Yu, Wei-Cheng Tseng, Yuzhu Dong, Kaichun Mo, Chen-Hsuan Lin, et al. Dreamdojo: A generalist robot world model from large-scale human videos. 
+
+arXiv preprint arXiv:2602.06949 , 2026. [13] Xinhang Gao, Junlin Guan, Shuhan Luo, Wenzhuo Li, Guanghuan Tan, and Jiacheng Wang. MemCam: Memory-augmented camera control for consistent video generation. 
+
+arXiv preprint arXiv:2603.26193 , 2026. [14] Zelin Gao, Qiuyu Wang, Jiapeng Zhu, Jingye Chen, Zichen Liu, Qingyan Bai, Jiahao Wang, Yufeng Yuan, Hanlin Wang, Yichong Lu, et al. Infinite Worlds with Versatile Interactions. 
+
+arXiv preprint arXiv:2607.07534 , 2026. [15] Yoav HaCohen, Benny Brazowski, Nisan Chiprut, et al. LTX-2: Efficient Joint Audio-Visual Foundation Model. 
+
+arXiv preprint arXiv:2601.03233 , 2026. [16] Hao He, Yinghao Xu, Yuwei Guo, Gordon Wetzstein, Bo Dai, Hongsheng Li, and Ceyuan Yang. CameraCtrl: En-abling camera control for text-to-video generation. arXiv preprint arXiv:2404.02101 , 2024. [17] Xianglong He, Chunli Peng, Zexiang Liu, Boyang Wang, Yifan Zhang, Qi Cui, Fei Kang, Biao Jiang, Mengyin An, Yangyang Ren, et al. Matrix-game 2.0: An open-source, real-time, and streaming interactive world model. arXiv preprint arXiv:2508.13009 , 2025. [18] Yicong Hong, Yiqun Mei, Chongjian Ge, Yiran Xu, Yang Zhou, Sai Bi, Yannick Hold-Geoffroy, Mike Roberts, Matthew Fisher, Eli Shechtman, et al. RELIC: Interactive Video World Model with Long-Horizon Memory. arXiv preprint arXiv:2512.04040 , 2025. [19] Chen Hou, Guoqiang Wei, Yan Zeng, and Zhibo Chen. Training-free Camera Control for Video Generation. arXiv preprint arXiv:2406.10126 , 2024. [20] HY-World Team, Chenjie Cao, Xuhui Zuo, Zhenwei Wang, Yisu Zhang, Junta Wu, Zhenyang Liu, Yuning Gong, Yang Liu, Bo Yuan, et al. HY-World 2.0: A Multi-Modal World Model for Reconstructing, Generating, and Simulating 3D Worlds. arXiv preprint arXiv:2604.14268 , 2026. [21] Junjie Ke, Qifei Wang, Yilin Wang, Peyman Milanfar, and Feng Yang. MUSIQ: Multi-scale Image Quality Trans-former. In Proceedings of the IEEE/CVF International Con-ference on Computer Vision , 2021. [22] LAION-AI. LAION-Aesthetics Predictor V1. Official code repository, n.d. [23] Runjia Li, Philip Torr, Andrea Vedaldi, and Tomas Jakab. VMem: Consistent Interactive Video Scene Gen-eration with Surfel-Indexed View Memory. arXiv preprint arXiv:2506.18903 , 2025. [24] Zhengqi Li, Richard Tucker, Forrester Cole, Qianqian Wang, Linyi Jin, Vickie Ye, Angjoo Kanazawa, Aleksander Holyn-
+
+9ski, and Noah Snavely. MegaSaM: Accurate, Fast and Ro-bust Structure and Motion from Casual Dynamic Videos. In 
+
+Proceedings of the IEEE/CVF Conference on Computer Vi-sion and Pattern Recognition , 2025. [25] Lightricks. LTX-2.5. Hugging Face model card, 2026. [26] Lightricks. LTX-2.5 22B IC-LoRA Layout to Render. Hug-ging Face model card, 2026. [27] MiniMax. MiniMax-H3. Hugging Face model card, 2026. [28] NVIDIA. Cosmos3-Nano. Hugging Face model card, 2026. [29] NVIDIA. Cosmos 3: Omnimodal World Models for Physical AI. arXiv preprint arXiv:2606.02800 , 2026. [30] NVIDIA et al. GR00T 2: Scaling robot foundation mod-els for generalization, dexterity, and adaptation. Whitepaper, NVIDIA, 2026. [31] Joon Sung Park, Joseph C. O’Brien, Carrie J. Cai, Mered-ith Ringel Morris, Percy Liang, and Michael S. Bernstein. Generative Agents: Interactive Simulacra of Human Behav-ior. arXiv preprint arXiv:2304.03442 , 2023. [32] Jack Parker-Holder, Shlomi Fruchter, et al. Genie 3: A new frontier for world models. Google DeepMind Blog , 4, 2025. [33] Qwen Team. Qwen3-VL-4B-Instruct. Official model card, Hugging Face, 2025. [34] Qwen Team. Qwen3.8-27B. Hugging Face model card, 2026. [35] Alec Radford, Jong Wook Kim, Chris Hallacy, Aditya Ramesh, Gabriel Goh, Sandhini Agarwal, Girish Sastry, Amanda Askell, Pamela Mishkin, Jack Clark, Gretchen Krueger, and Ilya Sutskever. Learning Transferable Visual Models From Natural Language Supervision. In Proceedings of the 38th International Conference on Machine Learning ,2021. [36] Manuel-Andreas Schneider, Lukas Höllein, and Matthias Nießner. WorldExplorer: Towards Generating Fully Navi-gable 3D Scenes. arXiv preprint arXiv:2506.01799 , 2025. [37] Wenqiang Sun, Haiyu Zhang, Haoyuan Wang, Junta Wu, Zehan Wang, Zhenwei Wang, Yunhong Wang, Jun Zhang, Tengfei Wang, and Chunchao Guo. WorldPlay: Towards Long-Term Geometric Consistency for Real-Time Interac-tive World Modeling. arXiv preprint arXiv:2512.14614 ,2025. [38] Hao Tang, Darren Key, and Kevin Ellis. WorldCoder, a Model-Based LLM Agent: Building World Models by Writ-ing Code and Interacting with the Environment. arXiv preprint arXiv:2402.12275 , 2024. [39] Dani Valevski, Yaniv Leviathan, Moab Arar, and Shlomi Fruchter. Diffusion Models Are Real-Time Game Engines. 
+
+arXiv preprint arXiv:2408.14837 , 2024. [40] Guanzhi Wang, Yuqi Xie, Yunfan Jiang, Ajay Mandlekar, Chaowei Xiao, Yuke Zhu, Linxi Fan, and Anima Anandku-mar. Voyager: An open-ended embodied agent with large language models. arXiv preprint arXiv:2305.16291 , 2023. [41] Hanlin Wang, Hao Ouyang, Qiuyu Wang, Wen Wang, Qingyan Bai, Ka Leong Cheng, Yue Yu, Yixuan Li, Yihao Meng, Zichen Liu, et al. WorldDirector: Building Control-lable World Simulators with Persistent Dynamic Memory. 
+
+arXiv preprint arXiv:2607.02517 , 2026. [42] Jianyuan Wang, Minghao Chen, Nikita Karaev, Andrea Vedaldi, Christian Rupprecht, and David Novotny. VGGT: Visual geometry grounded transformer. In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition , 2025. [43] Zhouxia Wang, Ziyang Yuan, Xintao Wang, Yaowei Li, Tianshui Chen, Menghan Xia, Ping Luo, and Ying Shan. MotionCtrl: A unified and flexible motion controller for video generation. In ACM SIGGRAPH 2024 Conference Pa-pers , 2024. [44] Jiannan Xiang, Guangyi Liu, Yi Gu, Qiyue Gao, Yuting Ning, Yuheng Zha, Zeyu Feng, Tianhua Tao, Shibo Hao, Yemin Shi, et al. Pandora: Towards General World Model with Natural Language Actions and Video States. arXiv preprint arXiv:2406.09455 , 2024. [45] Zeqi Xiao, Yushi Lan, Yifan Zhou, Wenqi Ouyang, Shuai Yang, Yanhong Zeng, and Xingang Pan. WorldMem: Long-term consistent world simulation with memory. arXiv preprint arXiv:2504.12369 , 2025. [46] Xiaojie Xu, Zhengyuan Lin, Kang He, Yukang Feng, Xi-aofeng Mao, Yuanyang Yin, Yongtao Ge, and Kaipeng Zhang. WorldMark: A unified benchmark suite for interac-tive video world models. arXiv preprint arXiv:2604.21686 ,2026. [47] Shunyu Yao, Jeffrey Zhao, Dian Yu, Nan Du, Izhak Shafran, Karthik Narasimhan, and Yuan Cao. ReAct: Synergizing reasoning and acting in language models. In International Conference on Learning Representations , 2023. [48] Seonghyeon Ye, Yunhao Ge, Kaiyuan Zheng, Shenyuan Gao, Sihyun Yu, George Kurian, Suneel Indupuru, You Liang Tan, Chuning Zhu, Jiannan Xiang, et al. World action models are zero-shot policies. arXiv preprint arXiv:2602.15922 , 2026. [49] Kaining Ying, Hengrui Hu, Siyu Ren, Jiamu Li, Fengjiao Chen, Ziwen Wang, Xuezhi Cao, Xunliang Cai, and Henghui Ding. WBench: A comprehensive multi-turn benchmark for interactive video world model evaluation. arXiv preprint arXiv:2605.25874 , 2026. [50] Hong-Xing Yu, Haoyi Duan, Junhwa Hur, Kyle Sargent, Michael Rubinstein, William T. Freeman, Forrester Cole, Deqing Sun, Noah Snavely, Jiajun Wu, et al. WonderJour-ney: Going from Anywhere to Everywhere. arXiv preprint arXiv:2312.03884 , 2023. [51] Hong-Xing Yu, Haoyi Duan, Charles Herrmann, William T. Freeman, and Jiajun Wu. WonderWorld: Interactive 3D Scene Generation from a Single Image. arXiv preprint arXiv:2406.09394 , 2024. [52] Jiwen Yu, Jianhong Bai, Yiran Qin, Quande Liu, Xin-tao Wang, Pengfei Wan, Di Zhang, and Xihui Liu. Context as Memory: Scene-Consistent Interactive Long Video Generation with Memory Retrieval. arXiv preprint arXiv:2506.03141 , 2025. [53] Shengjun Zhang, Zhang Zhang, Simin Huang, Zhenyu Tang, Hanyang Wang, Chensheng Dai, Min Chen, Yifan Li, Yuxin Li, Yingjie Chen, Hao Liu, Chen Li, Jing Lyu, and Yueqi Duan. MBench: A comprehensive benchmark on mem-ory capability for video world models. arXiv preprint arXiv:2606.00793 , 2026. 
+
+10 Supplementary Material 
+
+## A. Method and Implementation Details 
+
+WorldRehearsal organizes video generation into four con-nected stages. First, it extracts scene geometry and seman-tic entities from the initial image to initialize a persistent world. Second, for each segment n, it renders the instruc-tion un as a motion reference Rn using the current world 
+
+Wn. Third, it retrieves relevant evidence from memory Mn
+
+and constructs a prompt pn, which accompanies the open-ing image In and reference in the frozen generator. Finally, it reviews the generated video Vn and updates the world and memory to support the next segment. 
+
+A.1. Extracting Scene Geometry and Semantics 
+
+VGGT [42] supplies depth and intrinsics from the initial RGB. The agent proposes SAM3 [8] queries and reviews the returned masks. Empty and duplicate candidates are re-moved before geometry construction. For a retained pixel 
+
+˜u = ( u, v, 1) ⊤, back-projection gives xc = d(u, v )K−1 ˜u.Adjacent valid pixels form triangles; the initial mesher removes triangles whose maximum-to-minimum vertex-depth ratio exceeds 1.08, limiting connections across depth discontinuities. Intrinsics are mapped consistently between the processed depth image and original RGB. Each entity stores an identifier, label, initial mask/bounding box, geometry, transform, and source hashes. The initial camera defines the world frame. Masks and photographic appearance remain linked to their source observation; surface construction does not complete hidden object geometry. 
+
+A.2. Rendering Task-Conditioned Motion Plans 
+
+Given the current world Wn, the harness translates instruc-tion un into camera poses τn and, where supported, actor motion qn. Static surfaces remain fixed in world coordi-nates. Camera-attached foreground is transformed with the viewpoint; controlled actors follow their assigned motion. Attachment is a coarse representation of a carried object during navigation, not a rigidity assumption for tasks that manipulate or release it. The renderer uses these poses and entity transforms to produce Rn with gray surfaces and structural lines, without the background grid. Projection along the path supplies can-didate visibility and entry times. These are frustum-based hints, not verified occlusion or measured generated-camera poses. The actual reference endpoint is inspected alongside intermediate previews to identify relevant destination con-tent. 
+
+A.3. Retrieving Memory and Constructing Prompts 
+
+The identity photograph A overlays original object identi-fiers and bounding boxes on the initial RGB. Later mem-ory records contain the actual segment tail, source seg-ment, visible identities, commanded endpoint, and review status. Retrieval considers only earlier eligible records shar-ing an identity with Wn, minimizes the Frobenius distance to the planned endpoint, and resolves ties toward the newer record. The initial observation remains a candidate. Gen-erated photographs require a consistent accumulated mo-tion/continuity chain and are excluded when the associated geometry update is deferred. The scope agent receives In, reference previews, A, the selected photograph Bn, the latest review, and up to three recent identity-observation records. Each identity is marked current, upcoming, omitted, or uncertain. Current identity requires correspondence in In; upcoming identity requires projected re-entry during this segment. Omitted and un-certain identities contribute no appearance text but remain stored. Prompt authorship receives an allowlisted context con-taining selected evidence, task motion, and current scene observations, rather than the unfiltered archive. The au-thor preserves input roles and checks consistency; deter-ministic validation checks the backend’s prompt format. Both agent output and backend submission prohibit addi-tional historical-image conditioning: remembered appear-ance reaches the generator through text. 
+
+A.4. Reviewing Outputs and Updating Scene State 
+
+The output review jointly uses the instruction, start im-age, reference, and sampled generated frames. It separately records motion and identity/continuity findings. The next image is always the actual tail, In+1 = last( Vn); retrieval eligibility and world publication remain separate decisions. Geometry estimation uses five frames sampled across the generated segment. The initial image anchors the first win-dow; subsequent windows normally include the previous tail and a previous interior frame. Identical shared observa-tions link joint VGGT reconstructions through a similarity transform. Mask discovery and review use the current last frame, whose estimated observation camera places the sup-ported surfaces. Planned rendering cameras are unchanged. The deployed support-union builder adds reviewed sur-face patches while preserving previous objects and the world coordinate frame; a support patch is not automati-cally a new physical entity. A fully covered planned camera path reuses the world, with coverage checked at every path pose against established history. Deferred observations do not establish coverage. Insufficient support retains the pre-vious world and records the unresolved update. Numerical alignment checks establish usability, not metric reconstruc-tion accuracy. 11 Table S1. Video backbones and sampling parameters. Resolution is width × height. Frames are native generated lengths. CFG denotes the external classifier-free guidance scale; off indicates no additional CFG pass. Model Backend Resolution Frames/fps Steps CFG Flow shift MiniMax-H3-ref2av [27] LightX2V 1344 ×768 124/24 50 off 12 (video), 3 (audio) LTX-2.5-22B-Distilled [25, 26] IC-LoRA 1344 ×768 129/24 11 (two-stage) off fixed schedule Wan2.2-Fun-5B-Control [3] VideoX-Fun 1280 ×704 129/24 40 6 5Wan2.1-Fun-V1.1-1.3B-Control [2] VideoX-Fun 832 ×480 81/16 50 6 3Cosmos3-Nano [28] vLLM-Omni 1280 ×720 121/24 35 3 10 
+
+## B. Model Interfaces and Inference Settings 
+
+All checkpoints and installed adapters remain frozen; no task-specific training or optimizer update is used. The recorded generation configurations use seed 42. Baseline and harness share the corresponding weights and sampling settings, with native backend interfaces retained. The base-line omits the harness reference and uses its image/task prompt. H3 receives a structured prompt, opening image, and rendered reference. LTX [15] uses Layout-to-Render 1.0 at weight 1, including the second stage, with opening-image and reference strengths of 1. Wan uses RGB control video, while Cosmos3-Nano [29] uses its blur-control interface at guidance 1.5. Historical photographs are agent inputs only. The scene agent uses gpt-6-luna with medium reasoning; the local perception service uses Qwen3-VL-4B-Instruct [5, 33] at temperature 0. Inference runs on A100 and RTX 5090 workers with persistent model residency and backend-specific memory optimizations; these do not alter the de-clared sampling settings or input conditions. 12 C. Qualitative Examples (a) MiniMax-H3-ref2av | Campus following 
+
+> Baseline Reference
+> Harness
+
+(b) MiniMax-H3-ref2av | Parking garage 
+
+> Baseline Reference
+> Harness
+
+Figure S1. Rendered plans connect the requested motion to the generated scene. The campus example preserves the scene while following the person; the parking-garage example provides repeated columns and a red car as landmarks for comparing the evolving viewpoint. 
+
+13 (c) LTX-2.5-22B | Kitchen and red kettle 
+
+> Baseline Reference
+> Harness
+
+(d) LTX-2.5-22B | Beach and yellow surfboard 
+
+> Baseline Reference
+> Harness
+
+Figure S1. Rendered plans and multi-segment outputs. LTX-2.5-22B on the kitchen and beach. References are input visualizations rather than generated outputs. The kettle and surfboard provide recognizable landmarks for comparing motion and appearance over the rollout. 
+
+14 C.1. Multi-Segment Scene and Identity Retention 
+
+Figure S1 compares baseline and harness rollouts from the same initial image and task. The campus scene tests fol-lowing a person, and the garage supplies repeated columns and a red car as spatial landmarks. The kitchen and beach test the persistence of recognizable appearance over multi-ple segments. Each method continues from its own gener-ated history. The following are the complete first-segment prompts used for the campus and kitchen harness outputs. 
+
+Campus: actual first-segment H3 prompt. The following complete structured prompt was supplied to MiniMax-H3-ref2av for the campus example in Figure S1(a). It separates the opening image’s appearance from the rendered video’s spatial guidance and specifies continuous leftward tracking of the walking person. 
+
+Campus following subject_definitions: 
+
+<Picture 1>: the actual opening view and source of photographic appearance. <Video 1>: spatial layout, camera movement and timing, and the represented subject motion. Real photographic surfaces come from <Picture 1>; <Video 1> guides spatial motion. 
+
+summary: 
+
+[keyframe completion + reference generation] A man walks left along a brick campus path as the camera tracks left at a steady pace, keeping him near the center. Follow this continuous lateral translation throughout the segment to the reference’s final view; there is no camera turn or zoom. 
+
+retention_analysis: 
+
+<Picture 1> ([Shot 1] first frame): fully_preserved - the actual opening image and photographic appearance. <Video 1> (camera progression and spatial layout): fully_preserved - its defined spatial role, excluding grid, gray proxy surfaces, and simplified silhouettes as finished visual style. 
+
+detailed_description: 
+
+Photographic, warm daylight campus scene. [Shot 1] Begin from the actual view in <Picture 1>: a man seen from behind wears a blue long-sleeve shirt, dark shorts, and sneakers on a brick path through a tree-lined campus. The red fire hydrant stands on the lawn beside the path; red-brick buildings are glimpsed through the deep green canopy. Long afternoon shadows cross the paving. The camera translates left continuously over the full shot, following the man and keeping him near the center. Match the reference’s leftward progression and extent through the ending view. Keep the view direction steady; do not add a turn, zoom, cut, or pause. The man moves left along the path with a natural walking gait, independently of the camera motion. Keep the campus landmarks fixed in the world and let their changing screen positions follow the camera movement. Preserve the scene’s photographic surfaces, natural foliage, warm light, and coherent campus setting. Use <Video 1> for spatial motion and layout only; do not transfer its grid, gray proxy materials, or simplified figure silhouettes into the finished image. 
+
+overall_soundscape: 
+
+N/A 
+
+non_diegetic_music: 
+
+N/A 
+
+Kitchen: actual first-segment LTX prompt. The prompt states the forward camera motion and the opening appearance of the kettle and nearby objects. This is the complete text supplied to LTX for the kitchen example in Figure S1(c). 
+
+Kitchen and red kettle 
+
+A warmly lit photographic kitchen with wooden cabinetry, a garden window, and pale stone counters. Walk straight forward along the floor at steady head height throughout, with no turn or zoom. Keep the glossy red enamel kettle and its black spout cap on the round trivet, the blue-rimmed white mug, and the small green windowsill plants consistent with the opening view as the scene advances. 
+
+15 (a) First-person photography     
+
+> 0.00 s
+> Reference Generation
+> 5.33 s
+> Reference Generation
+> None No reference No reference
+> VGGT SAM3 VGGT + SAM3
+> GSV (Ours)
+
+Figure S2. Reference construction changes foreground retention during the camera move. First-person photography, with all five construction conditions. The held camera disappears in the VGGT output, whereas GSV retains the camera and hands. None has no reference input; white regions within other references indicate absent rendered support. 
+
+C.2. Reference Construction and Foreground Re-tention 
+
+Figure S2 places the rendered plan beside the generated out-come at matched opening and final times. None omits the reference; VGGT uses depth surfaces; SAM3 places masks at a constant depth; VGGT + SAM3 lifts masks onto depth; GSV uses the complete construction. The five conditions share the opening image, prompt, seed, and motion instruc-tion. The held camera disappears from the VGGT output while GSV retains the camera and hands. Foreground retention is checked alongside execution of the camera move. 16 (b) Forward motion in a ruined street     
+
+> 0.00 s
+> Reference Generation
+> 5.33 s
+> Reference Generation
+> None No reference No reference
+> VGGT SAM3 VGGT + SAM3
+> GSV (Ours)
+
+Figure S2. Reference construction and foreground retention. Forward motion through a ruined street. The hand-held foreground grows or leaves the view in the VGGT and VGGT + SAM3 outputs, while the complete reference retains it during the background progression. 
+
+Forward motion with a carried foreground. The ruined-street example repeats this comparison in a differ-ent scene. The carried foreground grows or leaves the view under VGGT and VGGT + SAM3, whereas the complete reference preserves it as the background progresses. 17 Alpine paragliding       
+
+> Shared initial image White + structure reference Gray + structure reference
+> Generated at 2.54 s
+> No reference White + structure Gray + structure (Ours)
+> Generated at 5.12 s
+> No reference White + structure Gray + structure (Ours)
+
+Figure S3. Reference representation changes the generated descent and foreground behavior. The alpine paragliding scene compares No reference, White + structure, and Gray + structure. Both structured references change the progression toward the valley; the canopy and hands also evolve differently across conditions. Geometry, trajectory, opening image, prompt, and seed are shared. 
+
+C.3. Reference Representation 
+
+Figure S3 uses the three representations displayed in the main paper: No reference, White + structure, and Gray + structure. Geometry, trajectory, opening image, prompt, and seed are shared. In the paragliding scene, both struc-tured references alter the descent toward the valley, while the canopy and hands respond differently to the two surface codings. 18 Canyon river       
+
+> Shared initial image White + structure reference Gray + structure reference
+> Generated at 2.54 s
+> No reference White + structure Gray + structure (Ours)
+> Generated at 5.12 s
+> No reference White + structure Gray + structure (Ours)
+
+Figure S3. Rendered plans guide the combined forward and downward camera motion. In the canyon scene, both structured references produce a stronger downward-looking view of the river than the no-reference output. White and gray surface coding produce different terrain and water appearances under the same geometric plan. 
+
+Combined translation and tilt. In the canyon, both structured references produce a stronger downward-looking river view than No reference. White and gray surface cod-ing also change terrain and water appearance under the same spatial plan. 19 D. Reference Timing: Settings, Results, and Analysis Placement: six active calls Full is the 11-call comparator 
+
+Early [1,6] 
+
+> Navi 90.51 | Aes 66.90
+> Initial 2.67 s 5.33 s
+
+Middle [3,8] 
+
+> Navi 36.09 | Aes 74.60
+
+Late [6,11] 
+
+> Navi 0.00 | Aes 74.56
+
+Full [1,11] 
+
+> Navi 87.27 | Aes 64.50
+
+Duration: reference starts at call 1 
+
+[1,1] 
+
+> Navi 0.00 | Aes 76.78
+> Initial 2.67 s 5.33 s
+
+[1,3] 
+
+> Navi 70.39 | Aes 73.11
+
+[1,6] 
+
+> Navi 90.51 | Aes 66.90
+
+Full [1,11] 
+
+> Navi 87.27 | Aes 64.50
+
+Figure S4. Earlier guidance strengthens the requested descent toward the canyon river. The task is to move forward through the canyon while tilting the camera downward toward the river. Placement compares three length-six windows, with Full as an eleven-call comparator; Duration fixes the start at call 1 and varies the endpoint. Navi and Aes are whole-video scores. Early guidance and Full produce a downward-looking view, while late guidance largely retains the distant canyon composition. 
+
+20 Placement: six active calls Full is the 11-call comparator 
+
+Early [1,6] 
+
+> Navi 92.70 | Aes 62.34
+> Initial 2.67 s 5.33 s
+
+Middle [3,8] 
+
+> Navi 49.98 | Aes 66.85
+
+Late [6,11] 
+
+> Navi 39.69 | Aes 69.57
+
+Full [1,11] 
+
+> Navi 93.88 | Aes 61.70
+
+Duration: reference starts at call 1 
+
+[1,1] 
+
+> Navi 92.16 | Aes 61.38
+> Initial 2.67 s 5.33 s
+
+[1,3] 
+
+> Navi 92.03 | Aes 62.00
+
+[1,6] 
+
+> Navi 92.70 | Aes 62.34
+
+Full [1,11] 
+
+> Navi 93.88 | Aes 61.70
+
+Figure S4. Window placement and exposure length have distinct effects on the cathedral pan. The task is to pan the camera left inside the cathedral. Early guidance and Full turn toward the side windows, while later guidance retains more of the forward-facing nave. Unlike the canyon, this scene already has high Navi with reference active only at call 1; longer exposure changes the appearance without a comparable navigation gain. All conditions still execute all eleven denoising calls. 
+
+21 1 3 5 7 9 11 Window length (calls) 50 52 54                                 
+
+> (a) Scene adherence ↑
+> 1357911 Window length (calls) 94 96 98
+> (b) Subject consistency ↑
+> 1357911 Window length (calls) 88 92 96
+> (c) Perspective consistency ↑
+> 1357911 Window length (calls) 50 52 54
+> (d) Scene adherence ↑
+> 1357911 Window length (calls) 94 96 98
+> (e) Subject consistency ↑
+> 1357911 Window length (calls) 88 92 96
+> (f) Perspective consistency ↑
+> 1357911
+> Start call Mean across starts Full
+> Earliest [1, L] Latest [12-L, 11]
+
+Figure S5. Reference timing affects scene and foreground consistency differently. Top: configuration means grouped by window length, with color indicating the start call and glyph width summarizing variation across starts. Bottom: earliest and latest windows compared at equal length. Subject and perspective generally benefit from longer exposure, while scene adherence has a different trend. The early/late ordering for subject and perspective reverses at longer windows, so the navigation preference for early guidance does not define a universal timing rule. 
+
+D.1. Evaluation Settings and Metrics 
+
+Window interventions. The sweep covers 84 first-segment cases and all 66 contiguous windows in LTX’s 11-call sampler. A window [s, e ] enables reference condition-ing at calls s through e; its length is L = e − s + 1 . All 11 calls still execute with the same noise schedule. The opening image, prompt, reference content, seed, and other inference settings remain fixed within each case. Full is 
+
+[1 , 11] . The two qualitative examples use the same sched-ules: placement compares [1 , 6] , [3 , 8] , and [6 , 11] ; duration compares [1 , 1] , [1 , 3] , and [1 , 6] , with Full in both blocks. 
+
+Evaluation metrics. Navi is the single-segment WBench navigation accuracy [49], computed from the camera trajec-tory estimated by MegaSAM [24]. Image uses MUSIQ [21] for no-reference image quality; Aesthetic uses the LAION predictor [22] for predicted visual appeal. These assess dif-ferent properties: composition and viewpoint can change aesthetic scores without demonstrating better motion exe-cution. The additional plots report Scene Adherence, Subject Consistency, and Perspective Consistency. Scene combines environment maintenance and requested offscreen content using the frozen Qwen3.8-27B evaluator [34]. Subject measures tracked-feature agreement. Perspective measures subject-centroid stability and visibility, rather than camera-pose accuracy. 
+
+Aggregation and visualization. In Figure S5, each point is a configuration mean. The upper curves average feasible start positions at each length. Fixed-height glyph widths en-code variance across starts, normalized separately per met-ric; they are not confidence intervals. The lower plots com-pare the earliest [1 , L ] and latest [12 − L, 11] windows at equal length. 
+
+D.2. Results and Analysis 
+
+D.2.1. Exposure length 
+
+Across-start Subject means increase from 94.42 at length 1 to 97.98 at length 10; Perspective increases from 89.78 to 97.13. Scene changes from 52.25 to 50.06, with nonmono-tonic intermediate behavior. Longer exposure therefore fa-vors foreground consistency more consistently than scene adherence. Because each length averages a different set of feasible starts, this curve combines duration and placement effects. 
+
+D.2.2. Early versus late windows 
+
+At the same six-call exposure, the early window [1 , 6] ob-tains Navi 80.93, compared with 64.98 for the late win-dow [6 , 11] . Both execute the complete sampler, so this difference concerns when reference information is avail-able rather than the total number of denoising calls. In 22 the supplementary consistency plots, early windows have higher Subject and Perspective means for lengths 1–6, but the ordering reverses for lengths 7–10. Scene has no consis-tent early/late ordering. The navigation preference for early guidance does not transfer uniformly to every consistency metric. 
+
+D.2.3. Scene-dependent responses 
+
+In Figure S4, canyon Navi changes from 0.00 with [1 , 1] 
+
+to 70.39 with [1 , 3] and 90.51 with [1 , 6] ; Full obtains 87.27. The cathedral already scores 92.16 with [1 , 1] , and all four of these schedules lie between 92.03 and 93.88. Longer early exposure is therefore important to the canyon’s downward-looking progression, but gives little additional navigation benefit in the cathedral. In both cases the late six-call window retains more of the opening composition and has higher Aesthetic but lower Navi. 23

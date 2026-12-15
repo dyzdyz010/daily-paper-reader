@@ -1,0 +1,970 @@
+Title: A Memory You Can't Recall Is No Memory at All: MEMENTO for Query-Agnostic KV Cache Compression in Multi-Turn Inference
+
+URL Source: https://arxiv.org/pdf/2612.10360v1
+
+Published Time: Fri, 11 Dec 2026 17:25:03 GMT
+
+Number of Pages: 30
+
+Markdown Content:
+# A Memory You Can’t Recall Is No Memory at All: MEMENTO for Query-Agnostic KV Cache Compression in Multi-Turn Inference 
+
+Liangzhao Chen †,1 , Hoang Anh Duy Le †,2 , Jianwen Xie 3, Zhuang Wang 2, Anshumali Shrivastava 2, Zhaozhuo Xu ‡,4 
+
+> 1
+
+University of Michigan - Ann Arbor · 2Rice University · 3Lambda · 4Workato  
+
+> †
+
+Joint first author ‡ Corresponding author 
+
+Abstract 
+
+In multi-turn agentic inference the information a turn needs can lie anywhere in a context that grows without bound across user requests and tool interactions, yet a limited budget forces the KV cache (the model’s memory) to keep only the entries that look most important now, evicting the rest before it is known if a later turn will need them. We argue that such a memory is useful only when it is both available and accessible to attention: the entries worth retaining are not those that look important now but those future queries will attend to. Yet existing eviction policies score tokens by static heuristics or current-query attention, so a token that spikes once can outlive one that later queries attend to repeatedly, only to remain inaccessible itself. We propose MEMENTO , a training-free KV cache eviction method that measures accessibility directly by letting the model reread its memory context. Since decoding is memory-bound, MEMENTO batches rereading into the decoding forward pass at a cost of only 1 + ϵ forward passes per step. Our geometric analysis shows that the tokens MEMENTO retains are accessible to more future queries than those selected by current-query attention, so that at the same budget it incurs a lower expected attention-output error. Across BrowseComp-Plus, τ 2-bench, and SWE-bench Verified with two 30B-scale reasoning models, MEMENTO outperforms eviction baselines and, with Muse-Glimmer-30B, nearly matches full-cache accuracy on BrowseComp-Plus and SWE-bench Verified with as little as 12% of the full-attention KV cache. 
+
+Keywords: KV Cache Compression, Multi-Turn Inference, Query-Agnostic Eviction, Efficient LLM Serving 
+
+Date: December 8, 2026 
+
+Correspondence: Zhaozhuo Xu · zhaozhuo.xu@workato.com 
+
+# 1 Introduction 
+
+Cognitive psychology draws a line that everyday intuition misses: a memory being stored is not the same as a memory being accessible . In their classic study of word recall, Tulving and Pearlstone [58] separate the availability of a trace, its continued presence in memory because it once seemed important, from its 
+
+accessibility , whether a cue can bring it back: subjects failed to recall words they demonstrably still held, then recovered them the moment the right category cue was supplied. What governs behavior at a given moment is thus not what is stored but what can be recalled, and a memory the model cannot recall is, for the purposes of the present response, no memory at all. 
+
+A transformer’s key–value (KV) cache is exactly such a store, and attention is how the model recalls from it: a cue enters attention as queries , whose softmax selects among cached KV entries, which are recalled and which stay dormant, much as cognitive models of human recall sample among traces [54]. Tulving’s distinction transfers verbatim: a token is available as long as it remains in the cache, but accessible only 1arXiv:2612.10360v1 [cs.LG] 7 Dec 2026 when future queries consistently attend to it, so a token that draws a single burst of attention and then lies dormant is available yet inaccessible. Accessibility is thus a relation, not a property a token carries on its own : it depends on which queries arrive and, through the softmax, on every other KV entry competing for their attention, so it can be read off neither the token itself nor the queries seen so far. This is harmless as long as the cache can hold every token. Multi-turn agentic workloads, however, grow the KV cache without limit as reasoning, tool calls, and observations accumulate [3, 47, 20, 42], and a limited KV cache budget forces the inference stack to evict tokens before it knows which later turn will need them. Eviction must then judge accessibility from precisely what cannot reveal it: among the important tokens, those worth retaining are the ones future queries will consistently attend to, yet a policy can consult only the token itself and the queries seen so far. Query-agnostic policies consult the first, scoring each token by heuristics computed from the cache, such as its position, key geometry, or attention statistics [62, 50, 13]: this avoids overfitting to a single request but measures what the cache holds rather than where future attention will go. Query-dependent policies consult the second, scoring each token by the attention of the current 
+
+request [33, 48, 57, 6, 31]: this specializes the surviving cache to the cue already seen. Neither answers the question that accessibility poses: 
+
+Which cached tokens will future queries consistently attend to? 
+
+A token that spikes once can therefore outlive one that future queries consistently attend to, and because eviction is irreversible, the budget spent on the first is wasted while the loss of the second is inherited by every later turn. 
+
+Accessibility can only be measured by recall itself. The faithful test is to issue the cue a future turn will bring and observe which tokens its queries attend to, yet at eviction time that cue does not exist. Writers face the same difficulty at every sentence and meet it by rereading: what they have just written becomes their own cue, keeping available the memories the next sentence might draw on [21, 27]. We let the model do the same. MEMENTO splits the growing context into short chunks and, once a chunk is complete, feeds it to the model a second time, so that the model rereads its own memory context and the text it has just processed becomes its cue. By analogy with the writer, the tokens this reread attends to are those the next turns are likely to draw on, which makes the reread a stand-in for the future cue. Rereading every chunk is useful only if it is cheap: run as separate forward passes, it would double the decoding latency of every turn. An agentic session, however, is decoded as a stream [14], and every decoding step is memory-bound: it reads all the weights and the KV cache to emit a single token, leaving compute idle [51]. We therefore batch rereading on the fly into the decoding stream itself: while the next chunk is decoded, the completed chunk is reread, alongside the token being decoded. The re-fed token reuses the weight and cache reads the step already performs, so scoring costs only 1 + ϵ forward passes per step. We introduce MEMENTO , a training-free KV cache eviction method that retains what the model can recall through interleaved rereading : rereading scores each cached token by its accessibility, and interleaving it with decoding makes that scoring nearly free. The resulting policy consults no request, keeps pace with a cache that never stops growing, and retains the tokens future queries consistently attend to rather than those that merely spiked under the current request yet remained inaccessible in the future. Our geometric analysis (Section 3.2) shows that, under explicit coverage and value-separation conditions, these tokens are accessible to more future queries than those selected by current-query attention, so that at the same budget MEMENTO incurs a lower expected attention-output error. Our contributions are fourfold: • Accessibility as the retention criterion. Under a limited KV cache budget, what to preserve among important tokens is not how important a token appears at eviction time but whether future queries will consistently attend to it. • Rereading as a measure of accessibility. Rereading its memory context turns the model’s own attention into a test of which cached tokens later turns are likely to attend to (Section 2). • Interleaved decoding. Rereading shares the forward passes that decode the next chunk, so scoring costs 
+
+1 + ϵ forward passes per step rather than 2 (Section 4.3). • Better performance on multi-turn agentic workloads. On BrowseComp-Plus, τ 2-bench and SWE-bench Verified with Muse-Glimmer-30B and Qwen3.8-27B, MEMENTO attains the highest accuracy among the eviction methods we evaluate at the same budget, and narrows the gap to the full KV cache (Section 4.2). 2Figure 1: Overview of MEMENTO. Top: one agentic turn. (a) Each prompt chunk pk is reread as 
+
+p′
+
+> k
+
+, which sees p1, . . . , p k. (b) During decoding, one re-fed token shares each real forward; every B re-feeds commit and evict. (c) At a turn boundary, outstanding rereads are drained, eviction runs, and the returned input X is prefilled and queued. Bottom: one head of the cache. (d) Credit accrues as a maximum over re-fed tokens; (e) a commit folds it into a running mean; (f ) eviction keeps the top-K entries, exempting 
+
+Pprot and the W newest. 
+
+# 2 MEMENTO: Streaming Memory with Interleaved Rereading 
+
+We introduce MEMENTO, a query-agnostic KV cache compression method for multi-turn inference. A turn 
+
+consists of an incoming user or tool input followed by a decoding episode, and a session is a sequence of turns that share one cache budget. Text enters the KV cache C of the model f in blocks of B tokens, called chunks ,whether it is generated by the model or returned by a tool. Under a fixed memory budget, MEMENTO must select which cached entries to retain without access to the turns that will later attend to them. Only a 
+
+protected prefix Pprot is exempt and never evicted. Algorithm 1 gives the loop MEMENTO runs at every decoding step. 
+
+Score as a reader, not a writer. An entry is worth keeping if future queries will consistently attend to it, yet those queries do not exist yet. Like a human writer who rereads what was just written (Section 1), MEMENTO gives its tokens two roles. During decoding, a token is a writer : its query exists to produce the next token, so its attention goes to whatever that prediction needs. Re-feeding a completed chunk turns the same tokens into readers . Their continuation already sits in the context, so their queries have nothing left to produce and act purely as a cue, as a human writer’s own text does when reread. The reader thus stands in for the future cue: the KV entries it attends to are those the next turns are more likely to draw on. The reread. Follow one chunk through a turn. As the model decodes, its tokens are written to C and collected in a buffer; once B of them have accumulated, the chunk is complete and joins a first-in, first-out queue of chunks waiting to be reread. When it reaches the head of the queue, MEMENTO feeds the chunk to the model a second time, placing the copies immediately after the originals, and records how strongly each cached entry is attended to by the re-fed queries. 
+
+Definition 1 (Reread) . Let c = ( c1, . . . , c B ) be a completed chunk whose last token sits at position end( c),and let C≤end( c) be the cached entries at positions up to end( c). The reread of c feeds c1, . . . , c B to f again 3Algorithm 1 MEMENTO Decode : one iteration per decoding step. 
+
+Require: chunk size B; budget K; window W
+
+Require: state C, score, count, Pending, Buffer, Reread 1: for each decoding token z of the turn do 
+
+2: if Reread = none and Pending ̸ = ∅ then 
+
+3: StartReread (Pending .pop()) 
+
+4: batch ← (z, C)
+
+5: if Reread ̸ = none then 
+
+6: batch .append  Reread .nextToken () 
+
+7: ℓreal , a  ← f (batch) ; z′ ∼ ℓreal 
+
+8: append the KV of z to C
+
+9: if Reread ̸ = none then 
+
+10: Reread .credit x ← max(Reread .credit x, a x)
+
+11: for all x ∈ C ≤Reread .end 
+
+12: append the re-fed token’s KV to Reread .KV 
+
+13: Reread .pos ← Reread .pos + 1 
+
+14: if Reread .pos > B then CommitRecall () ; Evict () 
+
+15: end if 
+
+16: count z ← 0; Buffer .append( z)
+
+17: if |Buffer | = B then Pending .push(Buffer) ;18: Buffer ← [ ] 
+
+19: end for 
+
+20: procedure StartReread (chunk) 
+
+21: Reread ← { chunk , pos = 1 , end = end(chunk) ,
+
+22: KV = ∅, credit ≡ 0}
+
+23: procedure Reread .nextToken () 
+
+24: return  Reread .chunk[Reread .pos] ,
+
+25: C≤Reread .end ∪ Reread .KV 
+
+26: procedure CommitRecall () 
+
+27: for i ∈ Reread .chunk : score i ← Reread .credit i, count i ← 1
+
+28: for finite-scored older j:29: score j ← count j ·score j +Reread .credit j 
+
+> count j+1
+
+30: count j ← count j + 1 
+
+31: Reread ← none 
+
+32: procedure Evict () # Definition 3 
+
+33: if |C| > K then C ← TopK  C, K ; key = d
+
+at positions end( c) + 1 , . . . , end( c) + B. We write Reread .KV ≤r for the KV of the first r re-fed copies. In each full-attention layer and KV head, the query qr of the r-th copy gives every x ∈ C ≤end( c) the weight 
+
+ar,x = exp( q⊤ 
+
+> r
+
+kx/√d)
+
+P 
+
+> j∈C ≤end( c)∪Reread .KV ≤r
+
+exp( q⊤ 
+
+> r
+
+kj /√d) , credit x = max  
+
+> 1≤r≤B
+
+ar,x ,
+
+and credit x is the reread’s credit for x. Under grouped-query attention the maximum also runs over the query heads that share a KV head. The re-fed KV never enters C, and the logits of the re-fed tokens are discarded. 
+
+Many rereads, one score. MEMENTO rereads every chunk, so a cached entry is credited by many rereads, and its score is their mean. 
+
+Definition 2 (Recall score) . For a cached entry x, let Tx be the committed rereads that attended to x, that is, whose cached entries C≤end( c) contained x: the reread of its own chunk and every later reread while x
+
+stays cached. With count x = |T x| and credit (t) 
+
+> x
+
+the credit of reread t, the recall score of x is 
+
+score x =
+
+
+
++∞ if x ∈ Pprot or count x = 0 ,
+
+1count x
+
+X
+
+> t∈T x
+
+credit (t) 
+
+> x
+
+otherwise . (1) A newly generated entry starts with count = 0 and so is exempt from eviction until its first reread commits. Each committed reread then folds its credit into the running mean of every entry it attended to. 
+
+Letting go. Scores change only when a reread commits, so this is when MEMENTO decides what to evict. After folding in the new credits, it checks the budget and, if the cache exceeds it, evicts the lowest-scored entries. The W newest entries are exempt: no reread has reached them yet, and the writer is the most likely to attend to them in the next steps. 4Table 1: What each eviction rule keeps. Muse-Glimmer-30B, M = 4096 ; (a) and (b) on BrowseComp-Plus, (c) on BrowseComp-Plus and τ 2-bench retail. Higher is better. †Sees the next request.                                                                
+
+> (a) Overlap (%) of the kept KV with the KV kept by Oracle (the MKV the next turn attends to most). Eviction rule Overlap Random 29.0 Key norm 29.4 Value norm 30.8 Key distinctiveness (KeyDiff) 21.5 Past attention (H2O) 51.2 SnapKV 54.1 MEMENTO 56.1
+> Request oracle †88.5 Oracle 100 (b) Kept rate (%): share of the most-attended KV kturns after an eviction that are still kept.
+> k=1 248
+> Past attention (H2O) 77.4 77.3 77.4 75.0 SnapKV 88.9 86.4 82.5 67.9 Request oracle †84.7 82.5 79.1 69.3 MEMENTO 89.2 87.2 84.3 78.0
+> (c) Attention on kept KV (%): in the full-cache run, the share of the next turn’s attention to Itthat goes to KV the rule keeps; the rest goes to KV it evicts. Eviction rule Oracle Random Streaming LLM KeyDiff LagKV Past attn. (H2O) SnapKV Request oracle †MEMENTO BrowseComp-Plus 82.6 29.1 33.2 19.8 28.2 61.5 63.8 79.9 65.1
+> τ2-bench 96.4 58.2 67.6 46.6 65.0 83.8 86.3 94.4 88.4
+
+Definition 3 (Eviction) . Let the budget K be the number of entries the cache may hold across all full-attention layers and KV heads, reported per KV head as M , and let W be the recency window. Whenever 
+
+|C| > K , MEMENTO ranks entries by the decision score 
+
+dx =
+
+(
+
++∞ if x is among the W newest entries of its head ,
+
+score x otherwise ,
+
+and keeps the highest-ranked entries the budget allows, C ← TopK  C, K ; key = d.
+
+Reading while writing. Run as separate forwards, the rereads would double the decoding latency of a turn. A decoding step, however, processes a single token and is bound by memory bandwidth, leaving room for some more tokens at little cost, much as writers reread on capacity that typing leaves idle [27, 45, 2]. MEMENTO therefore batches rereading with writing: at every step the real token z and the next re-fed copy cr share a single batched forward (Algorithm 1, lines 4–7), each with its own position and mask. Only z attends to all of C, emits logits and enters the cache, while cr attends to C≤end( c) and the copies before it, and only updates the credits. A chunk is thus reread over the B steps in which the next chunk is written. Because the reader reuses the weight and cache reads the writer already performs, scoring costs 
+
+1 + ϵ forwards per step rather than 2.
+
+Reading without a writer. At the start of a session no decoding token is available to batch the reader with. The first prompt P is split into chunks of B0 tokens and reread chunk by chunk with forwards of its own, the copy of each chunk attending only to that chunk and the ones before it, at a one-time cost of |P |
+
+auxiliary tokens (Algorithm 2, Appendix A). 
+
+# 3 Why Rereading Works 
+
+## 3.1 Empirical Evidence: Rereading Predicts Future Recall 
+
+Setup. We record full-cache agent sessions of Muse-Glimmer-30B on BrowseComp-Plus and τ 2-bench retail. A turn reads one input (a user message or tool result) and writes a reply. After each turn, every method keeps M = 4096 KV per head out of the evictable cache It, using only what has been generated so far. We then check how well the kept KV serve the next turn, which the full cache lets us observe. As references we add two oracles that see the future. The request oracle scores KV by the attention of the next turn’s input (the user message or tool result), which no eviction method, query-agnostic or query-dependent, can see at eviction time (marked †). The Oracle scores KV by the attention of the whole next turn, including the reply it writes, an upper bound. 
+
+F1: Key and value statistics do not tell which KV the next turn will read; rereading does. 
+
+Keeping KV by key norm, value norm or key distinctiveness matches the next turn’s top KV no better than 5random (21.5–30.8% vs 29.0%, Table 1a). Without seeing the request, MEMENTO reaches 56.1%, the most of any rule that sees only the past (SnapKV 54.1%, past attention 51.2%). 
+
+F2: Even with the request in hand, query-dependent eviction drops KV that later turns need. 
+
+Scoring by the request keeps what it needs, but evicted KV never come back. Table 1b takes the KV that each decoding query (per token and head) attends to most k turns after an eviction, and counts how often it is still kept. Eight turns later, the request oracle keeps 69.6% of them and MEMENTO keeps 78.0%. Even the next request, which no eviction method can see, keeps fewer of these KV than rereading does at every k:accessibility depends on many future queries and cannot be read from any single one of them. 
+
+F3: Of all rules that see only the past, MEMENTO keeps the KV that draw the most of the next turn’s attention. In the full-cache run, the next turn’s queries attend over all of It. Table 1c splits that attention between the KV a rule keeps, which the next turn can still read, and the KV it evicts, which the next turn no longer can. On BrowseComp-Plus, 65.1% of the attention goes to KV MEMENTO keeps, about twice or more the share for StreamingLLM, KeyDiff and LagKV (19.8–33.2%), and more than the share for SnapKV (63.8%) and past attention (61.5%), which score by the queries already seen. On τ 2-bench MEMENTO again keeps the most attention of any rule that sees only the past (88.4% vs 86.3% for SnapKV). 
+
+## 3.2 Theoretical Analysis: Reread Witnesses of Retrieval Cells 
+
+We interpret rereading through the geometry of maximum-inner-product retrieval, for one layer and one head with fixed query and KV representations; formal statements and proofs are in Appendix B. The keys of a cache partition query space into retrieval cells : the cell Ci of entry i is the set of queries whose largest logit is on i, a power cell with site ki and weight ∥ki∥22 [4]. A reread query that lands in Ci and gives i attention at least the eviction threshold τ (the lowest score the budget retains) witnesses that cell. The recall score of Eq. (1) averages non-negative credits, so a witness of strength s keeps i retained for as long as s ≥ count i τ :retention is guaranteed at the entry’s own reread, lasts longer the stronger the witness, and is extended whenever a later reread recalls i again. A future query need not resemble its witness; it only needs to fall in the cell of an entry retained in this way with a logit margin γ over every other entry. We call the union of these regions the covered region Ωτ,γ of the current cache state. 
+
+Results. For a query in Ωτ,γ , evicting m entries leaves the winning key unchanged and moves the attention output by at most 2V me −γ /(1 + me −γ ), where ∥vi∥2 ≤ V ; over a future-query distribution, the expected error adds at most 2V times the uncovered probability δτ,γ (Proposition 1). Theorem 1 compares this bound with a query-dependent policy that keeps the same number of entries, chosen by the current request. Suppose that with probability π a later query puts attention at least 1 − εD on an entry that the policy discarded, whose value lies at distance at least ∆ from the convex hull of the retained values. Then the policy’s expected error is at least π(∆ − 2V ε D )+, and rereading has the lower expected future-query error whenever its bound falls below this one. The comparison is conditional: when the current request predicts future needs well, 
+
+π is small and query-dependent selection can win. Because eviction is irreversible, reselecting at the next turn cannot recover what an earlier turn evicted, so the per-turn advantage accumulates over a session (Appendix B.6). 
+
+# 4 Experiments 
+
+We evaluate MEMENTO on three models and three agentic benchmarks in the streaming regime: every method evicts during prefill and decoding, except a protected prefix, and an evicted entry never returns. The section answers two questions. How close does MEMENTO come to the full KV cache’s accuracy when the cache is bounded to a fixed budget, and how does it compare with existing eviction methods (Section 4.2)? What does the bounded cache buy in speed and memory (Section 4.3)? Section 4.4 then ablates the parts of the method. Appendix C gives the full protocol, the complete result tables, further ablations (Appendix C.9) and a comparison with trained gates (Appendix C.6). 6Table 2: Accuracy under a fixed budget. BrowseComp-Plus accuracy and τ 2-bench pass 1 (%) at 
+
+M = 4096 entries per KV head; Muse is Muse-Glimmer-30B and Qwen is Qwen3.8-27B. Bold: best eviction method per column. Tables 9 and 10 add Qwen3-8B and cache sizes, and Table 9 counts and confidence intervals.                                                                                     
+
+> BrowseComp-Plus τ2-bench, Muse τ2-bench, Qwen Method Muse Qwen retail telecom banking retail telecom banking Full KV cache 55.0 58.0 83.3 92.1 43.3 86.0 93.0 42.3
+> Query-agnostic eviction
+> StreamingLLM 5.0 19.5 36.8 23.7 5.2 7.0 14.9 7.2 KeyDiff 11.5 8.0 49.1 50.0 11.3 20.2 33.3 11.3 Expected Attention 37.5 38.0 21.9 22.8 9.3 6.1 34.2 13.4 LagKV 9.0 28.5 47.4 33.3 9.3 21.9 17.5 12.4
+> Query-dependent eviction
+> H2O 32.5 38.5 57.0 55.3 17.5 26.3 61.4 12.4 SnapKV 32.0 36.5 30.7 17.5 8.2 21.1 13.2 9.3 RocketKV 20.5 35.5 35.1 16.7 11.3 25.4 18.4 12.4 MEMENTO 51.0 48.5 83.3 75.4 18.6 64.0 76.3 20.6
+
+## 4.1 Setup 
+
+Models. We use Muse-Glimmer-30B [40], Qwen3.8-27B [53] and Qwen3-8B [65], with reasoning on. Only the full-attention layers are scored and evicted. 
+
+Benchmarks. The three benchmarks differ in when the information that decides a task enters the context. On BrowseComp-Plus [11], web search over a fixed corpus, the question arrives first and the evidence arrives later, in documents retrieved many searches apart. On τ 2-bench [5], customer service in three domains (retail, telecom, banking), the policy and the tool schemas arrive first, in a prompt that exceeds the budget on nearly every task, and the requests that decide which of the policy’s rules apply arrive later. On SWE-bench Verified [25], software engineering with a bash tool, the issue arrives first, and the code and the test output arrive later. Table 7 in the appendix gives the harnesses, session statistics and limits. 
+
+Metrics. Each benchmark keeps its own metric, and higher is better for all three: accuracy on BrowseComp-Plus, judged by Qwen3-32B; pass 1 on τ 2-bench, one trial per task; and the resolved rate on SWE-bench Verified, from the official harness. The appendix also reports cache size as KV/head, the mean number of entries per KV head on the evicted layers, which checks that every method stays at its budget. 
+
+Baselines. The reference is the full KV cache. Seven eviction methods run against MEMENTO. Four are query-agnostic and rank an entry by what it contains or where it sits: StreamingLLM [62] by position, KeyDiff [50] by key geometry, Expected Attention [13] by attention statistics and LagKV [34] by lag-relative key and value statistics. Three rank an entry by the attention of queries already seen: H2O [71] by the attention accumulated over every query so far, prompt and tool output included, and the query-dependent SnapKV [33] and RocketKV [6] by the attention of the newest tokens at each eviction (Appendix C.2). Every method runs end to end in the same streaming regime, at the same budget and with the same protected prefix. They differ in one respect that we control for: the four query-agnostic baselines keep exactly M entries per KV head, as their releases do, while MEMENTO, H2O, SnapKV and RocketKV spend M per head on average under one global threshold across layers and heads; Section 4.4 runs both allocations and finds that the allocation is not what separates the methods. Two trained baselines, FastKVzip and DBTrimKV, are compared separately in Appendix C.6. 
+
+MEMENTO and implementation. Unless stated, M = 4096 entries per KV head ( 8192 on SWE-bench Verified), block size B = 128 , recency window W = 256 and prefill chunk B0 = 2048 . The accuracy runs use HuggingFace Transformers, and the throughput and memory runs use our vLLM implementation on one H200 GPU (Appendix C.7). Each method is run once per benchmark and model, with seed 42. 
+
+## 4.2 Accuracy Under a Fixed Budget 
+
+MEMENTO outperforms the eviction baselines on every benchmark with Muse-Glimmer-30B and Qwen3.8-27B (Tables 2 and 3). With Muse-Glimmer-30B it stays within 4 points of the full cache on BrowseComp-Plus and SWE-bench Verified, at 12% and 23% of the full-attention cache. The baselines score a token by static 7Table 3: SWE-bench Verified. Muse-Glimmer-30B, 200 instances, M = 8192 . Resolved: % (count); the next three columns count how sessions end, by a submitted patch, at the context limit or at the 250-step limit; Steps: median LLM calls per session. Bold: best eviction method. Table 11 adds Qwen3.8-27B and Qwen3-8B.                     
+
+> Method Resolved Submitted Context limit Step limit Steps Full KV cache 73.5 (147) 199 0174 Expected Attention 65.0 (130) 164 10 26 87 MEMENTO 71.5 (143) 189 110 74
+
+statistics or by the attention of the queries seen so far, so they keep what the agent needs now. Each benchmark shows what this costs when the agent needs a token later. 
+
+BrowseComp-Plus. MEMENTO answers 51.0% of the queries with Muse-Glimmer-30B, against 55.0% with the full cache and 37.5% for the strongest baseline, Expected Attention. With Qwen3.8-27B it answers 48.5%, against 58.0% and 38.5% for H2O. A retrieved document often matters only many searches later, when a new search or step of reasoning draws on it. Key and value statistics do not tell which documents those are (Table 1a), and attention-based scores reflect only the queries seen so far, so a document that only a later step will draw on scores low and is evicted. The reread queries, not the mean merge, make the difference: given the same merge, H2O and SnapKV reach at most 39.0% and 46.0% (Table 21). 
+
+τ 2-bench. MEMENTO outperforms the eviction baselines in all six columns and matches the full cache on Muse-Glimmer-30B retail (83.3%). On retail and telecom it leads H2O, the strongest baseline in five of the six columns, by 15 to 38 points. In this setting, the agent needs the rules that the customer’s requests trigger: the policy, the tool schemas and, on banking, the reference documents. They sit in a first prompt that exceeds the budget on all but 4 of the 325 tasks, so every method evicts from it during prefill, before any request arrives, and what it drops is gone for the whole task. SnapKV and RocketKV score by the attention of only the last 32 or 128 prompt tokens, so a rule survives only if the end of the prompt attends to it. H2O accumulates the attention of every prompt token, so a rule the rest of the prompt refers to survives, which makes it the strongest baseline. MEMENTO rereads the prompt chunk by chunk and keeps a rule that many of its chunks attend to. 
+
+SWE-bench Verified. MEMENTO resolves 71.5% of the instances, against 73.5% with the full cache and 65.0% for Expected Attention, the strongest baseline on BrowseComp-Plus with this model. The agent reads the file the fix touches at a median step 3 and refers to it in its reasoning and commands until it submits the patch, about 70 steps later, while its own output and the output of its commands pile up behind it. Expected Attention predicts attention from the statistics of recent queries, so a part of the file is kept only while the current step attends to it, and is evicted between the steps that need it. Its sessions run a median of 87 steps, against 74 with the full cache, and 18% of them reach the step or context limit without a patch. MEMENTO rereads the agent’s reasoning and commands, which refer back to the file, so the rereads attend to the file and it is retained: its sessions take the full cache’s median of 74 steps. 
+
+## 4.3 Speed and Memory 
+
+Decoding is memory-bound. Each step reads the model’s weights and the KV cache of every request in the batch, and produces one token per request. The weights are read once per step, however many requests share it, so a step that serves more requests produces more tokens at almost the same cost. How many requests fit in a batch is limited by the GPU memory their KV takes. Under full attention, the KV of a request grows with its length. Under MEMENTO, it stops growing once the request holds M entries per head. At the same memory, MEMENTO therefore fits more requests in a batch. 
+
+Throughput under a memory budget. We cap the whole process at 24 GiB, Qwen3-8B’s weights included. Each request is a single turn of 28.7k tokens: a 150-token prompt followed by 28.6k generated tokens. Under full attention, the KV of one request reaches 3.9 GiB, and only one request fits. Under MEMENTO, the KV of a request is capped at 0.63 GiB, and six fit; a seventh exceeds the budget. The six requests share every decoding step and together decode at 4.2× the throughput of the single full-cache request, at the same peak memory (Appendix Table 15). 
+
+What the rereads cost. At this budget any bounded cache fits six requests, so bounded caches differ in 8Figure 2: Budget, window and block size. Muse-Glimmer-30B on BrowseComp-Plus, one knob varied at a time around the default (bold tick), for MEMENTO and for the no-refresh rule; dashed lines: each rule at the default, re-run inside the sweep. Stars: settings whose gap to that re-run is clearly beyond the test set’s noise, more stars for a larger gap; hollow markers are lower bounds. Table 4: Score rule. BrowseComp-Plus accuracy and SWE-bench Verified resolved rate (%) when Com-mitRecall merges the credits of successive rereads by another rule: own is the credit from the reread of the KV’s own chunk, later 1, . . . , later k the credits of the k later rereads that saw it, and n = k + 1 . Bold: best rule per column.                                                    
+
+> Merge rule Score after klater rereads BrowseComp-Plus SWE-bench Verified Full KV cache –55.0 73.5 Mean (MEMENTO) (own + Plater) /n 51.0 71.5
+> Own /n + sum of later own /n +Plater 49.0 50.0 Sum own + Plater 43.5 43.0 EMA ( γ=0 .9)γkown + (1 −γ)Pkm=1 γk−mlater m33.5 68.0 Max max(own ,later 1, . . . , later k)18.5 49.0 No-refresh (own only) own 12.0 39.5 Own + mean of later own + 1
+> k
+> Plater 10.0 44.5 Own /n own /n 8.0 57.0
+
+throughput only by what their scoring costs. StreamingLLM scores nothing and is therefore the fastest a bounded cache can be: 4.8× the full cache. MEMENTO reaches 4.2×, 87% of that (Appendix Table 15). The gap is small because each reread token runs inside the decode forward of a step. The step then processes one more token per request, and since it is memory-bound, that token costs little: the step takes 7.7 ms, against 6.6 ms for StreamingLLM. The same rereads cost more when they run at other times. As a second forward at every step, they nearly double the step, to 13.0 ms, and throughput falls to 2.5×. Rereading a whole chunk in one forward once it is complete keeps the typical step short, but the whole batch waits at every chunk boundary. When the six requests start at different times, as in serving, these waits add up, and rereading inside the decode forward is 28% faster. 
+
+## 4.4 Ablations 
+
+Each ablation changes one part of MEMENTO and holds the rest fixed, on Muse-Glimmer-30B at the default setting unless stated otherwise. Appendix C.9 adds reader versus writer attention and the prefill reread. 
+
+Budget, window and block size. MEMENTO’s accuracy follows the budget M and is insensitive to the recency window W and the block size B (Figure 2). As M grows from 4096 to 16384, MEMENTO rises from 47.0% (the default, re-run inside the sweep) to 55.0%, the accuracy of the full cache. The no-refresh rule, which scores each KV only by the reread of its own chunk, reaches 13.0% at M =4096 and catches up with MEMENTO only at M =16384 , where the budget keeps nearly every KV: the later rereads are what let a small budget suffice. Since neither W nor B moves accuracy, B can be set for speed alone: scoring takes 8.2 minutes per query at B=32 , against 6.3 at B=512 .
+
+How rereads are merged. Table 4 replaces the mean of CommitRecall with seven other rules for merging the credits of successive rereads. The mean is the best rule on both benchmarks, and no other rule comes within 4 points of the full cache on either. At the median, the own credit is about 140 times a later credit (0.19 against 0.0013), and the other rules fail in one of two ways. The maximum, own plus the mean of 9Table 5: Per-head versus global allocation. BrowseComp-Plus accuracy and τ 2-bench pass 1 (%), 
+
+M = 4096 per head on average: per-head keeps exactly M entries in every KV head, global spends the same total under one threshold across layers and heads. Bold: best method per column. The global rows of MEMENTO, H2O and RocketKV and the per-head row of Expected Attention are those of Table 2.                                                                                   
+
+> Muse-Glimmer-30B Qwen3.8-27B Method Allocation BCP retail telecom banking BCP retail telecom banking MEMENTO per-head 44.5 79.8 68.4 14.4 45.0 53.5 71.1 17.5 MEMENTO global 51.0 83.3 75.4 18.6 48.5 64.0 76.3 20.6
+> H2O per-head 31.0 51.8 55.3 13.4 40.0 32.5 59.6 13.4 H2O global 32.5 57.0 55.3 17.5 38.5 26.3 61.4 12.4 Expected Attention per-head 37.5 21.9 22.8 9.3 38.0 6.1 34.2 13.4 Expected Attention global 37.5 28.1 24.6 10.3 41.5 16.7 32.5 14.4 RocketKV per-head 28.5 35.1 17.5 10.3 33.0 20.2 21.9 9.3 RocketKV global 20.5 35.1 16.7 11.3 35.5 25.4 18.4 12.4
+
+later credits, and no-refresh keep the own credit at full size, so later credits barely move a score; they reach 10.0% to 18.5% on BrowseComp-Plus. The sum, and own /n plus the sum, let a score grow with the number of rereads, so the oldest entries score highest; they fall 28.5 and 21.5 points below the mean on SWE-bench Verified. The mean puts all credits on one scale and avoids both. 
+
+Scoring versus allocation. Table 5 runs MEMENTO with a fixed per-head budget, and Expected Attention, H2O and RocketKV with both allocations. With a fixed per-head budget, MEMENTO still leads every per-head baseline in all eight columns, so its margin comes from the score. The global threshold adds 3.1 to 10.5 points to MEMENTO in every column, while its effect on the baselines has no consistent sign: a recall credit is an attention probability and is comparable across heads, while the baselines’ scores have a different scale in each head. 
+
+# 5 Related Work 
+
+KV cache eviction. Most training-free methods score entries by the attention of the current query or a recent window. H2O keeps accumulated heavy hitters [71], TOVA treats the bounded cache as a recurrent memory [48], SnapKV scores the prompt with a trailing observation window [33], RocketKV uses that window as a coarse filter before a sparse read at every decoding step [6], and PyramidKV and Ada-KV reallocate the budget across layers and heads [9, 15]. When compression repeats across turns, these scores specialize the cache to the requests already seen (Section 3.2); Section 4.2 shows this end to end for SnapKV and RocketKV. Query-agnostic scores avoid this: StreamingLLM keeps attention sinks and a recent window [62], KeyDiff scores keys by their geometric distinctiveness [50], LagKV by lag-relative statistics [34], and Expected Attention estimates the attention of future queries in closed form [13]. None of them tests whether attention reaches an entry, and benchmarks find that both families of eviction readily fail on long-context tasks [70]. 
+
+KVzip. Closest to MEMENTO, KVzip scores entries by the attention of a context reconstruction pass [28]. It scores once, at prefill, so it does not cover context that arrives during decoding, and each entry only by the reconstruction of its own chunk; MEMENTO rereads every new chunk and averages the credit of every reread that sees an entry. FastKVzip [29] trains a gate to predict KVzip’s scores and can evict during decoding, yet it falls far behind the training-free MEMENTO on BrowseComp-Plus and SWE-bench Verified (Appendix C.6). 
+
+Other directions. Quest, MInference and SOCKET select entries per query from a full cache [57, 24, 26], KIVI quantizes entries [37], and serving systems and agent memories manage context in blocks or text segments [30, 72, 49]; see Appendix D. 
+
+# 6 Conclusion 
+
+We argued that a bounded KV cache for multi-turn inference should keep what the model can recall, not merely what seem currently important, and introduced MEMENTO, a training-free eviction method that rereads each completed chunk to score cached entries by whether future attention actually reaches them, at 
+
+1 + ϵ forwards per decoding step. On every benchmark we run with Muse-Glimmer-30B and Qwen3.8-27B, 10 MEMENTO is the strongest eviction method, and with Muse-Glimmer-30B it nearly matches the full KV cache on BrowseComp-Plus and SWE-bench Verified with 12% and 23% of full-attention KV cache. 
+
+# References 
+
+[1] Muhammad Adnan, Akhil Arunkumar, Gaurav Jain, Prashant J. Nair, Ilya Soloveychik, and Purushotham Kamath. Keyformer: KV cache reduction through key tokens selection for efficient generative inference. In Proceedings of Machine Learning and Systems , 2024. URL https://arxiv.org/abs/2403.09054 .[2] Denis Alamargot, Christophe Dansac, David Chesnet, and Michel Fayol. Parallel processing before and after pauses: A combined analysis of graphomotor and eye movements during procedural text production. In Mark Torrance, Luuk van Waes, and David Galbraith, editors, Writing and Cognition: Research and Applications , pages 11–29. Elsevier, 2007. doi: 10.1163/9781849508223_003. [3] Anthropic. Claude code. https://claude.com/product/claude-code , 2025. [4] Franz Aurenhammer. Power diagrams: Properties, algorithms and applications. SIAM Journal on Computing , 16(1):78–96, 1987. doi: 10.1137/0216006. [5] Victor Barres, Honghua Dong, Soham Ray, Xujie Si, and Karthik Narasimhan. τ 2-bench: Evaluating conversational agents in a dual-control environment. arXiv preprint arXiv:2506.07982 , 2025. [6] Payman Behnam, Yaosheng Fu, Ritchie Zhao, Po-An Tsai, Zhiding Yu, and Alexey Tumanov. RocketKV: Accelerating long-context LLM inference via two-stage KV cache compression. In Proceedings of the 42nd International Conference on Machine Learning , 2025. URL https://arxiv.org/abs/2502.14051 .[7] Ngoc Bui, Hieu Trung Nguyen, Arman Cohan, and Rex Ying. Make each token count: Towards improving long-context performance with KV cache eviction. arXiv preprint arXiv:2605.09649 , 2026. URL https://arxiv.org/abs/2605.09649 .[8] Ngoc Bui, Shubham Sharma, Simran Lamba, Saumitra Mishra, and Rex Ying. Cache what lasts: Token retention for memory-bounded KV cache in LLMs. In International Conference on Learning Representations , 2026. URL https://arxiv.org/abs/2512.03324 .[9] Zefan Cai, Yichi Zhang, Bofei Gao, Yuliang Liu, Yucheng Li, Tianyu Liu, Keming Lu, Wayne Xiong, Yue Dong, Junjie Hu, and Wen Xiao. PyramidKV: Dynamic KV cache compression based on pyramidal information funneling. arXiv preprint arXiv:2406.02069 , 2024. URL https://arxiv.org/abs/2406. 02069 .[10] Zefan Cai, Wen Xiao, Hanshi Sun, Cheng Luo, Yikai Zhang, Ke Wan, Yucheng Li, Yeyang Zhou, Li-Wen Chang, Jiuxiang Gu, Zhen Dong, Anima Anandkumar, Abedelkadir Asi, and Junjie Hu. R-KV: Redundancy-aware KV cache compression for reasoning models. In Advances in Neural Information Processing Systems , 2025. URL https://arxiv.org/abs/2505.24133 .[11] Zijian Chen, Xueguang Ma, Shengyao Zhuang, Ping Nie, Kai Zou, Andrew Liu, Joshua Green, Kshama Patel, Ruoxi Meng, Mingyi Su, Sahel Sharifymoghaddam, Yanxi Li, Haoran Hong, Xinyu Shi, Xuye Liu, Nandan Thakur, Crystina Zhang, Luyu Gao, Wenhu Chen, and Jimmy Lin. BrowseComp-Plus: A more fair and transparent evaluation benchmark of deep-research agent. arXiv preprint arXiv:2508.06600 ,2025. [12] Vin de Silva and Gunnar Carlsson. Topological estimation using witness complexes. In Symposium on Point-Based Graphics , pages 157–166. The Eurographics Association, 2004. doi: 10.2312/SPBG/ SPBG04/157-166. [13] Alessio Devoto, Maximilian Jeblick, and Simon Jégou. Expected attention: KV cache compression by estimating attention from future queries distribution. arXiv preprint arXiv:2510.00636 , 2025. URL 
+
+https://arxiv.org/abs/2510.00636 .[14] Duc Duong, Hoang Anh Duy Le, Jianwen Xie, Anshumali Shrivastava, and Zhaozhuo Xu. Forget without compromise: Nexus sampling for streaming KV-cache eviction under fixed budgets. In Hung-Yi Lee, Sunipa Dev, Junyi Jessy Li, and Desmond Elliott, editors, Proceedings of the 2026 Conference on Empirical Methods in Natural Language Processing , pages 37313–37334, Budapest, Hungary, October 2026. Association for Computational Linguistics. ISBN 979-8-89176-459-0. doi: 10.18653/2026.emnlp-main.1642. URL https://aclanthology.org/2026.emnlp-main.1642/ .11 [15] Yuan Feng, Junlin Lv, Yukun Cao, Xike Xie, and S. Kevin Zhou. Ada-KV: Optimizing KV cache eviction by adaptive budget allocation for efficient LLM inference. In Advances in Neural Information Processing Systems , 2025. URL https://arxiv.org/abs/2407.11550 .[16] Yu Fu, Zefan Cai, Abedelkadir Asi, Wayne Xiong, Yue Dong, and Wen Xiao. Not all heads matter: A head-level KV cache compression method with integrated retrieval and reasoning. In International Conference on Learning Representations , 2025. URL https://arxiv.org/abs/2410.19258 .[17] Suyu Ge, Yunan Zhang, Liyuan Liu, Minjia Zhang, Jiawei Han, and Jianfeng Gao. Model tells you what to discard: Adaptive KV cache compression for LLMs. In International Conference on Learning Representations , 2024. URL https://arxiv.org/abs/2310.01801 .[18] Tao Ge, Jing Hu, Lei Wang, Xun Wang, Si-Qing Chen, and Furu Wei. In-context autoencoder for context compression in a large language model. In International Conference on Learning Representations , 2024. URL https://arxiv.org/abs/2307.06945 .[19] In Gim, Guojun Chen, Seung-seob Lee, Nikhil Sarda, Anurag Khandelwal, and Lin Zhong. Prompt cache: Modular attention reuse for low-latency inference. In Proceedings of Machine Learning and Systems ,2024. URL https://arxiv.org/abs/2311.04934 .[20] Google. Google antigravity. https://antigravity.google/ , 2025. [21] John R. Hayes and Linda S. Flower. Identifying the organization of writing processes. In Lee W. Gregg and Erwin R. Steinberg, editors, Cognitive Processes in Writing , pages 3–30. Lawrence Erlbaum, Hillsdale, NJ, 1980. [22] Yuxiang Huang, Binhang Yuan, Xu Han, Chaojun Xiao, and Zhiyuan Liu. Locret: Enhancing eviction in long-context LLM inference with trained retaining heads on consumer-grade devices. Transactions on Machine Learning Research , 2025. URL https://openreview.net/forum?id=YPVBCTBqHE .[23] Huiqiang Jiang, Qianhui Wu, Chin-Yew Lin, Yuqing Yang, and Lili Qiu. LLMLingua: Compressing prompts for accelerated inference of large language models. In Proceedings of the 2023 Conference on Empirical Methods in Natural Language Processing , pages 13358–13376, 2023. doi: 10.18653/v1/2023. emnlp-main.825. [24] Huiqiang Jiang, Yucheng Li, Chengruidong Zhang, Qianhui Wu, Xufang Luo, Surin Ahn, Zhenhua Han, Amir H. Abdi, Dongsheng Li, Chin-Yew Lin, Yuqing Yang, and Lili Qiu. MInference 1.0: Accelerating pre-filling for long-context LLMs via dynamic sparse attention. In Advances in Neural Information Processing Systems , 2024. URL https://arxiv.org/abs/2407.02490 .[25] Carlos E. Jimenez, John Yang, Alexander Wettig, Shunyu Yao, Kexin Pei, Ofir Press, and Karthik Narasimhan. SWE-bench: Can language models resolve real-world GitHub issues? In International Conference on Learning Representations , 2024. URL https://arxiv.org/abs/2310.06770 .[26] Sahil Joshi, Agniva Chowdhury, Wyatt Bellinger, Amar Kanakamedala, Ekam Singh, Hoang Anh Duy Le, Aditya Desai, and Anshumali Shrivastava. SOCKET: SOft collision kernel EsTimator for sparse attention. arXiv preprint arXiv:2602.06283 , 2026. URL https://arxiv.org/abs/2602.06283 .[27] Ronald T. Kellogg. A model of working memory in writing. In C. Michael Levy and Sarah Ransdell, editors, The Science of Writing: Theories, Methods, Individual Differences, and Applications , pages 57–71. Lawrence Erlbaum, Mahwah, NJ, 1996. [28] Jang-Hyun Kim, Jinuk Kim, Sangwoo Kwon, Jae W. Lee, Sangdoo Yun, and Hyun Oh Song. KVzip: Query-agnostic KV cache compression with context reconstruction. In Advances in Neural Information Processing Systems , 2025. URL https://arxiv.org/abs/2505.23416 .[29] Jang-Hyun Kim, Dongyoon Han, and Sangdoo Yun. Fast KVzip: Efficient and accurate LLM inference with gated KV eviction. arXiv preprint arXiv:2601.17668 , 2026. URL https://arxiv.org/abs/2601. 17668 .[30] Woosuk Kwon, Zhuohan Li, Siyuan Zhuang, Ying Sheng, Lianmin Zheng, Cody Hao Yu, Joseph E. Gonzalez, Hao Zhang, and Ion Stoica. Efficient memory management for large language model serving with PagedAttention. In Proceedings of the 29th Symposium on Operating Systems Principles , pages 611–626, 2023. doi: 10.1145/3600006.3613165. 12 [31] Hoang Anh Duy Le, Sahil Joshi, Zeyu Yang, Zhaozhuo Xu, and Anshumali Shrivastava. Scout before you attend: Sketch-and-walk sparse attention for efficient LLM inference. In Proceedings of the 43rd International Conference on Machine Learning , 2026. URL https://arxiv.org/abs/2602.07397 .[32] Yucheng Li, Huiqiang Jiang, Qianhui Wu, Xufang Luo, Surin Ahn, Chengruidong Zhang, Amir H. Abdi, Dongsheng Li, Jianfeng Gao, Yuqing Yang, and Lili Qiu. SCBench: A KV cache-centric analysis of long-context methods. In International Conference on Learning Representations , 2025. URL https: //arxiv.org/abs/2412.10319 .[33] Yuhong Li, Yingbing Huang, Bowen Yang, Bharat Venkitesh, Acyr Locatelli, Hanchen Ye, Tianle Cai, Patrick Lewis, and Deming Chen. SnapKV: LLM knows what you are looking for before generation. In 
+
+Advances in Neural Information Processing Systems , 2024. URL https://arxiv.org/abs/2404.14469 .[34] Manlai Liang, JiaMing Zhang, Xiong Li, and Jinlong Li. LagKV: Lag-relative information of the KV cache tells which tokens are important. arXiv preprint arXiv:2504.04704 , 2025. URL https: //arxiv.org/abs/2504.04704 .[35] Nelson F. Liu, Kevin Lin, John Hewitt, Ashwin Paranjape, Michele Bevilacqua, Fabio Petroni, and Percy Liang. Lost in the middle: How language models use long contexts. Transactions of the Association for Computational Linguistics , 12:157–173, 2024. doi: 10.1162/tacl_a_00638. [36] Zichang Liu, Aditya Desai, Fangshuo Liao, Weitao Wang, Victor Xie, Zhaozhuo Xu, Anastasios Kyrillidis, and Anshumali Shrivastava. Scissorhands: Exploiting the persistence of importance hypothesis for LLM KV cache compression at test time. In Advances in Neural Information Processing Systems , 2023. URL 
+
+https://arxiv.org/abs/2305.17118 .[37] Zirui Liu, Jiayi Yuan, Hongye Jin, Shaochen Zhong, Zhaozhuo Xu, Vladimir Braverman, Beidi Chen, and Xia Hu. KIVI: A tuning-free asymmetric 2bit quantization for KV cache. In International Conference on Machine Learning , 2024. URL https://arxiv.org/abs/2402.02750 .[38] Yury A. Malkov and Dmitry A. Yashunin. Efficient and robust approximate nearest neighbor search using hierarchical navigable small world graphs. IEEE Transactions on Pattern Analysis and Machine Intelligence , 42(4):824–836, 2020. doi: 10.1109/TPAMI.2018.2889473. [39] Weian Mao, Xi Lin, Wei Huang, Yuxin Xie, Tianfu Fu, Bohan Zhuang, Song Han, and Yukang Chen. TriAttention: Efficient long reasoning with trigonometric KV compression. In Proceedings of the 43rd International Conference on Machine Learning , 2026. URL https://arxiv.org/abs/2604.04921 .[40] Meta Superintelligence Lab. Introducing Muse Glimmer: An open agentic model that runs on your device. 
+
+https://research.meta.ai/blog/introducing-muse-glimmer-open-agentic-model , August 2026. Model card at https://huggingface.co/meta-models/Muse-Glimmer-30B .[41] Amirkeivan Mohtashami and Martin Jaggi. Landmark attention: Random-access infinite context length for transformers. In Advances in Neural Information Processing Systems , 2023. URL https: //arxiv.org/abs/2305.16300 .[42] Moonshot AI. Kimi K3. https://www.kimi.ai/blog/kimi-k3 , 2026. [43] Jesse Mu, Xiang Lisa Li, and Noah Goodman. Learning to compress prompts with gist tokens. In 
+
+Advances in Neural Information Processing Systems , 2023. URL https://arxiv.org/abs/2304.08467 .[44] Piotr Nawrot, Adrian Łańcucki, Marcin Chochowski, David Tarjan, and Edoardo M. Ponti. Dynamic memory compression: Retrofitting LLMs for accelerated inference. In Proceedings of the 41st International Conference on Machine Learning , 2024. URL https://arxiv.org/abs/2403.09636 .[45] Thierry Olive. Toward a parallel and cascading model of the writing system: A review of research on writing processes coordination. Journal of Writing Research , 6(2):173–194, 2014. doi: 10.17239/ jowr-2014.06.02.4. [46] Catherine Olsson, Nelson Elhage, Neel Nanda, Nicholas Joseph, Nova DasSarma, Tom Henighan, Ben Mann, Amanda Askell, Yuntao Bai, Anna Chen, Tom Conerly, Dawn Drain, Deep Ganguli, Zac Hatfield-Dodds, Danny Hernandez, Scott Johnston, Andy Jones, Jackson Kernion, Liane Lovitt, Kamal Ndousse, Dario Amodei, Tom Brown, Jack Clark, Jared Kaplan, Sam McCandlish, and Chris Olah. In-context learning and induction heads. arXiv preprint arXiv:2209.11895 , 2022. URL https: //arxiv.org/abs/2209.11895 .13 [47] OpenAI. Codex. https://openai.com/codex/ , 2025. [48] Matanel Oren, Michael Hassid, Nir Yarden, Yossi Adi, and Roy Schwartz. Transformers are multi-state RNNs. In Proceedings of the 2024 Conference on Empirical Methods in Natural Language Processing ,pages 18724–18741, 2024. doi: 10.18653/v1/2024.emnlp-main.1043. [49] Charles Packer, Sarah Wooders, Kevin Lin, Vivian Fang, Shishir G. Patil, Ion Stoica, and Joseph E. Gonzalez. MemGPT: Towards LLMs as operating systems. arXiv preprint arXiv:2310.08560 , 2023. URL 
+
+https://arxiv.org/abs/2310.08560 .[50] Junyoung Park, Dalton Jones, Matthew J. Morse, Raghavv Goel, Mingu Lee, and Chris Lott. KeyDiff: Key similarity-based KV cache eviction for long-context LLM inference in resource-constrained environments. In Advances in Neural Information Processing Systems , 2025. URL https://arxiv.org/abs/2504. 15364 .[51] Reiner Pope, Sholto Douglas, Aakanksha Chowdhery, Jacob Devlin, James Bradbury, Jonathan Heek, Kefan Xiao, Shivani Agrawal, and Jeff Dean. Efficiently scaling transformer inference. In Proceedings of Machine Learning and Systems (MLSys) , volume 5, pages 606–624, 2023. [52] Ziran Qin, Yuchen Cao, Mingbao Lin, Wen Hu, Shixuan Fan, Ke Cheng, Weiyao Lin, and Jianguo Li. CAKE: Cascading and adaptive KV cache eviction with layer preferences. In International Conference on Learning Representations , 2025. URL https://arxiv.org/abs/2503.12491 .[53] Qwen Team. Qwen3.8-Max: A new bar for coding and cowork. https://qwen.ai/blog?id=qwen3.8 ,August 2026. Release blog of the Qwen3.8 family; Qwen3.8-27B weights at https://huggingface.co/ Qwen/Qwen3.8-27B .[54] Jeroen G. W. Raaijmakers and Richard M. Shiffrin. Search of associative memory. Psychological Review ,88(2):93–134, 1981. doi: 10.1037/0033-295X.88.2.93. [55] Noah Shinn, Federico Cassano, Ashwin Gopinath, Karthik Narasimhan, and Shunyu Yao. Reflexion: Language agents with verbal reinforcement learning. In Advances in Neural Information Processing Systems , 2023. URL https://arxiv.org/abs/2303.11366 .[56] Hanlin Tang, Yang Lin, Jing Lin, Qingsen Han, Shikuan Hong, Yiwu Yao, and Gongyi Wang. Razo-rAttention: Efficient KV cache compression through retrieval heads. In International Conference on Learning Representations , 2025. URL https://arxiv.org/abs/2407.15891 .[57] Jiaming Tang, Yilong Zhao, Kan Zhu, Guangxuan Xiao, Baris Kasikci, and Song Han. Quest: Query-aware sparsity for efficient long-context LLM inference. In International Conference on Machine Learning ,2024. URL https://arxiv.org/abs/2406.10774 .[58] Endel Tulving and Zena Pearlstone. Availability versus accessibility of information in memory for words. 
+
+Journal of Verbal Learning and Verbal Behavior , 5(4):381–391, 1966. doi: 10.1016/S0022-5371(66)80048-8. [59] Jialong Wu, Zhenglin Wang, Linhai Zhang, Yilong Lai, Yulan He, and Deyu Zhou. SCOPE: Optimizing key-value cache compression in long-context generation. In Proceedings of the 63rd Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers) , pages 10775–10790, 2025. doi: 10.18653/v1/2025.acl-long.529. URL https://aclanthology.org/2025.acl-long.529 .[60] Wenhao Wu, Yizhong Wang, Guangxuan Xiao, Hao Peng, and Yao Fu. Retrieval head mechanistically explains long-context factuality. In International Conference on Learning Representations , 2025. URL 
+
+https://arxiv.org/abs/2404.15574 .[61] Chaojun Xiao, Pengle Zhang, Xu Han, Guangxuan Xiao, Yankai Lin, Zhengyan Zhang, Zhiyuan Liu, and Maosong Sun. InfLLM: Training-free long-context extrapolation for LLMs with an efficient context memory. In Advances in Neural Information Processing Systems , 2024. URL https://arxiv.org/abs/ 2402.04617 .[62] Guangxuan Xiao, Yuandong Tian, Beidi Chen, Song Han, and Mike Lewis. Efficient streaming language models with attention sinks. In International Conference on Learning Representations , 2024. URL 
+
+https://arxiv.org/abs/2309.17453 .[63] Guangxuan Xiao, Jiaming Tang, Jingwei Zuo, Junxian Guo, Shang Yang, Haotian Tang, Yao Fu, and Song Han. DuoAttention: Efficient long-context LLM inference with retrieval and streaming heads. In International Conference on Learning Representations , 2025. URL https://arxiv.org/abs/2410. 10819 .14 [64] Xiaohan Xu, Chongyang Tao, Tao Shen, Can Xu, Hongbo Xu, Guodong Long, Jian-Guang Lou, and Shuai Ma. Re-reading improves reasoning in large language models. arXiv preprint arXiv:2309.06275 ,2023. URL https://arxiv.org/abs/2309.06275 .[65] An Yang, Anfeng Li, Baosong Yang, Beichen Zhang, Binyuan Hui, Bo Zheng, Bowen Yu, Chang Gao, Chengen Huang, Chenxu Lv, et al. Qwen3 technical report. arXiv preprint arXiv:2505.09388 , 2025. [66] John Yang, Carlos E. Jimenez, Alexander Wettig, Kilian Lieret, Shunyu Yao, Karthik Narasimhan, and Ofir Press. SWE-agent: Agent-computer interfaces enable automated software engineering. In Amir Globersons, Lester Mackey, Danielle Belgrave, Angela Fan, Ulrich Paquet, Jakub M. Tom-czak, and Cheng Zhang, editors, Advances in Neural Information Processing Systems 37: An-nual Conference on Neural Information Processing Systems 2024, NeurIPS 2024, Vancouver, BC, Canada, December 10 - 15, 2024 , 2024. URL http://papers.nips.cc/paper_files/paper/2024/ hash/5a7c947568c1b1328ccc5230172e1e7c-Abstract-Conference.html .[67] Jiayi Yao, Hanchen Li, Yuhan Liu, Siddhant Ray, Yihua Cheng, Qizheng Zhang, Kuntai Du, Shan Lu, and Junchen Jiang. CacheBlend: Fast large language model serving for RAG with cached knowledge fusion. In Proceedings of the Twentieth European Conference on Computer Systems , pages 94–109, 2025. doi: 10.1145/3689031.3696098. [68] Shunyu Yao, Jeffrey Zhao, Dian Yu, Nan Du, Izhak Shafran, Karthik Narasimhan, and Yuan Cao. ReAct: Synergizing reasoning and acting in language models. In International Conference on Learning Representations , 2023. URL https://arxiv.org/abs/2210.03629 .[69] Shunyu Yao, Noah Shinn, Pedram Razavi, and Karthik Narasimhan. τ -bench: A benchmark for tool-agent-user interaction in real-world domains. arXiv preprint arXiv:2406.12045 , 2024. URL https: //arxiv.org/abs/2406.12045 .[70] Jiayi Yuan, Hongyi Liu, Shaochen Zhong, Yu-Neng Chuang, Songchen Li, Guanchu Wang, Duy Le, Hongye Jin, Vipin Chaudhary, Zhaozhuo Xu, Zirui Liu, and Xia Hu. KV cache compression, but what must we give in return? a comprehensive benchmark of long context capable approaches. In Findings of the Association for Computational Linguistics: EMNLP 2024 , pages 4623–4648. As-sociation for Computational Linguistics, 2024. doi: 10.18653/v1/2024.findings-emnlp.266. URL 
+
+https://aclanthology.org/2024.findings-emnlp.266/ .[71] Zhenyu Zhang, Ying Sheng, Tianyi Zhou, Tianlong Chen, Lianmin Zheng, Ruisi Cai, Zhao Song, Yuandong Tian, Christopher Ré, Clark Barrett, Zhangyang Wang, and Beidi Chen. H2O: Heavy-hitter oracle for efficient generative inference of large language models. In Advances in Neural Information Processing Systems , 2023. URL https://arxiv.org/abs/2306.14048 .[72] Lianmin Zheng, Liangsheng Yin, Zhiqiang Xie, Chuyue Sun, Jeff Huang, Cody Hao Yu, Shiyi Cao, Christos Kozyrakis, Ion Stoica, Joseph E. Gonzalez, Clark Barrett, and Ying Sheng. SGLang: Efficient execution of structured language model programs. In Advances in Neural Information Processing Systems ,2024. URL https://arxiv.org/abs/2312.07104 .
+
+# A Prefill and Turn Boundaries 
+
+Algorithm 1 covers the decoding steps of a turn. A session runs Algorithm 2 once on the first prompt P , then alternates Algorithm 1 with Algorithm 3 at each turn boundary, where the returned input X (a user message, a tool result or the forced-answer directive) enters the cache. Both reuse StartReread , Reread .nextToken ,
+
+CommitRecall and Evict from Algorithm 1. We write f (x; K) for a forward of f on the tokens x that attends to the cache K and the causal prefix of x and appends the KV of x to K; f (P ) starts from an empty cache. 
+
+Turn boundaries. At a turn boundary no decoding token is available either, so the reread in flight and the queued chunks are completed with forwards of their own, and eviction runs once after they commit. The returned input is then prefilled without a re-fed token or an eviction, and its complete B-token chunks are queued for rereading during the next turn. Buffer stays protected and may span turn boundaries until it fills. The returned input is deliberately not scored before the turn’s first token: that would put its rereads on the 15 first-token latency, whereas riding on the decode steps and the turn-boundary drain does the same work off that path, and the drain can overlap the tool call. 
+
+Outstanding rereads. An input of k chunks needs kB decoding steps to be scored, and the chunks the turn does not reach are scored at the next turn boundary. The cache therefore exceeds the budget from the input until the next CommitRecall , and that eviction takes the whole excess from entries that are already scored; if the protected entries alone reach the budget, eviction is deferred until the next turn boundary. 
+
+Algorithm 2 MEMENTO Prefill : run once on the first prompt. 
+
+Require: model f ; first prompt P ; prefill chunk B0; protected prefix Pprot ⊆ P
+
+Ensure: live cache C; score ; count ; empty stream state  
+
+> 1:
+
+C ← f (P ); count i ← 0 for i ∈ P 
+
+> 2:
+
+for each B0-token chunk of P , in order do  
+
+> 3:
+
+StartReread (chunk)  
+
+> 4:
+
+batch ←  Reread .nextToken () for Reread .pos = 1 , . . . , B 0
+
+
+
+> 5:
+
+a1, . . . , a B0
+
+ ← f (batch)  
+
+> 6:
+
+Reread .credit x ← max r ar,x for all x ∈ C ≤Reread .end  
+
+> 7:
+
+CommitRecall ()  
+
+> 8:
+
+end for  
+
+> 9:
+
+score i ← +∞ for all i ∈ Pprot ; Evict ()  
+
+> 10:
+
+Pending ← ∅ ; Buffer ← [ ] ; Reread ← none 
+
+Algorithm 3 MEMENTO TurnBoundary : run once when a turn’s returned input X arrives. 
+
+Require: returned input X (user message, tool result or forced-answer directive); chunk size B; state 
+
+(C, score , count , Pending , Buffer , Reread)  
+
+> 1:
+
+# no real tokens left to ride on, so each reread takes a forward of its own  
+
+> 2:
+
+while Reread ̸ = none or Pending ̸ = ∅ do  
+
+> 3:
+
+if Reread = none then StartReread (Pending .pop())  
+
+> 4:
+
+batch ←  Reread .nextToken () for the re-feed positions left in Reread .chunk 
+
+> 5:
+
+ar
+
+ 
+
+> r
+
+← f (batch)  
+
+> 6:
+
+Reread .credit x ← max  Reread .credit x, max r ar,x 
+
+ for all x ∈ C ≤Reread .end  
+
+> 7:
+
+CommitRecall ()  
+
+> 8:
+
+end while  
+
+> 9:
+
+if any reread committed above then Evict ()  
+
+> 10:
+
+# return prefill: no re-fed token, no eviction  
+
+> 11:
+
+C ← f (X; C); count i ← 0 for i ∈ X 
+
+> 12:
+
+Buffer .append( X); move every full B-token prefix of Buffer into Pending 
+
+# B Full Theoretical Analysis 
+
+This appendix gives the complete analysis summarized in Section 3.2: the formal setup and statements (Appendix B.1), the geometry of retrieval cells (Appendix B.2), the witness lemma (Appendix B.3), the proof of Proposition 1 and its corollary (Appendix B.4), the proof of Theorem 1 (Appendix B.5), and the multi-turn argument (Appendix B.6). Throughout, we analyze one layer and one head, with fixed query and KV representations at each reference cache, and use the notation of Eqs. (2)–(7). 
+
+## B.1 Setup and Main Results 
+
+Retrieval cells. Let I = {1, . . . , N } index the original entries of a reference cache, with 
+
+ℓi(q) = q⊤ki
+
+√d , αi(q) = eℓi(q)
+
+P 
+
+> j∈I
+
+eℓj (q) , o(q) = X
+
+> i∈I
+
+αi(q)vi. (2) The retrieval cell of entry i is the set of queries it wins under Eq. (2), 
+
+Ci = {q : ℓi(q) ≥ ℓj (q) for all j ∈ I}. (3) 16 The cells in Eq. (3) are power cells with sites ki and weights ∥ki∥22 [4], whose facet adjacency forms a weighted Delaunay graph (Appendix B.2). MEMENTO never builds this graph; its scores implicitly retain a subset of its cells. 
+
+Rereading as witnessing. For a scored entry i, let Ri contain the reread queries generated from its own chunk, and let Jr be the visible support at reread step r (the frozen original cache plus the causal auxiliary prefix). The attention of a reread query and the own-reread credit of i are 
+
+pr (i) = exp( ℓi(qrep  
+
+> r
+
+)) 
+
+P 
+
+> j∈J r
+
+exp( ℓj (qrep  
+
+> r
+
+)) , sown  
+
+> i
+
+= max 
+
+> r∈R i
+
+pr (i). (4) Fix a commit, that is, one reference cache state. As in Definition 2, let Ti be the committed rereads that attended to i (its own reread and every later one), let ni = |T i| ≥ 1 (the count i of Eq. (1)), and let c(u) 
+
+> i
+
+≥ 0
+
+be the credit that reread u ∈ T i gives i, so that the own reread contributes sown  
+
+> i
+
+. The implemented score is the running mean of Eq. (1), 
+
+si = 1
+
+ni
+
+X
+
+> u∈T i
+
+c(u) 
+
+> i
+
+≥ sown 
+
+> i
+
+ni
+
+, (5) where the inequality uses only that credits are attention probabilities and hence non-negative. With eviction threshold τ (the lowest score retained at this commit by the top-K rule of Definition 3, which is shared by all layers and heads) and protected set P (which includes the recency window and the entries not yet reread), define the retained set and the set of strongly witnessed cells, 
+
+Sτ = P ∪ { i ∈ I \ P : si ≥ τ },Wτ = P ∪ { i ∈ I \ P : ∃r ∈ R i, q rep  
+
+> r
+
+∈ C i, p r (i) ≥ ni τ }. (6) In Eq. (6), Wτ ⊆ Sτ : by Eq. (5), a witness of strength at least niτ gives si ≥ sown  
+
+> i
+
+/n i ≥ τ . At the entry’s own reread, ni = 1 and any witness of strength τ suffices; later, the required strength grows with the number of rereads averaged, so a stronger witness secures a longer retention (Corollary 1). A logit margin at the reread query certifies a witness (Lemma 1). For γ > 0, the region of future queries covered with margin is 
+
+Ωτ,γ = [
+
+> i∈Wτ
+
+Cγi , Cγi = {q : ℓi(q) − ℓj (q) ≥ γ for all j̸ = i}. (7) A future query in the region of Eq. (7) need not resemble its reread witness; it only needs to land in the same retained cell with margin. 
+
+Proposition 1 (Attention stability on reread-witnessed cells) . Let S = Sτ̸ = ∅, m = |I \ S|, ∥vi∥2 ≤ V for all i, and let oS (q) be the attention output restricted to S. For every q ∈ Ωτ,γ , the winning key is unchanged by pruning and 
+
+∥o(q) − oS (q)∥2 ≤ 2V me −γ
+
+1 + me −γ . (8) 
+
+For any future-query distribution D with δτ,γ = Pr q∼D [q / ∈ Ωτ,γ ],
+
+Eq∼D ∥o(q) − oS (q)∥2 ≤ 2V
+
+
+
+δτ,γ + (1 − δτ,γ ) me −γ
+
+1 + me −γ
+
+
+
+. (9) Eq. (9) separates missing coverage, δτ,γ , from the residual softmax tail inside covered cells, which Eq. (8) bounds without using any future query to select S (Corollary 2; proof in Appendix B.4). 
+
+Main theorem. Condition on a reference history Ht that includes the request at turn t, and let Dt describe a later query over the fixed reference cache. The reuse objective is 
+
+Lt(S) = Eq∼D t
+
+∥o(q) − oS (q)∥2
+
+.
+
+A query-dependent policy selects SD from current-turn cues, while MEMENTO selects SR = Sτ ; both keep the same number of entries. 
+
+Theorem 1 (A sufficient condition for lower future-query error) . Let |SD | = |SR| ≥ 1 and ∥vi∥2 ≤ V . Let 
+
+δR be the uncovered probability of Ωτ,γ under Dt, and define 
+
+eR = (|I| − | SR|)e−γ
+
+1 + ( |I| − | SR|)e−γ , UR = 2 V [δR + (1 − δR)eR].
+
+17 Suppose that with probability at least π, a future query has some i = i(q) /∈ SD with 
+
+αi(q) ≥ 1 − εD , dist( vi, conv {vj : j ∈ SD }) ≥ ∆, (10) 
+
+where 0 ≤ εD < 1 and ∆ > 0. With LD = π(∆ − 2V ε D )+, we have Lt(SR) ≤ UR, Lt(SD ) ≥ LD , and hence 
+
+UR < L D =⇒ Lt(SR) < Lt(SD ). (11) Here π measures future demand for entries that current-query selection discards, and ∆ in Eq. (10) prevents that demand from being met by redundant retained values. The reread bound depends on the probability mass of the covered cells, not their count. The comparison in Eq. (11) is conditional (proof and discussion in Appendix B.5): when the current query accurately predicts future needs, query-dependent selection can win. The claim is robustness to a shift in retrieval needs, not dominance for every future-query distribution. 
+
+Eviction is irreversible. Let It be the entry identities introduced by turn t and Ct ⊆ It the retained ones. If turn t + 1 adds only new identities At+1 and discarded entries are never recomputed, then 
+
+It+1 = It ∪ At+1 , Ct+1 ⊆ Ct ∪ At+1 , It \ Ct ⊆ It+1 \ Ct+1 . (12) By Eq. (12), re-running query-dependent selection at the next turn cannot recover what an earlier turn evicted, so the per-turn advantage of Theorem 1 accumulates over a session (Eq. (13), Appendix B.6). Rereading aims to make the selection before this irreversible step better suited to future reuse. 
+
+## B.2 Attention Cells and Their Delaunay Dual 
+
+Queries and keys include their positional transformations. Inside the retrieval cell Ci of Eq. (3), entry i
+
+maximizes attention. The identity 
+
+∥q − ki∥22 − ∥ ki∥22 = ∥q∥22 − 2q⊤ki
+
+shows that these are power cells with sites ki and weights wi = ∥ki∥22 [4]. Equal-norm keys give the ordinary Voronoi case. Equivalently, the cells are the normal cones of the key convex hull; only its exposed vertices have full-dimensional retrieval cells, assuming distinct keys. We use the weighted Delaunay adjacency graph whose vertices are full-dimensional cells and whose edges connect cells sharing a facet. An edge identifies two keys that exchange the winning role across a retrieval boundary. This definition leaves degeneracies untriangulated: the dot-product cells are cones meeting at the origin, so an arbitrary Delaunay triangulation would introduce unnecessary choices. MEMENTO does not construct this graph. Its scores select entries witnessed by rereading, thereby retaining a subset of its retrieval regions. Entries with lower-dimensional cells may still receive softmax mass and are not assumed harmless to remove. 
+
+## B.3 Rereading as Geometric Witnessing 
+
+In the credits of Eq. (4), the reference cache and the reread support Jr may differ, but shared original keys retain their representations. For grouped-query attention, r also ranges over the query heads sharing the KV head. The inclusion Wτ ⊆ Sτ in Eq. (6) is immediate: if some r ∈ R i has pr(i) ≥ ni τ , then si ≥ sown  
+
+> i
+
+/n i ≥
+
+pr(i)/n i ≥ τ by Eq. (5). Every sufficiently strong cell witness therefore ensures retention. The strength of the witness determines for how long. 
+
+Corollary 1 (Retention horizon of a witness) . Let i / ∈ P have own-reread credit sown  
+
+> i
+
+≥ τ , and suppose the eviction threshold is at most τ at the commits considered. Then i is retained at every commit at which the number of rereads in Ti that give i credit below τ is at most sown  
+
+> i
+
+/τ − 1. In particular, i is retained for at least ⌊sown  
+
+> i
+
+/τ ⌋ − 1 rereads after its own, whatever their credits, and a later reread that gives i credit at least τ
+
+does not shorten this horizon. 
+
+18 Proof. Let w be the number of rereads in Ti with credit below τ at such a commit; w is non-decreasing over commits, so the condition also held at every earlier commit. The own reread contributes sown  
+
+> i
+
+− τ to 
+
+P 
+
+> u∈T i
+
+(c(u) 
+
+> i
+
+− τ ), each of the w weak rereads contributes at least −τ , and every other reread contributes a non-negative amount. Hence ni(si − τ ) ≥ sown  
+
+> i
+
+− τ − wτ ≥ 0, so si ≥ τ and i is retained. In the terms of Section 2, every later reread is a new retrieval cue that measures again whether i can still be recalled: a strongly witnessed entry is protected while later cues are collected, and cues that recall it again extend its retention. The mean thus keeps the score a per-reread recall strength. This viewpoint is related to geometric witnessing [12], without asserting that rereading reconstructs a Delaunay complex. The following lemma gives a checkable condition under which a reread query is a strong witness. 
+
+Lemma 1 (A margin certifies a retained witness) . Suppose qrep  
+
+> r
+
+∈ C i, r ∈ R i, and ℓi(qrep  
+
+> r
+
+) − ℓj (qrep  
+
+> r
+
+) ≥ η for every j ∈ J r \ { i}, where η ≥ 0. Writing nr = |J r |, we have 
+
+sown  
+
+> i
+
+≥ pr (i) ≥ 11 + ( nr − 1) e−η .
+
+Thus i ∈ Wτ whenever niτ does not exceed this lower bound. Proof. Divide numerator and denominator of pr (i) by exp( ℓi(qrep  
+
+> r
+
+)) and bound each of the other nr − 1 terms by e−η .The margin condition includes auxiliary keys. A winning key among the original entries alone need not have a high reread probability, because auxiliary entries also contribute to the denominator. 
+
+## B.4 Stability on Witnessed Cells 
+
+A future query in the covered region Ωτ,γ of Eq. (7) need not be close to its reread witness; it only needs to visit the same retained cell with adequate margin. The margin accounts for softmax contributions from competing keys, including those near Delaunay boundaries. 
+
+Proof of Proposition 1. For q ∈ Ωτ,γ , some i∗ ∈ Wτ ⊆ S has a logit at least γ above every competitor. It is therefore the unique maximizer both before and after pruning. Set ZE = P 
+
+> j∈E
+
+eℓj (q) and ZS = P 
+
+> j∈S
+
+eℓj (q).The margin gives 
+
+ZE
+
+ZS
+
+≤ me −γ , μE := X
+
+> j∈E
+
+αj (q) = ZE
+
+ZS + ZE
+
+≤ me −γ
+
+1 + me −γ .
+
+If E is nonempty, let ¯vE and ¯vS be the normalized attention-weighted means on the removed and retained sets. Then o = μE ¯vE + (1 − μE )¯ vS and oS = ¯ vS , so ∥o − oS ∥2 = μE ∥¯vE − ¯vS ∥2 ≤ 2V μ E . If E is empty the error is zero. This proves Eq. (8). Outside Ωτ,γ , both outputs remain convex combinations of values of norm at most V , giving the universal bound 2V . Splitting the expectation over the covered region and its complement proves Eq. (9). □
+
+Size of the required margin. The bound separates missing geometric coverage, δτ,γ , from the residual attention tail inside covered cells. A substantial margin is necessary when many entries are removed: for 
+
+m > 0 and 0 < ε < 1, it suffices that γ ≥ log( m(1 − ε)/ε ) to make the tail at most ε. Simply preserving the hard-attention winner does not control diffuse softmax attention near cell boundaries. 
+
+Corollary 2 (Query-agnostic reuse over a covered domain) . If a future-query domain Q satisfies Q ⊆ Ωτ,γ ,then Eq. (8) holds uniformly over Q without using a future query to select S.Proof. S = Sτ is computed from reread queries only, and Eq. (8) holds pointwise on Ωτ,γ ⊇ Q .This supplies a geometric sufficient condition for reuse across turns: different requests may activate the same reread-witnessed cells. Coverage of the future domain is an explicit assumption; repeating token IDs alone does not establish it. In a streaming cache, each insertion or eviction changes the cell geometry. The result applies to each reference cache separately, with its own covered region, and does not assert unchanged coverage across all subsequent cache states. It bounds a local attention operation with fixed representations, rather than accumulated changes to a complete autoregressive trajectory. 19 B.5 Proof and Discussion of the Main Theorem 
+
+The comparison in Theorem 1 holds the candidate KV representations and retained cardinality fixed, isolating selection from subsequent trajectory changes. The query-dependent policy selects SD using current-turn cues in the history Ht; it does not see the future query drawn from Dt.
+
+Proof of Theorem 1. Applying Eq. (9) of Proposition 1 with S = SR and m = |I| − | SR| gives the upper bound Lt(SR) ≤ UR. On the specified future-query event, 
+
+∥o(q) − vi∥2 = X 
+
+> j̸=i
+
+αj (q)( vj − vi)
+
+> 2
+
+≤ 2V (1 − αi(q)) ≤ 2V ε D .
+
+Since oSD (q) belongs to the convex hull of retained values, 
+
+∥o(q) − oSD (q)∥2 ≥ dist( vi, conv {vj : j ∈ SD }) − ∥ o(q) − vi∥2 ≥ ∆ − 2V ε D .
+
+Nonnegativity of the error and the event probability yield Lt(SD ) ≥ LD . Comparing this lower bound with the reread upper bound proves Eq. (11). □
+
+Scope of the theorem. The term π captures future demand for entries lost under current-query selection; 
+
+∆ prevents that demand from being met by redundant retained values. The reread bound depends on the probability mass of its covered cells, not their count. Since Wτ is defined at each commit, so is δR;Corollary 1 states for how long a witnessed cell stays covered. The theorem is conditional: reread scores do not automatically minimize δR, and a current query that accurately predicts future needs can favor query-dependent selection. Thus the claim is robustness to a specified shift in retrieval needs, not dominance for every future-query distribution. 
+
+## B.6 Why Repeating Selection Each Turn Does Not Repair Lost Memory 
+
+The last inclusion of Eq. (12) follows because an old discarded identity belongs to neither Ct nor At+1 .Re-evaluating the surviving entries under the next query therefore cannot undo earlier eviction. Newly arriving content can still supply equivalent information; value separation in Eq. (10) explicitly rules out that repair when applying the lower bound. Theorem 1 applies conditionally at any turn where its assumptions hold. Over a shared sequence of reference histories, if the conditions hold at each turn with bounds UR,t and LD,t , linearity of expectation gives 
+
+E X
+
+> t
+
+Lt(SD,t ) − L t(SR,t ) ≥ E X
+
+> t
+
+(LD,t − UR,t ). (13) This compares cumulative local reuse error. It does not assert monotonic error growth or compare indepen-dently evolving agent trajectories, whose future queries and tool results can differ. Repeated query-dependent selection can make an early retrieval preference persistent through Eq. (12); rereading aims to make the selection before that irreversible step better suited to future reuse. 
+
+# C Additional Experimental Details and Results 
+
+## C.1 Full Experimental Setup 
+
+Models. Table 6 lists the three models and their decoding settings. The layers that are not evicted still keep what a pending reread needs: while a chunk waits to be reread, the sliding-window layers of Muse-Glimmer-30B keep their rows back to the window before the earliest such chunk, rather than only the newest 2,048, and the linear-attention layers of Qwen3.8-27B keep a copy of their convolution and recurrent state at the end of each such chunk. All accuracy runs use bf16 on NVIDIA B200 GPUs. 
+
+Benchmarks. Table 7 summarizes the three benchmarks, their harnesses and their session statistics. 20 Table 6: Models and decoding settings. L: layers whose KV cache grows with the session and is scored and evicted. Every agent samples with its model card’s settings and no repetition or presence penalty; YaRN: rope scaling ×4 on BrowseComp-Plus and SWE-bench Verified.                           
+
+> Muse-Glimmer-30B [40] Qwen3.8-27B [53] Qwen3-8B [65] Full-attention layers L13 16 36 Other layers 39 sliding-window (2048) 48 linear (Gated DeltaNet) –KV heads 248Transformers version 5.x 5.x 4.51 Temperature / top-p/ top-k1.0 / 0.95 / 64 1.0 / 0.95 / 20 0.6 / 0.95 / 20 Reasoning strength high template default ( xhigh )thinking mode, YaRN Tool calls on SWE-bench native tool-call format native tool-call format fenced code block (text mode)
+
+BrowseComp-Plus. We use a fixed random subset of 200 of the 830 queries [11]. The agent’s only tool, 
+
+search , returns the top-5 documents under a Qwen3-Embedding-8B retriever, each cut to its first 512 tokens. A Qwen3-32B judge [65], with thinking off, grades the final answer against the gold answer with the grading prompt of the official evaluation script; a query that ends without an answer counts as wrong. 
+
+τ 2-bench. τ 2-bench [5], the successor of τ -bench [69], simulates the customer with GPT-4.1 at temperature 0. We run all 114 retail tasks, the 114 base telecom tasks under the workflow policy, in which the user also acts on their own device, and all 97 banking tasks, with each task’s reference documents inlined into the system prompt instead of served by a retrieval tool. The first prompt, with the policy, the tool schemas and these documents, then takes 3.6k to 15.3k tokens. Under pass 1 a task passes only if every check in its reward basis holds: the final database state on retail and most banking tasks, the device state on telecom, and, for a minority of tasks, the required actions (20 telecom and 9 banking tasks) or assertions judged by GPT-4.1 (40 retail tasks). A task that runs out of steps or ends in tool errors scores 0. 
+
+SWE-bench Verified. On SWE-bench Verified [25] we run mini-SWE-agent [66] in each instance’s container image, fixed by image ID. A bash command has 60 s, and an output longer than 10k characters is cut to its head and tail. Qwen3-8B writes each command in a fenced code block (mini-SWE-agent’s text mode), since in tool-call mode 7 of its first 13 replies were malformed. The agent submits a git diff , which the official harness tests. A session that reaches 250 LLM calls, three consecutive malformed replies, the context limit or the wall-time limit of Table 7 ends without a patch and is unresolved. Apart from the model’s own output, nearly all of the context is the output of commands it chose. 
+
+Cache size. KV/head is taken at the end of each query on BrowseComp-Plus and averaged over the agent’s calls on τ 2-bench. Under eviction it sits slightly above M , since entries accumulate between evictions, which run every B tokens, and below M on a few short Qwen3-8B BrowseComp-Plus sessions that never fill the budget. 
+
+Agent loop. All three harnesses keep the history raw: every generated token, reasoning included, stays in the context for the rest of the session and is never stripped or re-rendered, so its KV entries leave only when the eviction method evicts them. For Muse-Glimmer-30B and Qwen3.8-27B the harnesses bound the loop at the tool-call caps of Table 7: a further call is refused and the harness appends a directive to answer, which the model does without tools. The cap is checked once per generation, so a generation that chains several calls can overshoot it, and a document or tool result already returned in the session is replaced by a short stub. Qwen3-8B runs without these limits, which it does not need: with the full KV cache it makes a median of 1 search per BrowseComp-Plus query, and only 4 of its 200 queries and 1 of its 325 τ 2-bench tasks would have reached a cap. Each query, trial or instance gets its own seed, derived from the run’s seed 42. 
+
+Implementation details. In HuggingFace Transformers, MEMENTO runs Algorithms 2, 1 and 3 with variable-length FlashAttention kernels, which give the real and the re-fed token of a decoding step different masks within their shared forward. The first prompt fits one prefill chunk on BrowseComp-Plus and takes 2 to 8 chunks on τ 2-bench and 1 to 5 on SWE-bench Verified. 
+
+## C.2 Baselines in the Streaming Regime 
+
+Every baseline keeps its published score and settings and evicts at MEMENTO’s eviction instants: after the prompt, every B = 128 decoded tokens and at every turn boundary. H2O alone keeps its own clock. 21 Table 7: Benchmarks and harness protocol, three columns per benchmark: Muse-Glimmer-30B, Qwen3.8-27B and Qwen3-8B. Ranges on τ 2-bench span its models and domains.                                                                               
+
+> BrowseComp-Plus τ2-bench SWE-bench Verified 30B 27B 8B 30B 27B 8B 30B 27B 8B
+> Task
+> Instances 200 of 830 queries 325 tasks: retail 114, telecom 114, banking 97 200 of 500, repository-stratified Agent’s tool search over 100,195 documents; top-5, 512 tokens each domain database tools; simulated user (GPT-4.1)
+> bash in the instance container Input returned per turn the 5 retrieved documents a user message or a tool result a command’s output (file, search, test log)
+> Session statistics (medians, full KV cache)
+> LLM calls 27 18 211–19.5 74 42 21 Input per turn (tokens) 1.1k 1.3k 2.9k 46–220 126 234 140 Final context (tokens) 36k 43k 9.8k 11k–22k 35k 47k 15k Model-generated share 19% 39% 53% 27–46% 42% 57% 49%
+> Harness limits
+> Tool-call cap †25 25 –25 ‡25 ‡–250 steps ¶
+> Max tokens per LLM call 16,384 32,768 8,192 6,144 16,384 6,144 8,192 16,384 8,192 Context limit (tokens) 126,000 150,576 126,000 131,072 131,072 40,960 131,072 131,072 131,072
+> Memento settings
+> Protected prefix Pprot prompt prompt 4 sinks 4 sinks prompt §
+> †a dash means no cap. ‡50 on banking; 200 steps overall. ¶and a wall-time limit of 3 h (30B), 4 h (27B) or 2 h (8B). §truncated to M−W−1tokens.
+
+Table 8: Methods that score by the writer’s attention , against MEMENTO. All four share MEMENTO’s budget, M = 4096 per head on average under one global threshold across layers and heads, and its protected prefix Pprot (Table 7). Every B: MEMENTO’s eviction instants.                         
+
+> Score from Exempt by recency Eviction Setting MEMENTO the rereads (recall score) newest W= 256 every B–SnapKV newest 32 queries, kernel 7 newest 256 every BLongBench, its paper RocketKV newest 128 queries, kernel 63 newest 256 every Bmulti-turn SCBench, its paper H2O all earlier queries, accumulated newest 2,048 every forward pass its paper
+
+Query-agnostic baselines. KeyDiff, Expected Attention and LagKV are implemented in kvpress [13] as prefill-time compressors that prune the prompt once, to a compression ratio. We port their scoring functions and, at every eviction instant, re-score every entry a head holds and keep the top M , with a recency window of 256. Expected Attention looks 512 positions ahead with the covariance and value-norm terms, and LagKV scores with a lag of 1,024 and always keeps its first 16 entries and its last lag partition together with the incomplete one after it. StreamingLLM keeps the most recent entries after the protected ones. 
+
+Baselines that score by the writer’s attention. SnapKV, RocketKV and H2O score an entry by the writer’s attention (Section 2): the queries that tokens computed when they were written, reused at eviction time, with nothing reread. They run on MEMENTO’s cache under its budget accounting: entries are stored once per KV head, and entries that MEMENTO would not yet have scored are exempt from eviction. Table 8 lists their settings, and their rows in Tables 2, 9 and 10 come from these runs. On Qwen3-8B they run on 
+
+τ 2-bench only. 
+
+SnapKV. The release compresses each prompt once, at prefill, with the attention of its last 32 tokens, stores the selection per query head and appends the generated tokens, so the cache grows past the budget until the next prompt. Here the vote is recomputed at every eviction instant. The newest 32 queries attend over every entry the head holds. Their softmax weights are summed over the 32 queries and over the query heads of the KV group and max-pooled with a kernel of 7, and the result is the entry’s score. The 32 entries of the observation window lie inside the recency window and are kept whole, as in the original. 
+
+RocketKV. The release selects in two stages. The first is SnapKV’s vote with a window of 128 queries and a 22 Table 9: BrowseComp-Plus, 200 queries, M = 4096 . CI: 95% Wald half-width (pp). Format: share of answers with the required Exact Answer: field. Searches: mean search calls per query; Appendix C.1 gives the cap and how a query can exceed it. KV/head: mean over queries. Bold: best eviction method.                                                                                                                                                       
+
+> Method Acc. (%) Correct CI (pp) Format (%) Searches KV/head
+> Muse-Glimmer-30B
+> full KV cache 55.0 110/200 6.9 82.5 23.07 35,450 StreamingLLM 5.0 10/200 3.0 90.0 28.43 4,162 KeyDiff 11.5 23/200 4.4 25.0 24.77 4,168 Expected Attention 37.5 75/200 6.7 49.0 24.49 4,163 LagKV 9.0 18/200 4.0 84.0 24.78 4,160 H2O 32.5 65/200 6.5 55.0 24.54 4,096 SnapKV 32.0 64/200 6.5 61.5 24.43 4,164 RocketKV 20.5 41/200 5.6 38.5 24.51 4,166 MEMENTO 51.0 102/200 6.9 93.5 23.84 4,157
+> Qwen3.8-27B
+> full KV cache 58.0 116/200 6.8 100.0 15.97 47,196 StreamingLLM 19.5 39/200 5.5 69.5 19.53 4,161 KeyDiff 8.0 16/200 3.8 79.5 19.46 4,166 Expected Attention 38.0 76/200 6.7 86.5 17.30 4,155 LagKV 28.5 57/200 6.3 99.0 18.54 4,163 H2O 38.5 77/200 6.7 71.5 17.16 4,096 SnapKV 36.5 73/200 6.7 77.5 16.75 4,162 RocketKV 35.5 71/200 6.6 80.5 17.62 4,161 MEMENTO 48.5 97/200 6.9 97.5 16.61 4,159
+> Qwen3-8B
+> full KV cache 14.0 28/200 4.8 91.5 2.72 13,734 StreamingLLM 9.5 19/200 4.1 9.5 0.86 4,079 KeyDiff 7.5 15/200 3.7 91.5 1.80 4,088 Expected Attention 12.5 25/200 4.6 73.0 1.75 4,106 LagKV 11.0 22/200 4.3 70.0 1.75 4,079 MEMENTO 11.5 23/200 4.4 70.5 3.18 4,139
+
+kernel of 63, scored per KV head once per turn, with a fixed share of the budget for every head. The second runs at every decoding step and estimates attention from a few query dimensions and page summaries to decide which entries the step reads. The multi-turn variant keeps every entry and uses the first stage only to narrow what the second reads. Here the first stage evicts, at MEMENTO’s instants. The second, with every stored entry read as in our runs, changes nothing about what survives, so the RocketKV and SnapKV rows differ only in the window and the kernel. 
+
+H2O. The release evicts after every forward pass and gives half of the budget to the most recent entries. Both are kept here. Every query of every forward pass attends over every entry its head holds. The softmax weights are summed over the queries and over the query heads of the KV group and added to a running score that follows the entry through evictions, H2O’s accumulated attention mass. The newest 2,048 entries of every head stand in for the recent half of the budget and are never eviction candidates, and the cache is cut back to the budget after every forward pass instead of every B tokens. This cut is why H2O’s KV/head in Tables 9 and 10 is exactly M while every other eviction row sits slightly above it. 
+
+## C.3 Full BrowseComp-Plus Results 
+
+Table 9 extends Table 2 with Qwen3-8B. 
+
+With MEMENTO the agent searches and answers much as it does with the full KV cache. 
+
+Its answers follow the required format on 93.5% of Muse-Glimmer-30B queries, more than with any baseline, and on 97.5% of Qwen3.8-27B queries, against 71.5% for H2O, the most accurate baseline. It also exhausts its 25 searches less often than with any baseline: on 88.0% of Muse-Glimmer-30B queries, against 96.0% to 98.5% for the baselines and 81.5% for the full cache, and on 39.0% of Qwen3.8-27B queries, against 46.5% to 66.5% and 34.0%. 
+
+## C.4 Full τ 2-bench Results 
+
+Table 10 extends Table 2 with Qwen3-8B. 23 Table 10: τ 2-bench pass 1 (%) at M = 4096 . KV/head is 4,163 to 4,261 under eviction, exactly 4,096 for H2O (Appendix C.2), and 8.3k to 17.1k with the full KV cache. Bold: best eviction method per column.                                                                                             
+
+> Muse-Glimmer-30B Qwen3.8-27B Qwen3-8B Method retail telecom banking retail telecom banking retail telecom banking full KV cache 83.3 92.1 43.3 86.0 93.0 42.3 41.2 18.4 5.2 StreamingLLM 36.8 23.7 5.2 7.0 14.9 7.2 13.2 15.8 6.2
+> KeyDiff 49.1 50.0 11.3 20.2 33.3 11.3 5.3 12.3 5.2 Expected Attention 21.9 22.8 9.3 6.1 34.2 13.4 17.5 23.7 4.1 LagKV 47.4 33.3 9.3 21.9 17.5 12.4 19.3 13.2 5.2 H2O 57.0 55.3 17.5 26.3 61.4 12.4 35.1 14.9 4.1 SnapKV 30.7 17.5 8.2 21.1 13.2 9.3 19.3 9.6 4.1 RocketKV 35.1 16.7 11.3 25.4 18.4 12.4 16.7 13.2 6.2
+> MEMENTO 83.3 75.4 18.6 64.0 76.3 20.6 34.2 16.7 3.1
+
+Table 11: SWE-bench Verified, 200 instances, M = 8192 ; columns as in Table 3. Bold: best eviction method (fewest for the limits, malformed replies and steps); Qwen3-8B’s three methods are within four instances of each other, so none is bold. Qwen3.8-27B was not run with Expected Attention; its eviction baseline is FastKVzip (Appendix C.6).                                                                        
+
+> Resolved Termination (sessions) Method #%Submitted Ctx. limit Step limit Malformed Steps
+> Muse-Glimmer-30B
+> full KV cache 147 73.5 199 01074 Expected Attention 130 65.0 164 10 26 087 MEMENTO 143 71.5 189 110 074 Qwen3.8-27B
+> full KV cache 167 83.5 195 50042 FastKVzip 50 25.0 53 147 0095 MEMENTO 154 77.0 174 26 0043 Qwen3-8B
+> full KV cache 63.0 132 11 28 29 21 Expected Attention 73.5 144 733 16 20.5 MEMENTO 31.5 147 7541 16
+
+## C.5 Full SWE-bench Verified Results 
+
+Table 11 extends Table 3 with Qwen3.8-27B, Qwen3-8B and the sessions that end after three consecutive malformed replies. Qwen3-8B resolves 6 of the 200 instances even with the full KV cache and leaves 128 of its 200 patches empty, so its three rows are within noise of each other. 
+
+## C.6 Trained Scorers: FastKVzip and DBTrimKV 
+
+FastKVzip and DBTrimKV score entries with a trained gate, and so are not training-free like the methods of Section 4. A gate scores an entry once, when the entry is created, with weights trained to predict which entries later attention will need. Both evict in MEMENTO’s streaming regime, at the same budget and with the same protected prefix, and for DBTrimKV we also vary the gate’s training data. A gate comes close to MEMENTO only when it is trained on rollouts of the task itself, while MEMENTO needs no training data. FastKVzip. FastKVzip [29], the successor of KVzip [28], scores each entry with a trained gate. The gate predicts the attention that KVzip’s reconstruction pass would give the entry, so no reconstruction pass runs at inference. FastKVzip keeps its own recency window of 128 entries and, like MEMENTO, spends M
+
+entries per KV head on average under one global threshold across layers and heads. Muse-Glimmer-30B and Qwen3.8-27B have no public gate. We train gates for them with its recipe, on about 1M tokens of FineWeb-Edu web text. Table 12 gives the results. FastKVzip falls far behind MEMENTO on both benchmarks (Table 12). On BrowseComp-Plus it answers 14 and 33 of the 200 queries on Muse-Glimmer-30B and Qwen3.8-27B, below Expected Attention, and only 24 Table 12: FastKVzip against MEMENTO : BrowseComp-Plus accuracy and SWE-bench Verified resolved rate (%). The full-KV and MEMENTO columns are the runs of Tables 2 and 11; FastKVzip runs at the same settings. Bold: best eviction method per row.                   
+
+> Benchmark Model Full KV FastKVzip MEMENTO BrowseComp-Plus Muse-Glimmer-30B 55.0 7.0 51.0
+> Qwen3.8-27B 58.0 16.5 48.5
+> SWE-bench Verified Muse-Glimmer-30B 73.5 31.5 71.5
+> Qwen3.8-27B 83.5 25.0 77.0
+
+Table 13: DBTrimKV against MEMENTO , Muse-Glimmer-30B on BrowseComp-Plus (200 test questions, accuracy %), under MEMENTO’s budget and eviction schedule, so that only the score differs. Bold: best eviction method.                                     
+
+> Training data Rollouts Tokens Epochs Accuracy In-domain rollouts 200 7.37M 20 43.0 In-domain rollouts 100 –20 47.0 In-domain rollouts 400 –10 43.0 In-domain rollouts 400 –20 40.0 OpenR1-Math, length-matched subset –7.37M 20 9.5 OpenR1-Math, whole corpus –524M 19.0 MEMENTO (training-free) –––51.0
+> Full KV cache –––55.0
+
+15.0% and 20.0% of its answers follow the required format. On SWE-bench Verified with Muse-Glimmer-30B it resolves 63 instances, against 143 for MEMENTO, which resolves 83 that FastKVzip misses while FastKVzip resolves 3 that MEMENTO misses. The patches it submits mostly resolve, 63 of 70, but 118 of its 200 sessions end at the step or context limit, and its median session takes 193.5 calls, against 74 for MEMENTO. On Qwen3.8-27B it resolves 50 instances, against 154, and none that MEMENTO misses, while 147 of its sessions reach the context limit. The gate scores each entry once, yet on these benchmarks which entries matter changes as later content arrives; MEMENTO’s rereads re-measure each entry as that content arrives. 
+
+DBTrimKV. DBTrimKV [7] learns a retention gate for each head. The gate scores every entry when it is created, and the lowest-scoring entries are evicted under one budget shared across layers and heads. No gates exist for our models, so we train them with the authors’ recipe: their gate architecture and loss (next-token prediction, KL to the full-cache model and a capacity term set to our test budget), AdamW with cosine decay and the base model frozen, on B200 GPUs. Only the training data vary. In-domain gates train on full-cache rollouts of the same model and agent loop, on BrowseComp-Plus questions disjoint from the 200 test questions. They train for 20 epochs so that the gates converge, with 100 and 400 rollouts as data-scale controls. Out-of-domain gates train on OpenR1-Math-220k, the corpus of the released gates. One uses a subset packed to the lengths and token count of the 200 in-domain rollouts. The other uses the whole corpus at the authors’ scale, one epoch over 524M tokens. DBTrimKV’s released rule cuts the cache back to the budget after every forward pass and shields only the protected prefix. For a comparison in which only the score differs, the gates run at test time under MEMENTO’s schedule: the eviction instants of Algorithms 1 and 3, the W = 256 recency window, and the exemption of entries MEMENTO would not yet have scored, as for SnapKV, RocketKV and H2O (Appendix C.2). Gates trained on the agent’s own rollouts come closest to MEMENTO, 43.0% with 200 rollouts and 47.0% with 100, against 51.0% (Table 13). Gates trained on math traces reach 9.5% with a subset of the same size and 9.0% with the whole 524M-token corpus, the scale of the released gates, close to FastKVzip’s web-text gate, and fewer than half of their answers follow the required format. Seventy times more math data changes nothing, so what decides a gate is its training distribution: a gate trained on reasoning traces learns which entries a solver attends to, and a search agent attends to different ones. Nor does more in-domain data help at the scale a benchmark affords. Under the same recipe, 100, 200 and 400 rollouts reach 47.0%, 43.0% and 40.0%; at an equal number of updates, 200 and 400 rollouts answer exactly the same number of questions, and the training KL converges to the same plateau at every size. Much more in-domain data would need full-cache rollouts beyond the 630 non-test questions of the benchmark, that is, running the agent without eviction on more tasks than one evaluates. 25 Table 14: Decoding under a memory budget. Qwen3-8B, one H200, single-turn requests of 28,705 tokens (a 150-token prompt and 28,555 generated tokens), vLLM’s default CUDA-graph sizes. The 24 GiB budget caps the whole process, weights included. vs. full compares total throughput in the first block and per-request speed in the other two; the single request is compared with the full-attention request of the first block.                                   
+
+> Setting Method Requests Total tok/s Per-request tok/s vs. full Peak HBM 24 GiB budget Full attention 1181.5 181.5 1.00 ×23.0 GiB MEMENTO 6574.5 96.2 3.17 ×23.8 GiB Matched batch Full attention 4562.8 140.7 1.00 ×38.2 GiB MEMENTO 4576.4 144.1 1.02 ×22.2 GiB Single request, 24 GiB MEMENTO 1167.6 167.6 0.92 ×–
+
+Trade-off between learned and training-free eviction. A learned gate scores an entry with one small forward pass and so costs almost nothing at inference, and with training data from the task it comes within 4 points of MEMENTO. Its costs come before deployment, and again for every new model and task. Its training data must match the task, since FastKVzip’s web-text gate and DBTrimKV’s math gates reach 7.0% to 9.5% on BrowseComp-Plus with Muse-Glimmer-30B, and in-domain gates need full-cache rollouts of the target agent, which cost as much as running the agent without eviction and, at the scales of Table 13, do not improve when the rollouts double. MEMENTO needs no training and no task data: the same procedure runs unchanged on all three models and benchmarks, because it measures within each session which entries the session’s later content recalls, and the rereads this takes ride on decoding at little cost (Section 4.3). 
+
+## C.7 Speed and Memory 
+
+Setup. The measurements behind Section 4.3 compare MEMENTO with full attention in the same vLLM engine. The 28,555 generated tokens of a request are the length of the longest reference generation on the AIME24 math problems. Peak HBM is the NVML peak of the whole process tree, so it includes every allocation of our implementation. 
+
+vLLM implementation. vLLM’s paged cache assumes that all layers and heads of a request hold the same positions, whereas under MEMENTO each KV head keeps its own. Every request therefore owns one fixed-capacity block sized for the bound ( M plus room for the recency window, the chunk being written and the copies being reread; 0.63 GiB per request for Qwen3-8B), inside which each layer and KV head has its own length and page table. At each commit the scores and the single global threshold are computed on the GPU, a compaction kernel moves each head’s surviving rows to the front, and pages move between the heads of a request but never across requests, so no step copies the cache to the host. Decoding uses vLLM’s variable-length FlashAttention-3 kernel unmodified, with each (request, KV head) passed as one sequence of its own length. The copies of a reread live in request-private pages outside every page table that decoding and eviction use, and the next chunk reuses them. Because rows are stored in order, the reread’s mask reduces to lengths: the real token reads every retained row, and the re-fed token reads the rows present when its chunk completed, followed by the copies before it, either through a FlashAttention-3 kernel extended with this paired mask or through two calls to the stock kernel merged by their log-sum-exps. FlashAttention returns no attention weights, so each re-fed token’s query and log-sum-exp are stored and one kernel recomputes a chunk’s credits when its reread completes. Each combined forward is captured as a CUDA graph per batch size. 
+
+Throughput under a memory budget. With vLLM’s default CUDA-graph sizes, which pad a batch of six to eight, MEMENTO decodes at 3.17 × the total throughput of full attention in the 24 GiB setting of Section 4.3 (Table 14); the 4.2× there comes from graphs captured at the exact batch size (Table 15). At a matched batch of four, where both fit, MEMENTO uses 58% of full attention’s peak memory and still decodes each request 1.02 × as fast over the whole generation, and 1.18 × as fast per step beyond 16k tokens: full attention reads every cached entry at every step, while MEMENTO’s cost per step, rereads included, is bounded by the budget. 
+
+What the rereads cost. Rereading inside the decode forward keeps every step short, however the requests arrive (Table 15). With aligned arrivals its p99 step is 13.4 ms, against 90.1 ms when a whole chunk is reread in one forward at its end; with staggered arrivals its stall time is 0.9 s, against 114 s for the 26 Table 15: Where the throughput comes from. Qwen3-8B, one H200, 24 GiB budget, six concurrent single-turn requests of 28,705 tokens, CUDA graphs captured at the exact batch size. The three MEMENTO rows run the same rereads and differ only in when they run (Section 4.3). Aligned: all six requests start together. Staggered: request i starts 21 i decode steps late, so the chunk boundaries of different requests do not coincide. A stall is a step at least 3× the median step; stall time is its excess over the median. n/a: the full cache fits one request at this budget, and the second-forward schedule costs the same at every step, so staggering does not change it.                                
+
+> Method Aligned tok/s Staggered tok/s vs. full (aligned) Step p50 / p99 aligned (ms) Stall time aligned / staggered Peak HBM Full KV cache (fits 1 request) 178.3 n/a 1.00 ×5.6 / 6.1 0.02 s 23.0 GiB StreamingLLM (same budget, no scoring) 857.1 855.0 4.81 ×6.6 / 25.4 13 s / 18 s 23.3 GiB MEMENTO, second forward at every step 449.4 n/a 2.52 ×13.0 / 14.7 15 s / n/a 23.8 GiB MEMENTO, whole chunk in one forward at its end 763.3 585.4 4.28 ×6.5 / 90.1 42 s / 114 s 23.6 GiB MEMENTO, inside the decode forward (Alg. 1) 746.9 749.7 4.19 ×7.7 / 13.4 12 s / 0.9 s 23.9 GiB
+
+Table 16: Evicted KV in host memory. Qwen3-8B, one H200, pinned host memory. Top: transfers for one 28,705-token request, timed in isolation. Bottom: six such requests under a 24 GiB limit; vLLM’s native CPU offloading uses a 30 GiB host buffer. For the full cache, Peak HBM exceeds the 24 GiB limit, which vLLM applies to its own memory pool.                 
+
+> Transfer (one request) Size Time Offload the rows evicted at one commit (gather) 18 MiB 0.41 ms Bring 128 rows per head back (scatter) 18 MiB 0.39 ms Everything a request has evicted, one contiguous copy 3.3 GiB 65 ms Six requests, 24 GiB limit Tokens/s Peak HBM Full KV cache, native CPU offloading 378.3 25.5 GiB Full KV cache, preempt-and-recompute 390.0 25.1 GiB MEMENTO (interleaved), evicted and never reloaded 746.9 23.9 GiB
+
+whole-chunk schedule, up from 42 s aligned. Its throughput is the same either way, 746.9 tokens/s aligned and 749.7 staggered. 
+
+Offloading instead of evicting. MEMENTO discards an evicted entry and never reloads it, so it moves no data between the GPU and host memory. Table 16 tests what keeping evicted KV in host memory would change, in the setup of Table 15: the copies are cheap, but they do not raise throughput. 
+
+The rows one commit evicts, 18 MiB per request, move to host memory in 0.41 ms and back in 0.39 ms, so offloading every evicted row would add about 0.25% to the decoding time and a host buffer of 3.3 GiB per request. A step, however, attends only to KV on the GPU, so the entries a request brings back need room there, and fewer requests fit. At the far end, vLLM serves the full cache under the same 24 GiB limit by moving preempted requests’ KV to host memory, at 378.3 tokens/s, or by recomputing it, at 390.0 tokens/s, about half of MEMENTO’s 746.9 tokens/s. 
+
+## C.8 Horizon and Divergence Analyses of the Evidence Tables 
+
+This subsection extends the tables of Section 3.1 to later turns and to turns that change direction, on the same BrowseComp-Plus data, the 1,309 turn boundaries of 64 full-cache sessions. SnapKV uses its released observation window, the last 32 queries before the boundary, max-pooled with kernel 7. Past attention (H2O) is the attention accumulated from all earlier queries. 
+
+Beyond the next turn. Table 17 compares the single selection at the boundary with more of the future; for the whole remaining trajectory, Oracle h adds up all later turns. Apart from the request oracles, MEMENTO keeps the most at every horizon, and its lead over SnapKV grows with the horizon , from 2.0 points for the next turn to 6.6 points for the whole trajectory, also when every horizon is measured on the same boundaries. A single request says less and less about the turns after it: the request oracle’s overlap falls from 88.5% for the next turn to 71.1% over the whole trajectory, while MEMENTO’s rises from 56.1% to 60.6%. 
+
+When the next turn changes direction. Table 18 splits the boundaries into tertiles by how far the next turn’s attention moves from the current turn’s, 1 − overlap( top-Mt+1 , top-Mt). Every rule that sees only the past loses overlap as the shift grows, and so does random selection, because the oracle set itself moves. 27 Table 17: Overlap beyond the next turn (%) with Oracle h, which keeps the M KV the next h turns attend to most; each column uses the boundaries with at least h turns left (1,309 / 1,245 / 1,117 / 869 / 1,309). †References that see the next request(s): the request oracle of Table 1a sees one, request oracle h the next h.                                                      
+
+> Eviction rule Next turn Next 2 Next 4 Next 8 Whole trajectory Random 29.0 30.0 31.4 34.7 29.1 Key norm 29.4 30.4 31.8 35.0 29.4 Value norm 30.8 32.4 34.1 37.6 31.6 Key distinctiveness (KeyDiff) 21.5 21.7 22.6 25.7 20.1 Past attention (H2O) 51.2 53.8 56.3 59.6 55.6 SnapKV (last 32 queries) 54.1 53.6 54.4 57.2 54.0 MEMENTO 56.1 58.6 61.0 63.6 60.6
+> Request oracle †(next request) 88.5 78.5 75.3 75.4 71.1 Request oracle †
+> h(next hrequests) 88.5 88.6 88.8 89.5 82.9
+
+Table 18: Next-turn overlap by how far the next turn diverges (%): the overlap of Table 1a split at the tertiles of the shift between consecutive turns (437 / 436 / 436 boundaries, mean shift 0.20 / 0.37 / 0.52). Compare within a column.                             
+
+> Eviction rule Low shift Mid shift High shift Random 41.7 23.0 17.1 Key norm 42.0 23.5 17.7 Value norm 42.8 25.6 19.3 Key distinctiveness (KeyDiff) 33.4 14.7 12.1 Past attention (H2O) 59.6 48.2 42.1 SnapKV (last 32 queries) 63.5 49.0 45.4 MEMENTO 64.8 53.3 46.1
+> Request oracle †(next request) 91.7 88.3 84.1
+
+Table 19: Kept rate k turns after an eviction, by shift tertile (%), MEMENTO vs. SnapKV with reselection every turn as in Table 1b, over the boundaries with at least 8 turns left (60 / 57 / 52 sessions per column).                
+
+> kLow shift Mid shift High shift 193.3 vs. 93.5 ( −0.2)88.6 vs. 89.0 ( −0.4)84.1 vs. 83.4 (+0.7) 291.1 vs. 91.9 ( −0.8)86.1 vs. 85.4 (+0.7) 83.0 vs. 81.7 (+1.3) 487.7 vs. 88.0 ( −0.3)83.1 vs. 80.8 (+2.3) 80.7 vs. 78.2 (+2.5) 882.2 vs. 76.5 (+5.7) 78.6 vs. 70.5 (+8.1) 75.8 vs. 66.3 (+9.5)
+
+MEMENTO remains the best such rule in every tertile, ahead of SnapKV by 1.3, 4.3 and 0.7 points from the low- to the high-shift tertile. 
+
+Repeated selection after a change of direction. Table 19 follows the selection at each boundary for eight more turns. Eight turns later MEMENTO keeps more than SnapKV in every tertile, with the largest lead where the direction changes most , 9.5 points, and in the high-shift tertile it keeps more at every k. A large shift means that the next turn attends to entries the previous turn’s queries did not favor. After such a change, each chunk the agent writes is reread and its credits go to the older entries the new direction needs, which a latest-window score has already let go. The kept rate is measured as in Table 1b. At a boundary t, each rule keeps M entries per KV head from the evictable cache, which holds every entry except the protected prefix and the W newest. At each later boundary it selects again, as eviction does: it ranks the entries it still holds and those that have just left the recency window by its own score and keeps the top M . At turn t + k, for each decoding token and query head, we take the entry the query attends to most in the full cache; the query counts if that entry was in the evictable cache at t, and the entry is kept if the rule still holds it when turn t + k begins. The kept rate is the share of counted queries whose entry is kept, pooled within a session and averaged over sessions. Each boundary goes into the tertile of its shift, and a tertile’s value is the mean over the sessions with a boundary in it. 28 Table 20: Prefill reread. Solved τ 2-bench tasks (of 114 / 97), accuracy in parentheses, with the reread copy of the first prompt placed after each B0-token chunk (Algorithm 2) or after the whole prompt; mean rule, except Qwen3.8-27B (no-refresh). Bold: the better variant where the two differ by more than a few tasks.               
+
+> Model Copy placed after telecom banking Muse-Glimmer-30B each chunk 86 (75.4) 18 (18.6) whole prompt 70 (61.4) 18 (18.6) Qwen3.8-27B (no-refresh) each chunk 95 (83.3) 21 (21.6) whole prompt 94 (82.5) 19 (19.6)
+
+Table 21: Reader versus writer attention. BrowseComp-Plus accuracy (%) at M = 4096 , by what measures an entry and how its successive measurements are merged. Every method scores an entry at each instant as it always does; only the merge changes. Sum adds the measurements, Latest keeps only the newest one, and Mean averages them, as CommitRecall merges credits. †: the method’s own rule; MEMENTO’s Sum row is the Sum rule of Table 4. Bold: best per column.                      
+
+> Method, measured by Merge Muse-Glimmer-30B Qwen3.8-27B H2O Sum †32.5 38.5
+> every later token Mean 39.0 46.0 SnapKV Latest †32.0 36.5
+> newest 32 tokens at each eviction Mean 37.5 45.5 MEMENTO Sum 43.5 44.0
+> rereads Mean †51.0 48.5
+
+## C.9 Additional Ablations 
+
+This subsection adds two ablations to Section 4.4, on Muse-Glimmer-30B at the default setting unless stated otherwise. 
+
+Rereading the first prompt. Table 20 replaces the copy after each B0-token chunk of Algorithm 2 with one copy of the whole prompt after the prompt, as KVzip does [28]. The two placements coincide when the prompt fits one prefill chunk, as on BrowseComp-Plus, so the comparison runs on τ 2-bench. A copy after each chunk is never worse , lifts Muse-Glimmer-30B on telecom from 61.4% to 75.4%, and lets one rule score both the prompt and the stream. 
+
+Reader versus writer attention. Table 21 gives H2O and SnapKV MEMENTO’s mean merge, and gives MEMENTO H2O’s sum, so that each comparison differs only in which attention measures an entry; RocketKV uses SnapKV’s vote with a longer window and is left out. MEMENTO is ahead under either merge: under the mean it reaches 51.0% and 48.5%, against at most 39.0% and 46.0% for H2O and SnapKV, and under the sum 43.5% and 44.0%, against 32.5% and 38.5% for H2O. What separates MEMENTO from the baselines is the attention of the rereads, not the merge. 
+
+# D Detailed Related Work 
+
+Query-dependent KV cache eviction. Besides the methods of Section 5, Scissorhands exploits the persistence of importance across steps [36], Keyformer accumulates a Gumbel-softmax score over the prompt and the generated tokens and keeps key tokens next to a recent window [1], and FastGen adapts the retention policy to per-head attention profiles [17]. Like PyramidKV and Ada-KV, CAKE and HeadKV reallocate the budget: CAKE sizes each layer’s cache from the spatial and temporal dynamics of its attention [52], and HeadKV gives heads that retrieve and reason a larger share [16]. Because long generations come to dominate the cache, a recent line also compresses during decoding: SCOPE keeps the prefill cache and selects heavy hitters of the decoding phase in a sliding window [59], R-KV removes redundant tokens from reasoning traces by combining attention with key similarity [10], and TriAttention scores keys in the pre-RoPE space with a trigonometric model of the query–key distance [39]. Benchmarks show that such methods fail easily on long-context tasks [70], and SCBench evaluates them when one cache serves several follow-up queries and finds that every method with sub-linear memory degrades in that regime [32]. 
+
+Query-agnostic and attention-free retention scores. RazorAttention [56] and DuoAttention [63] assign 29 budgets by head role instead of scoring entries, preserving the full cache only for retrieval heads. KVzip’s reconstruction pass issues a repeat instruction and teacher-forces the context, which makes a single compressed cache reusable across many later queries [28]; MEMENTO’s reread re-feeds the chunk’s own content without such an instruction, so each entry is scored by the cue it would itself supply. Where FastKVzip removes the cost of the reconstruction pass by learning a gate, MEMENTO keeps the training-free reread and removes its serial cost by scheduling, which leaves the score interpretable as attention from a witness query (Section 3.2). Our rereading should not be confused with RE2 [64], which has the model read the input question twice to improve its answer; MEMENTO rereads its own context to decide what to keep, and adds nothing to the prompt. 
+
+Learned eviction policies. A separate line trains the retention decision instead of reading it off a statistic. Dynamic Memory Compression retrofits a pretrained model, on a small fraction of its pretraining data, to decide online whether each new key–value pair is appended to the cache or merged into the previous one, with a compression ratio learned per head and layer [44]. Locret adds a small retaining head to every layer that scores the causal importance of each cache unit, trained on a frozen backbone, and is compatible with chunked prefill [22]. TRIM-KV trains per-head retention gates that give every token a score at creation time, decaying with its age, by distillation from the frozen model under a capacity loss; eviction drops the lowest-scoring entries [8]. Appendix C.6 describes DBTrimKV [7], runs it and FastKVzip against MEMENTO, varies DBTrimKV’s training data, and sets out the trade-off between learned and training-free eviction. 
+
+Cache reuse across turns and serving systems. Systems work treats the cache as a reusable object: PagedAttention manages it in non-contiguous blocks [30], SGLang reuses shared prefixes through a radix-structured cache [72], Prompt Cache reuses attention states of modular prompt segments [19], and CacheBlend fuses precomputed caches of retrieved chunks [67]. These systems decide what to keep or reuse at the level of text segments and do not score individual entries for future accessibility. A second line retains all entries but retrieves a subset per step, including Quest [57], MInference [24], SOCKET, which scores tokens with soft locality-sensitive hashing collisions [26], landmark tokens [41] and block-level context memory [61]; it avoids irreversible loss at the cost of retaining the memory. Orthogonally, prompt or context compression shortens the input itself [23, 43, 18], which discards surface form rather than deciding which cached entries survive. Agentic frameworks interleave reasoning, tool calls, and observations [68, 55] and manage context by paging text between tiers [49]. 
+
+Geometry and mechanism of attention retrieval. The dual of the retrieval cells, the weighted Delaunay graph of Appendix B.2, is also the structure on which approximate-nearest-neighbor search builds its proximity graphs [38]. On the mechanism side, induction heads show that a repeated prefix can retrieve its earlier continuation [46], retrieval heads localize long-context factual recall to a small set of heads [60], and position effects in long contexts show that availability alone does not imply use [35]. These results motivate rereading as a test of accessibility, and we treat the question of which heads produce our scores as empirical. 30
